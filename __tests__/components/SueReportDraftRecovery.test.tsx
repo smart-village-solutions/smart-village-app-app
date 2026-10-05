@@ -5,7 +5,7 @@ import { AppState } from 'react-native';
 
 import { ConfigurationsContext } from '../../src/ConfigurationsProvider';
 import { SueReportDescription, SueReportProgress } from '../../src/components';
-import { readSueReportDraft, storeSueReportDraft } from '../../src/helpers/sueReportDraftHelper';
+import { addToStore, readFromStore } from '../../src/helpers';
 import { SueReportScreen } from '../../src/screens/SUE/SueReportScreen';
 
 const mockScrollTo = jest.fn();
@@ -44,6 +44,7 @@ jest.mock('react-native', () => {
     })
   };
 });
+jest.mock('expo-crypto', () => ({ randomUUID: () => 'test-report-id' }));
 jest.mock('expo-screen-orientation', () => ({ OrientationLock: {}, lockAsync: jest.fn() }));
 jest.mock('../../src/ConfigurationsProvider', () => ({
   ConfigurationsContext: require('react').createContext({})
@@ -109,24 +110,19 @@ jest.mock('../../src/config', () => ({
   }
 }));
 jest.mock('../../src/helpers', () => ({
-  getSueLimitOfAreaCity: () => ''
+  addToStore: jest.fn(async () => undefined),
+  getSueLimitOfAreaCity: () => '',
+  readFromStore: jest.fn()
 }));
-jest.mock('../../src/helpers/sueReportDraftHelper', () => ({
-  storeSueReportDraft: jest.fn(async () => undefined),
-  readSueReportDraft: jest.fn()
-}));
-jest.mock('../../src/helpers/sueReportStorageHelper', () => ({ updateSueMyReports: jest.fn() }));
 jest.mock('../../src/hooks', () => ({ useKeyboardHeight: () => 0 }));
 jest.mock('../../src/hooks/useTheme', () => ({ useTheme: () => ({ colors: {} }) }));
 jest.mock('../../src/hooks/useThemeStyles', () => ({
   useThemeStyles: (createStyles) => createStyles()
 }));
 jest.mock('../../src/queries', () => ({ QUERY_TYPES: { SUE: {} }, getQuery: jest.fn() }));
-jest.mock('../../src/queries/SUE', () => ({ postRequests: jest.fn() }));
 jest.mock('react-native-elements', () => ({ Divider: () => null }));
 jest.mock('react-query', () => ({
-  useQuery: () => ({ isLoading: mockAreaLoading }),
-  useMutation: () => ({ mutateAsync: jest.fn() })
+  useQuery: () => ({ isLoading: mockAreaLoading })
 }));
 jest.mock('react-hook-form', () => ({
   useForm: () => ({
@@ -179,7 +175,7 @@ beforeEach(() => {
   mockSetValue.mockImplementation((key: string, value: unknown) => {
     mockValues[key] = value;
   });
-  (readSueReportDraft as jest.Mock).mockResolvedValue(draft);
+  (readFromStore as jest.Mock).mockResolvedValue(draft);
 });
 afterEach(() => {
   if (tree) act(() => tree.unmount());
@@ -190,9 +186,9 @@ it('restores all fields and the saved step after configuration and area data arr
   await act(async () => {
     tree = renderer.create(renderScreen([]));
   });
-  expect(readSueReportDraft).not.toHaveBeenCalled();
+  expect(readFromStore).not.toHaveBeenCalled();
   await act(async () => tree.update(renderScreen([{ content: '', inputs: [] }])));
-  expect(readSueReportDraft).not.toHaveBeenCalled();
+  expect(readFromStore).not.toHaveBeenCalled();
   await act(async () => tree.update(renderScreen()));
   expect(mockValues).toMatchObject({
     title: draft.title,
@@ -200,7 +196,7 @@ it('restores all fields and the saved step after configuration and area data arr
     images: draft.images
   });
   expect(mockScrollTo).not.toHaveBeenCalled();
-  expect(storeSueReportDraft).not.toHaveBeenCalled();
+  expect(addToStore).not.toHaveBeenCalled();
 
   mockAreaLoading = false;
   await act(async () => tree.update(renderScreen()));
@@ -222,7 +218,8 @@ it('stores current fields and step for recovery within the same app session', as
   });
   mockValues.title = 'Edited before settings';
   await act(async () => tree.root.findByType(SueReportDescription).props.storeReportValues());
-  expect(storeSueReportDraft).toHaveBeenLastCalledWith(
+  expect(addToStore).toHaveBeenLastCalledWith(
+    'sueReportValues',
     expect.objectContaining({
       title: 'Edited before settings',
       currentProgress: 1,
@@ -234,12 +231,12 @@ it('stores current fields and step for recovery within the same app session', as
 
 it('preserves a recoverable draft on storage failure and allows retry before editing', async () => {
   mockAreaLoading = false;
-  (readSueReportDraft as jest.Mock).mockRejectedValueOnce(new Error('Temporarily unavailable'));
+  (readFromStore as jest.Mock).mockRejectedValueOnce(new Error('Temporarily unavailable'));
   await act(async () => {
     tree = renderer.create(renderScreen());
   });
   expect(tree.root.findAllByType(SueReportDescription)).toHaveLength(0);
-  expect(storeSueReportDraft).not.toHaveBeenCalled();
+  expect(addToStore).not.toHaveBeenCalled();
   await act(async () => tree.root.findByProps({ title: 'Retry' }).props.onPress());
   expect(tree.root.findByType(SueReportProgress).props.currentProgress).toBe(2);
   expect(mockValues.title).toBe(draft.title);
@@ -269,6 +266,6 @@ it('keeps the current form and step on a warm Settings return and configuration 
     images: draft.images
   });
   expect(tree.root.findByType(SueReportProgress).props.currentProgress).toBe(2);
-  expect(readSueReportDraft).toHaveBeenCalledTimes(1);
-  expect(storeSueReportDraft).toHaveBeenCalledTimes(1);
+  expect(readFromStore).toHaveBeenCalledTimes(1);
+  expect(addToStore).toHaveBeenCalledTimes(1);
 });

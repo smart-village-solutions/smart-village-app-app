@@ -8,6 +8,7 @@ import {
   resolveThemeOverrides,
   shouldShowInternalSuePendingStatus
 } from '../helpers';
+import { subscribeSueOutbox } from '../helpers/sueReportStorage';
 import { useTheme } from '../hooks/useTheme';
 import { QUERY_TYPES } from '../queries';
 import { myRequests } from '../queries/SUE';
@@ -70,12 +71,22 @@ export const ImageButton = ({ button }: { button: TImageButton }) => {
   useEffect(() => {
     if (params?.query !== QUERY_TYPES.SUE.MY_REQUESTS) return;
 
-    myRequests({ showInternalPendingStatus })
-      .then((reports) => {
-        setIsVisible(!!reports?.length);
-      })
-      // Keep the current visibility if local storage is temporarily unavailable.
-      .catch(() => undefined);
+    let latestCheck = 0;
+    const updateVisibility = () => {
+      const check = ++latestCheck;
+      myRequests({ showInternalPendingStatus })
+        .then((reports) => {
+          if (check === latestCheck) setIsVisible(!!reports?.length);
+        })
+        // Keep the current visibility while storage is temporarily unavailable.
+        .catch(() => undefined);
+    };
+    updateVisibility();
+    const unsubscribe = subscribeSueOutbox(updateVisibility);
+    return () => {
+      latestCheck += 1;
+      unsubscribe();
+    };
   }, [params?.query, showInternalPendingStatus]);
 
   if (!params || !routeName) {
