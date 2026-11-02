@@ -2294,6 +2294,11 @@ export const texts = {
       'Die Push-Benachrichtigungen sind in den App-Einstellungen deaktiviert. Daher werden auch keine Push-Benachrichtigungen für die Abfallarten gesendet.',
     notificationsOn: 'Benachrichtigungen an',
     notificationSettingsLink: 'Zu den App-Einstellungen',
+    refresh: 'Abfalltermine aktualisieren',
+    refreshOffline:
+      'Keine Verbindung. Die gespeicherten Termine bleiben verfügbar. Bitte versuchen Sie es erneut, sobald Sie online sind.',
+    refreshFailed:
+      'Die Abfalltermine konnten nicht vollständig aktualisiert werden. Bitte überprüfen Sie Ihre Verbindung und versuchen Sie es erneut.',
     wasteReminderFailedAction: 'Erneut versuchen',
     wasteReminderFailedBody:
       'Deine Einstellungen bleiben gespeichert. Wir versuchen es beim nächsten App-Start erneut.',

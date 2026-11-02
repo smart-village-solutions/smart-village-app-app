@@ -54,7 +54,7 @@ export const useWasteStreet = ({ selectedStreetId }: { selectedStreetId?: number
     isMainserverUp,
     refreshTime: streetRefreshTime
   });
-  const { data, loading, error } = useQuery(getQuery(QUERY_TYPES.WASTE_STREET), {
+  const { data, loading, error, refetch } = useQuery(getQuery(QUERY_TYPES.WASTE_STREET), {
     variables: { ids: selectedStreetId },
     fetchPolicy: streetFetchPolicy,
     skip: !streetRefreshTime || !selectedStreetId
@@ -63,12 +63,13 @@ export const useWasteStreet = ({ selectedStreetId }: { selectedStreetId?: number
   return {
     data,
     error,
-    loading
+    loading,
+    refetch
   };
 };
 
 export const useWasteTypes = () => {
-  const { data, loading, error } = useStaticContent({
+  const { data, loading, error, refetch } = useStaticContent({
     refreshTimeKey: 'waste-types',
     name: 'wasteTypes',
     type: 'json'
@@ -77,7 +78,8 @@ export const useWasteTypes = () => {
   return {
     data,
     error,
-    loading
+    loading,
+    refetch
   };
 };
 
