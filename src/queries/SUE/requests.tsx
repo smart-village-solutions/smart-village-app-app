@@ -14,11 +14,14 @@ import {
   sueOutboxPresentation,
   updateSueOutboxStatuses
 } from '../../helpers/sueReportStorage';
-import { StoredSueReport, updateSueMyReports } from '../../helpers/sueReportStorageHelper';
+import {
+  shouldWaitForSueReportStatus,
+  StoredSueReport,
+  SUE_REPORT_STATUS_INTERVAL_MS,
+  updateSueMyReports
+} from '../../helpers/sueReportStorageHelper';
 
 import { requestsWithServiceRequestId, SueRequestError } from './requestsWithServiceRequestId';
-
-const STATUS_TTL_MS = 5 * 60 * 1000;
 
 export const requests = async (queryVariables) => {
   const queryParams = new URLSearchParams(queryVariables);
@@ -77,7 +80,8 @@ const shouldRefreshReport = (
   item?.serviceRequestId &&
   connected &&
   (!item.submissionEndpoint || item.submissionEndpoint === endpoint) &&
-  (force || !item.lastStatusCheck || now - item.lastStatusCheck > STATUS_TTL_MS);
+  !shouldWaitForSueReportStatus(item.sentAt, now) &&
+  (force || !item.lastStatusCheck || now - item.lastStatusCheck >= SUE_REPORT_STATUS_INTERVAL_MS);
 
 const hasMatchingStatus = (report: StoredSueReport | undefined, item: StoredSueReport) =>
   report &&
