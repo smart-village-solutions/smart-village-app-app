@@ -128,6 +128,8 @@ describe('Service layout changes', () => {
     const counts = () =>
       tree.UNSAFE_getAllByType(WrapperWrap).map((row) => row.findAllByType(ServiceTile).length);
     expect(counts()).toEqual([3, 3]);
+    tree.rerender(service({ aspectRatio: 1.4375 }));
+    expect(counts()).toEqual([3, 3]);
     tree.rerender(service({ backgroundColor: '#fff' }));
     expect(counts()).toEqual([2, 2, 2]);
   });

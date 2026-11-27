@@ -1320,6 +1320,15 @@ an omitted value and the configured value instead of assuming every map surface 
 In service grids, tiles with `tile` artwork and a separate `title` grow to fit both the image
 and the configured title lines. The drag-to-reorder view keeps square cells.
 
+#### Image-only service tiles
+
+Set `globalSettings.appDesignSystem.serviceTiles.tileStyle.aspectRatio` to the artwork's
+width divided by its height. For example, 3:2 artwork uses `1.5`. This default applies across
+service grids. A tile with its own nonempty `style.tileStyle` uses that style in full.
+`tileSizeFactor` still scales the image inside the cell. Omitted or invalid ratios default to 1.
+The ratio applies to tiles containing only `tile` artwork. Tiles with separate titles, icons or
+badges and the drag-to-reorder view keep their square layout.
+
 #### Image-carousel pagination
 
 Set `globalSettings.settings.sliderSettings.showPagination` to `true` to opt image carousels into a
