@@ -2,6 +2,8 @@ import { fireEvent, render } from '@testing-library/react-native';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+jest.mock('../../app.json', () => ({ expo: { extra: {} } }));
+
 const mockUseWindowDimensions = jest.fn(() => ({
   fontScale: 1,
   height: 800,
@@ -72,15 +74,17 @@ jest.mock('../../src/components/widgets/WeatherWidget', () => ({
 jest.mock('../../src/components/widgets/WebWidget', () => ({
   WebWidget: () => <MockMeasuredWidget name="web" />
 }));
+import appJson from '../../app.json';
 import { AccessibilityContext } from '../../src/AccessibilityProvider';
 import { SettingsContext } from '../../src/SettingsProvider';
 import { Widgets } from '../../src/components/widgets/Widgets';
 import { WidgetLayoutContext } from '../../src/components/widgets/WidgetLayoutContext';
 
 function MockMeasuredWidget({ name }: { name: string }) {
-  const { onLabelWidth } = React.useContext(WidgetLayoutContext);
+  const { mode, onLabelWidth } = React.useContext(WidgetLayoutContext);
   return (
     <Text
+      accessibilityHint={mode}
       testID={`${name}-label`}
       onTextLayout={() => onLabelWidth?.(name === 'survey' ? 112 : 64)}
     >
@@ -121,6 +125,27 @@ const getItemViewsByWidth = (views: ReturnType<typeof render>, width: string) =>
     .filter((view) => StyleSheet.flatten(view.props.style)?.width === width);
 
 describe('Widgets responsive layout', () => {
+  beforeEach(() => {
+    delete (appJson.expo.extra as Record<string, unknown>).compactHomeWidgets;
+  });
+
+  it('preserves the configured compact row at standard text size and adapts at larger sizes', () => {
+    (appJson.expo.extra as Record<string, unknown>).compactHomeWidgets = true;
+    const content = (scale: number) => (
+      <AccessibilityContext.Provider value={{ textScaleMultiplier: scale } as never}>
+        {configuredWidgets(false, 6)}
+      </AccessibilityContext.Provider>
+    );
+    const tree = render(content(1));
+
+    expect(tree.getAllByA11yHint('compact')).toHaveLength(6);
+
+    tree.rerender(content(1.3));
+
+    expect(tree.getAllByA11yHint('grid')).toHaveLength(6);
+    expect(tree.queryAllByA11yHint('compact')).toHaveLength(0);
+  });
+
   it('reduces columns when a measured title needs more room and adapts to container resizing', () => {
     const tree = render(configuredWidgets(true, 3));
     expect(getItemViewsByWidth(tree, `${100 / 3}%`)).toHaveLength(3);

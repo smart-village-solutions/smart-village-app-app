@@ -1,7 +1,7 @@
 import { createContext } from 'react';
 import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 
-export type WidgetLayoutMode = 'grid' | 'list';
+export type WidgetLayoutMode = 'compact' | 'grid' | 'list';
 
 export const WidgetLayoutContext = createContext<{
   mode: WidgetLayoutMode;

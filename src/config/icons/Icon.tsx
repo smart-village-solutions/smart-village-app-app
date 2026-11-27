@@ -6,6 +6,7 @@ import { StyleProp, View, ViewStyle } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import * as Tabler from 'tabler-icons-react-native';
 
+import appJson from '../../../app.json';
 import { IconLibrary, useIconLibraries } from '../../IconProvider';
 import {
   addImage,
@@ -229,6 +230,10 @@ const tryGetIconFromLibraries = (
 };
 
 /* eslint-disable complexity */
+const iconDefaults = (appJson.expo.extra as Record<string, unknown>)?.iconDefaults as
+  | { size?: number; strokeWidth?: number }
+  | undefined;
+
 const NamedIcon = ({
   accessibilityLabel,
   color: colorProp,
@@ -238,8 +243,8 @@ const NamedIcon = ({
   iconSet,
   name,
   strokeColor: strokeColorProp,
-  strokeWidth = 1,
-  size = normalize(24),
+  strokeWidth = iconDefaults?.strokeWidth ?? 1,
+  size = normalize(iconDefaults?.size ?? 24),
   style
 }: IconProps & {
   name: string;

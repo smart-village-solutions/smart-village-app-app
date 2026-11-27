@@ -30,7 +30,11 @@ export const WidgetContainer = ({ accessibilityLabel, children, onPress, widgetS
       accessibilityLabel={accessibilityLabel}
       accessibilityRole="button"
       onPress={onPress}
-      style={[paddingStyle, normalizedStyle, styles.container]}
+      style={[
+        mode === 'compact' ? styles.compact : paddingStyle,
+        normalizedStyle,
+        mode !== 'compact' && styles.container
+      ]}
     >
       {children}
     </TouchableOpacity>
@@ -38,6 +42,11 @@ export const WidgetContainer = ({ accessibilityLabel, children, onPress, widgetS
 };
 
 const styles = StyleSheet.create({
+  compact: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 48
+  },
   container: {
     alignItems: 'stretch',
     justifyContent: 'center',

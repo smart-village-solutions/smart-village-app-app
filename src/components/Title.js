@@ -1,5 +1,6 @@
 import styled, { css } from 'styled-components/native';
 
+import appJson from '../../app.json';
 import { device, normalize } from '../config';
 import { lightColors } from '../config/colors';
 
@@ -7,7 +8,7 @@ import { Text } from './Text';
 
 export const Title = styled(Text)`
   color: ${(props) => props.theme?.text || lightColors.text};
-  font-family: condbold;
+  font-family: ${appJson.expo.extra?.titleFontFamily ?? 'condbold'};
   font-size: ${normalize(20)};
   line-height: ${normalize(26)};
 

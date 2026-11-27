@@ -2,6 +2,7 @@ import React, { useCallback, useContext, useMemo, useState } from 'react';
 import { LayoutChangeEvent, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import appJson from '../../../app.json';
 import { AccessibilityContext } from '../../AccessibilityProvider';
 import { SettingsContext } from '../../SettingsProvider';
 import { normalize } from '../../config';
@@ -24,6 +25,7 @@ const WIDGET_CONTAINER_PADDING = 16;
 const WIDGET_COLUMN_PADDING = 4;
 const WIDGET_MIN_WIDTH = 64;
 const WIDGET_ROW_GAP = 8;
+const COMPACT_LAYOUT = { mode: 'compact' } as const;
 
 type WidgetConfig =
   | ({
@@ -131,11 +133,51 @@ const WidgetItem = ({
 
 export const Widgets = ({ widgetConfigs, widgetStyle }: Props) => {
   const { fontScale, width } = useWindowDimensions();
+  const { textScaleMultiplier = 1 } = useContext(AccessibilityContext);
+  const effectiveTextScale = resolveEffectiveTextScale(fontScale, textScaleMultiplier);
+  const compactHomeWidgets =
+    (appJson.expo.extra as Record<string, unknown>)?.compactHomeWidgets === true;
+  const widgetComponents = getWidgetComponents(widgetConfigs, widgetStyle);
+
+  if (!widgetComponents.length) return null;
+
+  if (compactHomeWidgets && effectiveTextScale <= 1) {
+    return (
+      <WidgetLayoutContext.Provider value={COMPACT_LAYOUT}>
+        <View style={styles.compactRow}>
+          {widgetComponents.map(({ component, key }) => (
+            <React.Fragment key={key}>{component}</React.Fragment>
+          ))}
+        </View>
+      </WidgetLayoutContext.Provider>
+    );
+  }
+
+  return (
+    <ResponsiveWidgets
+      effectiveTextScale={effectiveTextScale}
+      widgetComponents={widgetComponents}
+      widgetStyle={widgetStyle}
+      width={width}
+    />
+  );
+};
+
+const ResponsiveWidgets = ({
+  effectiveTextScale,
+  widgetComponents,
+  widgetStyle,
+  width
+}: {
+  effectiveTextScale: number;
+  widgetComponents: ReturnType<typeof getWidgetComponents>;
+  widgetStyle: Props['widgetStyle'];
+  width: number;
+}) => {
   const { globalSettings } = useContext(SettingsContext);
   const balanceWidgetRows =
     globalSettings?.settings?.accessibility?.enabledFeatures?.balanceWidgetRows === true;
   const safeAreaInsets = useSafeAreaInsets();
-  const { textScaleMultiplier = 1 } = useContext(AccessibilityContext);
   const [labelWidths, setLabelWidths] = useState<Record<string, number>>({});
   const onLabelWidth = useCallback((key: string, measuredWidth: number) => {
     setLabelWidths((current) =>
@@ -147,11 +189,9 @@ export const Widgets = ({ widgetConfigs, widgetStyle }: Props) => {
     hasMeasured: false,
     windowWidth: width
   });
-  const widgetComponents = getWidgetComponents(widgetConfigs, widgetStyle);
   const horizontalPadding = normalize(WIDGET_CONTAINER_PADDING);
   const columnPadding = normalize(WIDGET_COLUMN_PADDING);
   const rowGap = normalize(WIDGET_ROW_GAP);
-  const effectiveTextScale = resolveEffectiveTextScale(fontScale, textScaleMultiplier);
   const measurementKey = `${effectiveTextScale}:${JSON.stringify(widgetStyle ?? {})}`;
   const getMeasurementKey = (key: string) => `${key}:${measurementKey}`;
   const isMeasuring =
@@ -203,8 +243,6 @@ export const Widgets = ({ widgetConfigs, widgetStyle }: Props) => {
     [width]
   );
 
-  if (!widgetComponents.length) return null;
-
   return (
     <View
       onLayout={onLayout}
@@ -240,6 +278,12 @@ export const Widgets = ({ widgetConfigs, widgetStyle }: Props) => {
 };
 
 const styles = StyleSheet.create({
+  compactRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-around'
+  },
   container: {
     alignItems: 'stretch',
     flexDirection: 'row',
