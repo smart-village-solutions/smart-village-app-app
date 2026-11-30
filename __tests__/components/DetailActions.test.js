@@ -115,6 +115,16 @@ describe('DetailActions', () => {
     expect(children.at(-1).type).toBe('mock-report-action');
   });
 
+  it('routes reminder interaction through the existing bookmark action', () => {
+    const onBookmarkPress = jest.fn();
+    const tree = renderDetailActions({ onBookmarkPress });
+    expect(tree.root.findByType('mock-bookmark-action').props.onBookmarkPress).toBe(
+      onBookmarkPress
+    );
+    expect(tree.root.findAllByType('mock-divider')).toHaveLength(1);
+    expect(tree.root.findAllByType('mock-share-action')).toHaveLength(1);
+  });
+
   it('derives missing share content and the bookmark category from loaded detail data', () => {
     const routeWithoutActionMetadata = {
       ...route,

@@ -10,13 +10,20 @@ import { SettingsContext } from '../../SettingsProvider';
 import { Icon, consts, normalize, texts } from '../../config';
 import { AUTH_MODE_USER, getApolloAuthContext } from '../../graphqlAuth';
 import { isTodayOrLater, matomoTrackingString, openLink, trimNewLines } from '../../helpers';
+import {
+  getEventOccurrences,
+  getEventReminderCategories,
+  getEventReminderListDetails
+} from '../../helpers/eventReminderTime';
 import { useDetailRefresh, useMatomoTrackScreenView, useOpenWebScreen } from '../../hooks';
 import { QUERY_TYPES } from '../../queries';
+import { getEventReminderModes } from '../../pushNotifications/EventReminderLocalNotifications';
 import { DELETE_EVENT_RECORD } from '../../queries/eventRecords';
 import { ScreenName } from '../../types';
 import { Button } from '../Button';
 import { DataProviderButton } from '../DataProviderButton';
 import { DataProviderNotice } from '../DataProviderNotice';
+import { EventBookmarkReminder } from '../EventReminderControls';
 import { HtmlView } from '../HtmlView';
 import { ImageSection } from '../ImageSection';
 import { LoadingContainer } from '../LoadingContainer';
@@ -147,6 +154,34 @@ export const EventRecord = ({ data, navigation, readAloudControls, refetch, rout
     eventDates.shift();
   }
 
+  const reminderModes = getEventReminderModes(globalSettings);
+  const reminderCategories = reminderModes.categoryEnabled ? getEventReminderCategories(data) : [];
+  const eventRemindersEnabled = reminderModes.singleEnabled || reminderModes.categoryEnabled;
+  const reminderOccurrences = eventRemindersEnabled ? getEventOccurrences(data) : [];
+  const reminderOccurrenceId = route.params?.eventReminderOccurrenceId;
+  let detailActions = readAloudControls;
+  if (typeof readAloudControls === 'function') {
+    if (eventRemindersEnabled && (reminderOccurrenceId || reminderOccurrences.length)) {
+      detailActions = (
+        <EventBookmarkReminder
+          key={data.id}
+          categories={reminderCategories}
+          details={getEventReminderListDetails(data)}
+          modes={reminderModes}
+          listsWithoutArrows={settings.listsWithoutArrows}
+          navigation={navigation}
+          occurrences={reminderOccurrences}
+          selectedOccurrenceId={route.params?.details?.date?.id}
+          notificationOccurrenceId={reminderOccurrenceId}
+          renderActions={readAloudControls}
+        />
+      );
+    } else {
+      detailActions = readAloudControls();
+    }
+  }
+  const hasDetails = !!addresses?.length || !!contacts?.length || !!webUrls?.length;
+
   return (
     <View>
       {isCurrentUser && (
@@ -204,22 +239,23 @@ export const EventRecord = ({ data, navigation, readAloudControls, refetch, rout
 
       {!!title && <SectionHeader big title={title} />}
 
-      {(!!addresses?.length || !!contacts?.length || !!webUrls?.length) && (
-        <SectionHeader title={texts.eventRecord.details} />
+      {hasDetails && (
+        <>
+          <SectionHeader title={texts.eventRecord.details} />
+          <Wrapper noPaddingBottom={!!detailActions}>
+            <InfoCard
+              addresses={addresses}
+              contacts={contacts}
+              openWebScreen={openWebScreen}
+              webUrls={webUrlsSettings?.displayOnlySummary === 'true' ? [] : webUrls}
+            />
+          </Wrapper>
+        </>
       )}
+      {detailActions}
 
-      <Wrapper noPaddingBottom={!!readAloudControls}>
-        <InfoCard
-          addresses={addresses}
-          contacts={contacts}
-          openWebScreen={openWebScreen}
-          webUrls={webUrlsSettings?.displayOnlySummary === 'true' ? [] : webUrls}
-        />
-      </Wrapper>
-      {readAloudControls}
-
-      {!!eventDates?.length && (
-        <WrapperVertical noPaddingTop={!!readAloudControls}>
+      {!!eventDates.length && (
+        <WrapperVertical>
           <SectionHeader title={texts.eventRecord.appointments} />
           <OpeningTimesCard
             openingHours={eventDates}
@@ -285,6 +321,6 @@ EventRecord.propTypes = {
   data: PropTypes.object.isRequired,
   navigation: PropTypes.object,
   refetch: PropTypes.func,
-  readAloudControls: PropTypes.node,
+  readAloudControls: PropTypes.oneOfType([PropTypes.node, PropTypes.func]),
   route: PropTypes.object.isRequired
 };
