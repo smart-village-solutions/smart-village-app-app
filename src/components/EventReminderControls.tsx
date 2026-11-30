@@ -281,7 +281,7 @@ const useCategorySelection = ({
 }: Pick<EditorProps, 'category' | 'settings' | 'modes'> & {
   categories: EventReminderCategory[];
 }) => {
-  const [selectedCategoryMode, setCategoryMode] = useState(false);
+  const [selectedCategoryMode, setSelectedCategoryMode] = useState(false);
   const categoryMode =
     !!category ||
     (modes.categoryEnabled &&
@@ -304,7 +304,7 @@ const useCategorySelection = ({
 
   return {
     categoryMode,
-    setCategoryMode,
+    setSelectedCategoryMode,
     selectedCategory,
     chooseCategory,
     subscription,
@@ -321,15 +321,15 @@ type PickerMode = 'date' | 'time';
 
 const useReminderTiming = (
   selection: ReminderSelection,
-  categoryPage: boolean,
+  presentation: NonNullable<EditorProps['presentation']>,
   clearMessage: () => void
 ) => {
   const { occurrence, categoryMode, categoryTime, rule, setCategoryTime, setRule } = selection;
   const [{ now, picker }, setTiming] = useState<{ now: number; picker?: PickerMode }>(() => ({
     now: Date.now()
   }));
-  const setPicker = (next?: PickerMode) =>
-    setTiming((current) => (current.picker === next ? current : { ...current, picker: next }));
+  const closePicker = () =>
+    setTiming((current) => (current.picker ? { ...current, picker: undefined } : current));
   const when =
     occurrence && !categoryMode
       ? getReminderTimestamp(occurrence, rule)
@@ -359,22 +359,23 @@ const useReminderTiming = (
       mode,
       value: new Date(Math.max(now, when)),
       timeZoneName: EVENT_REMINDER_TIME_ZONE,
-      onDismiss: () => setPicker(undefined),
+      onDismiss: closePicker,
       onValueChange: (_, value) => {
         changePickedValue(mode, value);
-        setPicker(undefined);
+        closePicker();
       }
     });
   };
 
-  const togglePicker = (mode: PickerMode) => {
-    if (Platform.OS === 'android' && categoryPage) openAndroidPicker(mode);
-    else
-      setTiming((current) => ({ ...current, picker: current.picker === mode ? undefined : mode }));
-  };
+  const toggleInlinePicker = (mode: PickerMode) =>
+    setTiming((current) => ({ ...current, picker: current.picker === mode ? undefined : mode }));
+  const togglePicker =
+    Platform.OS === 'android' && presentation === 'category'
+      ? openAndroidPicker
+      : toggleInlinePicker;
 
   const selectPreset = (days: number) => {
-    setPicker(undefined);
+    closePicker();
     clearMessage();
     if (categoryMode) selection.setLeadDays(days);
     else if (occurrence) setRule(presetRule(occurrence, days));
@@ -383,7 +384,7 @@ const useReminderTiming = (
   return {
     now,
     picker,
-    setPicker,
+    closePicker,
     when,
     visibleFields,
     changePickedValue,
@@ -941,7 +942,7 @@ const renderScopeOptions = ({
 
 const renderCategoryTimeOptions = (
   { categoryTime, setCategoryTime, leadDays }: ReminderSelection,
-  setPicker: ReminderTiming['setPicker'],
+  closePicker: ReminderTiming['closePicker'],
   saving: boolean
 ) => {
   const defaultTime = leadDays === 0 ? copy.categorySameDayTime : copy.categoryStartTime;
@@ -959,7 +960,7 @@ const renderCategoryTimeOptions = (
           onActivate: () => setCategoryTime('12:00'),
           onDeactivate: () => {
             setCategoryTime(undefined);
-            setPicker(undefined);
+            closePicker();
           }
         }}
       />
@@ -1073,7 +1074,7 @@ const renderReminderFields = ({
           </WrapperRow>
         </ListItem>
       </WrapperHorizontal>
-      {categoryMode && renderCategoryTimeOptions(selection, timing.setPicker, saving)}
+      {categoryMode && renderCategoryTimeOptions(selection, timing.closePicker, saving)}
       <WrapperHorizontal>
         {visibleFields.map(({ mode, title, label, value }) => (
           <ListItem
@@ -1304,8 +1305,8 @@ const EventReminderEditor = (props: EditorProps) => {
   });
   const { saving, message, setMessage, remove } = actions;
   const clearMessage = () => setMessage(undefined);
-  const timing = useReminderTiming(selection, categoryPage, clearMessage);
-  const { now, setPicker, when } = timing;
+  const timing = useReminderTiming(selection, presentation, clearMessage);
+  const { now, closePicker, when } = timing;
 
   const planning = useCategoryPlanning(
     selection,
@@ -1318,12 +1319,12 @@ const EventReminderEditor = (props: EditorProps) => {
 
   const chooseOccurrence = (next: EventOccurrence) => {
     selection.chooseOccurrence(next);
-    setPicker(undefined);
+    closePicker();
     clearMessage();
   };
   const changeScope = (nextIsCategory: boolean) => {
-    selection.setCategoryMode(nextIsCategory);
-    setPicker(undefined);
+    selection.setSelectedCategoryMode(nextIsCategory);
+    closePicker();
     clearMessage();
   };
   const chooseCategory = (nextCategory: EventReminderCategory) => {
@@ -1334,12 +1335,12 @@ const EventReminderEditor = (props: EditorProps) => {
     revert();
     selection.setLeadDays(savedRule.leadDays);
     selection.setCategoryTime(savedRule.time);
-    setPicker(undefined);
+    closePicker();
     setShowCategoryDetails(false);
     void actions.save(savedRule, snapshot, true);
   };
   const showOccurrences = () => {
-    setPicker(undefined);
+    closePicker();
     selection.setChoosingOccurrence(true);
   };
 
