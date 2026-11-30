@@ -1,7 +1,7 @@
 import { useNavigation, useRoute } from 'expo-router/react-navigation';
 import { StackNavigationProp } from 'expo-router/js-stack';
 import React, { useCallback, useContext, useMemo, useState } from 'react';
-import { TouchableOpacity, View } from 'react-native';
+import { LayoutChangeEvent, TouchableOpacity, View } from 'react-native';
 
 import { AccessibilityContext } from '../../AccessibilityProvider';
 import { consts, normalize, texts } from '../../config';
@@ -64,7 +64,22 @@ export const Service = ({
   const { personalizedTiles: isPersonalizable = false, tileSizeFactor = 1 } = settings;
   const { appDesignSystem } = useContext(ConfigurationsContext);
   const { serviceTiles = {} } = appDesignSystem;
-  const [gridWidth, setGridWidth] = useState<number>();
+  const [measurement, setMeasurement] = useState<{ orientation: string; width: number }>();
+  const onLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      const { width } = event.nativeEvent.layout;
+      setMeasurement((previous) =>
+        previous?.orientation === orientation && previous.width === width
+          ? previous
+          : { orientation, width }
+      );
+    },
+    [orientation]
+  );
+  const gridWidth =
+    measurement && measurement.orientation === orientation
+      ? Math.max(0, measurement.width - 2 * rowHorizontalPadding)
+      : 0;
   const gridGap = normalize(5);
   const navigation = useNavigation<StackNavigationProp<any>>();
   const { isLoading, tiles, onDragEnd, onToggleVisibility } = usePersonalizedTiles(
@@ -159,8 +174,6 @@ export const Service = ({
     </View>
   );
 
-  if (isLoading && isEditMode) return <LoadingSpinner loading />;
-
   const visibleTiles = useMemo(() => {
     if (isEditMode) {
       return tiles;
@@ -172,6 +185,12 @@ export const Service = ({
 
     return tiles;
   }, [tiles, route.name, isEditMode, roles]);
+
+  if (isLoading && isEditMode) return <LoadingSpinner loading />;
+
+  if (!isEditMode && !gridWidth) {
+    return <View key={orientation} onLayout={onLayout} />;
+  }
 
   const rows = groupServiceTileRows(
     (visibleTiles ?? []).map(configureTile),
@@ -191,7 +210,7 @@ export const Service = ({
       {toggler}
     </DiagonalGradient>
   ) : (
-    <>
+    <View key={orientation} onLayout={onLayout}>
       {rows.map((row) => {
         const isLastRow = rows[rows.length - 1] === row;
         const isIncompleteRow = row.fill < 1 - 1e-6;
@@ -209,9 +228,6 @@ export const Service = ({
             key={rowKey}
             center={shouldCenterIncompleteRow}
             spaceBetween={!isLastAndIncompleteRow}
-            onLayout={({ nativeEvent: { layout } }) =>
-              setGridWidth(Math.max(0, layout.width - 2 * rowHorizontalPadding))
-            }
             // Rows are already grouped above; native wrapping would split them a second time.
             style={{
               ...styles.gridRow,
@@ -224,7 +240,7 @@ export const Service = ({
         );
       })}
       {!!visibleTiles?.length && toggler}
-    </>
+    </View>
   );
 };
 /* eslint-enable complexity */
