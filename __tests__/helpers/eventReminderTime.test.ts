@@ -31,6 +31,8 @@ describe('event reminder time', () => {
   });
 
   it('rejects elapsed times and times at or after a known start', () => {
+    expect(eventLocalTimestamp('2026-02-30', '19:00')).toBeNaN();
+    expect(eventLocalTimestamp('2026-11-20', '25:00')).toBeNaN();
     const sameDay = eventLocalTimestamp('2026-11-20', '19:00');
     const now = eventLocalTimestamp('2026-11-19', '12:00');
     expect(isValidReminderTimestamp(occurrence, sameDay, now)).toBe(false);

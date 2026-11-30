@@ -84,7 +84,7 @@ export const getEventLocalDateTime = (timestamp: number) => {
 };
 
 export const eventLocalTimestamp = (date: string, time: string): number => {
-  if (!isCalendarDate(date) || !timePattern.test(time)) return NaN;
+  if (!isCalendarDate(date) || !timePattern.test(time)) return Number.NaN;
 
   const wallTime = Date.parse(`${date}T${time}:00Z`);
   const offsets = [wallTime - dayMs, wallTime + dayMs].map((sample) => {

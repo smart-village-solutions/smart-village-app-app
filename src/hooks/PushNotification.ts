@@ -48,7 +48,7 @@ export const usePushNotifications = (
   const currentAppState = useRef<AppStateStatus | null>(null);
 
   const onGetActive = useCallback(
-    async (nextState: AppStateStatus) => {
+    (nextState: AppStateStatus) => {
       if (currentAppState.current !== nextState) {
         currentAppState.current = nextState;
 
@@ -112,29 +112,29 @@ export const usePushNotifications = (
 
     if (shouldHandlePushNotifications || eventRemindersEnabled) {
       Notifications.setNotificationHandler({
-        handleNotification: async (notification) => {
+        handleNotification: (notification) => {
           if (
             eventRemindersEnabled &&
             isEventReminderNotification(notification?.request?.content?.data)
           ) {
-            return {
+            return Promise.resolve({
               shouldPlaySound: false,
               shouldSetBadge: false,
               shouldShowBanner: true,
               shouldShowList: true
-            };
+            });
           }
 
           if (!shouldHandlePushNotifications) {
-            return {
+            return Promise.resolve({
               shouldPlaySound: false,
               shouldSetBadge: false,
               shouldShowBanner: false,
               shouldShowList: false
-            };
+            });
           }
 
-          return (
+          return Promise.resolve(
             behaviorRef.current ?? {
               shouldShowAlert: true,
               shouldPlaySound: false,

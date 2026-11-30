@@ -81,9 +81,9 @@ describe('usePushNotifications', () => {
     expect(Notifications.setNotificationHandler).toHaveBeenCalledTimes(1);
 
     const handlerConfig = Notifications.setNotificationHandler.mock.calls[0][0];
-    const behavior = await handlerConfig.handleNotification();
-
-    expect(behavior.shouldShowAlert).toBe(true);
+    await expect(handlerConfig.handleNotification()).resolves.toMatchObject({
+      shouldShowAlert: true
+    });
   });
 
   it('keeps notification tap handling active when push handling is disabled', () => {

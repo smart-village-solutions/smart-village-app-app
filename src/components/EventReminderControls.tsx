@@ -877,7 +877,7 @@ const EventReminderEditor = ({
           />
         </WrapperHorizontal>
         {showRuleControls && editor}
-        {(showRuleControls || categoryStatus || feedback) && renderFooter()}
+        {showRuleControls || categoryStatus || feedback ? renderFooter() : null}
       </ScrollView>
     );
   }
