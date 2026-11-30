@@ -1,5 +1,7 @@
 import * as Notifications from 'expo-notifications';
 
+import { previewCategoryReminders } from '../../src/helpers/eventReminderPlan';
+import { getEventOccurrences } from '../../src/helpers/eventReminderTime';
 import { addToStore } from '../../src/helpers/storageHelper';
 import {
   applyEventCategorySourceResults,
@@ -207,6 +209,44 @@ describe('event reminders scheduling', () => {
     expect(native.get('event-reminder:e1:d1')?.content.data.reminderAt).toBe(
       Date.parse('2026-11-13T08:30:00Z')
     );
+  });
+
+  it('previews and schedules same-day category reminders before timed events', async () => {
+    const snapshot = eventSnapshot();
+    const record = {
+      ...snapshot.records[0],
+      dates: [
+        ...snapshot.records[0].dates,
+        { id: 'early', dateFrom: venue.date, timeFrom: '00:30' },
+        { id: 'untimed', dateFrom: venue.date, timeFrom: undefined }
+      ]
+    };
+    const sameDay = { kind: 'relative', leadDays: 0 } as const;
+    const early = Date.parse('2026-11-19T22:30:00Z');
+    const timed = Date.parse('2026-11-20T17:00:00Z');
+    expect(previewCategoryReminders(getEventOccurrences(record), sameDay, Date.now())).toEqual({
+      count: 3,
+      next: early
+    });
+    expect(
+      previewCategoryReminders(
+        getEventOccurrences(record),
+        { ...sameDay, time: '08:00' },
+        Date.now()
+      )
+    ).toEqual({ count: 2, next: Date.parse('2026-11-20T07:00:00Z') });
+
+    await saveEventCategorySubscription(categories[0], sameDay, { ...snapshot, records: [record] });
+    expect(native.get('event-reminder:e1:early')?.content.data.reminderAt).toBe(early);
+    expect(native.get('event-reminder:e1:untimed')?.content.data.reminderAt).toBe(
+      Date.parse('2026-11-20T11:00:00Z')
+    );
+    const timedRequest = native.get('event-reminder:e1:d1');
+    expect(timedRequest?.content.data.reminderAt).toBe(timed);
+
+    jest.mocked(Date.now).mockReturnValue(timed + 60_000);
+    await refreshEventReminders();
+    expect(native.get('event-reminder:e1:d1')).toBe(timedRequest);
   });
 
   it('keeps delayed requests pending and never reschedules a delivered single reminder on source refresh', async () => {

@@ -91,6 +91,14 @@ const compareCandidates = (left: ReminderCandidate, right: ReminderCandidate) =>
 export const categoryReminderCoverageEnd = (through?: string) =>
   through ? eventLocalTimestamp(shiftEventCalendarDate(through, 1), '00:00') : Infinity;
 
+export const getCategoryReminderTimestamp = (
+  occurrence: EventOccurrence,
+  rule: RelativeEventReminderRule
+) => {
+  const when = getReminderTimestamp(occurrence, rule);
+  return rule.leadDays === 0 && !rule.time && occurrence.time ? when - 60 * 60 * 1000 : when;
+};
+
 export const previewCategoryReminders = (
   occurrences: EventOccurrence[],
   rule: RelativeEventReminderRule,
@@ -99,7 +107,7 @@ export const previewCategoryReminders = (
 ) => {
   const end = categoryReminderCoverageEnd(through);
   const due = occurrences
-    .map((occurrence) => ({ occurrence, when: getReminderTimestamp(occurrence, rule) }))
+    .map((occurrence) => ({ occurrence, when: getCategoryReminderTimestamp(occurrence, rule) }))
     .filter(({ occurrence, when }) => when < end && isValidReminderTimestamp(occurrence, when, now))
     .sort((left, right) => left.when - right.when);
   return { count: due.length, next: due[0]?.when };
@@ -141,7 +149,7 @@ const buildCategoryCandidates = (
     for (const [key, occurrence] of Object.entries(subscription.occurrences)) {
       if (singleRules[key] || state.exclusions[key] || state.elapsedCategoryReminders[key])
         continue;
-      const when = getReminderTimestamp(occurrence, subscription.rule);
+      const when = getCategoryReminderTimestamp(occurrence, subscription.rule);
       if (when >= end || !isValidReminderTimestamp(occurrence, when, now)) continue;
       const previous = categoryCandidates.get(key);
       const categoryId = subscription.category.id;
@@ -170,7 +178,7 @@ export const summarizeCategoryPlan = (
     .sort((left, right) => left.when - right.when);
   const confirmed = remaining.filter(({ status }) => status === 'scheduled');
   const firstGap = remaining.find(({ status }) => status !== 'scheduled');
-  const coverage = confirmed.filter(({ when }) => !firstGap || when < firstGap.when).at(-1);
+  const coverage = confirmed.findLast(({ when }) => !firstGap || when < firstGap.when);
   return {
     scheduled: confirmed.length,
     pending: remaining.length - confirmed.length,

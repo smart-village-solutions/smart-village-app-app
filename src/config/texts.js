@@ -1468,6 +1468,7 @@ export const texts = {
     categoryNoCoverage: 'Derzeit keine bestätigte Planungsabdeckung.',
     categoryLeadTime: 'Vorlauf',
     categoryStartTime: 'Zum Veranstaltungsbeginn, ohne Startzeit um 12:00 Uhr.',
+    categorySameDayTime: 'Eine Stunde vor Veranstaltungsbeginn, ohne Startzeit um 12:00 Uhr.',
     categoryFixedTime: 'Feste Uhrzeit',
     categoryExclude: 'Für diesen Termin nicht erinnern',
     categoryIncludeAgain: 'Kategorie-Erinnerungen wieder zulassen',

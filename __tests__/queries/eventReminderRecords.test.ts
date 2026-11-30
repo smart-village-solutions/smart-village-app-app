@@ -1,6 +1,7 @@
 import {
   fetchEventCategorySnapshot,
-  fetchEventReminderCategories
+  fetchEventReminderCategories,
+  fetchEventReminderRecords
 } from '../../src/queries/eventReminderRecords';
 import { ReactQueryClient } from '../../src/ReactQueryClient';
 import { GET_CATEGORIES_FILTER } from '../../src/queries/categories';
@@ -49,5 +50,22 @@ describe('category reminder source', () => {
     await expect(fetchEventCategorySnapshot('category')).rejects.toThrow('Incomplete');
     request.mockResolvedValue({ eventRecords: [event('1')] });
     await expect(fetchEventCategorySnapshot('category')).rejects.toThrow('repeated');
+  });
+
+  it('bounds event detail lookups to one batch at a time and keeps successful results', async () => {
+    let running = 0;
+    let peak = 0;
+    request.mockImplementation(async (_query: unknown, { id }: { id: string }) => {
+      running += 1;
+      peak = Math.max(peak, running);
+      await Promise.resolve();
+      running -= 1;
+      if (id === '3') throw new Error('request failed');
+      return { eventRecord: event(id) };
+    });
+
+    const records = await fetchEventReminderRecords(['1', '2', '3', '4', '5', '6', '7']);
+    expect(peak).toBe(5);
+    expect(records.map(({ id }) => id)).toEqual(['1', '2', '4', '5', '6', '7']);
   });
 });

@@ -80,6 +80,11 @@ const getFallbackNotificationResponseKey = (
   target?: PushNotificationNavigationData
 ) => {
   const content = response?.notification?.request?.content;
+  const occurrenceId = target?.data.occurrenceId;
+  const occurrenceKey =
+    typeof occurrenceId === 'string' || typeof occurrenceId === 'number'
+      ? String(occurrenceId)
+      : '';
 
   return JSON.stringify(
     [
@@ -89,9 +94,7 @@ const getFallbackNotificationResponseKey = (
       response?.notification?.date ?? '',
       content?.title ?? '',
       content?.body ?? ''
-    ].concat(
-      isEventReminderNotification(target?.data) ? [String(target?.data.occurrenceId ?? '')] : []
-    )
+    ].concat(isEventReminderNotification(target?.data) ? [occurrenceKey] : [])
   );
 };
 

@@ -7,6 +7,7 @@ import {
   getEventLocalDateTime,
   shiftEventCalendarDate
 } from '../helpers/eventReminderTime';
+import { forEachSequential } from '../helpers/forEachSequential';
 import { ReactQueryClient } from '../ReactQueryClient';
 
 import { GET_CATEGORIES_FILTER } from './categories';
@@ -137,7 +138,11 @@ export const fetchEventReminderRecords = async (eventIds: string[]) => {
   const client = await ReactQueryClient();
   const records: EventReminderRecord[] = [];
   const batchSize = 5;
-  for (let offset = 0; offset < eventIds.length; offset += batchSize) {
+  const batchOffsets = Array.from(
+    { length: Math.ceil(eventIds.length / batchSize) },
+    (_, index) => index * batchSize
+  );
+  await forEachSequential(batchOffsets, async (offset) => {
     const batch = eventIds.slice(offset, offset + batchSize);
     const responses = await Promise.allSettled(
       batch.map(async (id) => {
@@ -150,6 +155,6 @@ export const fetchEventReminderRecords = async (eventIds: string[]) => {
     for (const response of responses) {
       if (response.status === 'fulfilled' && response.value) records.push(response.value);
     }
-  }
+  });
   return records;
 };

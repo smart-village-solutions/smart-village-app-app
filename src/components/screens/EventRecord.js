@@ -159,9 +159,10 @@ export const EventRecord = ({ data, navigation, readAloudControls, refetch, rout
   const eventRemindersEnabled = reminderModes.singleEnabled || reminderModes.categoryEnabled;
   const reminderOccurrences = eventRemindersEnabled ? getEventOccurrences(data) : [];
   const reminderOccurrenceId = route.params?.eventReminderOccurrenceId;
-  const detailActions =
-    typeof readAloudControls === 'function' ? (
-      eventRemindersEnabled && (reminderOccurrenceId || reminderOccurrences.length) ? (
+  let detailActions = readAloudControls;
+  if (typeof readAloudControls === 'function') {
+    if (eventRemindersEnabled && (reminderOccurrenceId || reminderOccurrences.length)) {
+      detailActions = (
         <EventBookmarkReminder
           key={data.id}
           categories={reminderCategories}
@@ -174,12 +175,11 @@ export const EventRecord = ({ data, navigation, readAloudControls, refetch, rout
           notificationOccurrenceId={reminderOccurrenceId}
           renderActions={readAloudControls}
         />
-      ) : (
-        readAloudControls()
-      )
-    ) : (
-      readAloudControls
-    );
+      );
+    } else {
+      detailActions = readAloudControls();
+    }
+  }
   const hasDetails = !!addresses?.length || !!contacts?.length || !!webUrls?.length;
 
   return (

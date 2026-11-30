@@ -16,6 +16,7 @@ import {
   allEventReminderModes,
   buildReminderCandidates,
   categoryReminderCoverageEnd,
+  getCategoryReminderTimestamp,
   rememberElapsedCategoryPlans
 } from '../helpers/eventReminderPlan';
 import {
@@ -34,6 +35,7 @@ import {
   occurrenceEndForReminders,
   parseEventRecordUpdateTime
 } from '../helpers/eventReminderTime';
+import { forEachSequential } from '../helpers/forEachSequential';
 import {
   EVENT_REMINDER_NOTIFICATION_KIND,
   isEventReminderNotification
@@ -162,25 +164,25 @@ const commitNativePlan = async (
 ) => {
   const current = new Set(eventInventory.map(({ identifier }) => identifier));
   const removedIds = new Set<string>();
-  for (const { identifier, content } of eventInventory) {
+  await forEachSequential(eventInventory, async ({ identifier, content }) => {
     const candidate = desired.get(identifier);
     if (
       candidate &&
       matchesNativeReminder(content.data, candidate) &&
       (candidate.when <= Date.now() || content.body === candidate.occurrence.title)
     )
-      continue;
+      return;
 
     await Notifications.cancelScheduledNotificationAsync(identifier);
     current.delete(identifier);
     if (!candidate) removedIds.add(identifier);
-  }
+  });
 
-  for (const [identifier, candidate] of desired) {
+  await forEachSequential(desired, async ([identifier, candidate]) => {
     if (!current.has(identifier) && candidate.when > Date.now()) {
       await scheduleEventReminder(candidate).catch(() => undefined);
     }
-  }
+  });
 
   return verifyNativePlan(desired, removedIds);
 };
@@ -328,7 +330,7 @@ const waitingCategoryCandidates = (
       !occurrence ||
       occurrenceEndForReminders(occurrence) <= now ||
       when >= categoryReminderCoverageEnd(subscription.sourceCoverageThrough) ||
-      getReminderTimestamp(occurrence, subscription.rule) !== when
+      getCategoryReminderTimestamp(occurrence, subscription.rule) !== when
     ) {
       return [];
     }

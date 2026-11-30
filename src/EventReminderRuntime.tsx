@@ -7,6 +7,7 @@ import {
   EventReminderModes,
   EventReminderSettingsState
 } from './helpers/eventReminderPlan';
+import { forEachSequential } from './helpers/forEachSequential';
 import { NetworkContext } from './NetworkProvider';
 import { SettingsContext } from './SettingsProvider';
 import {
@@ -57,13 +58,13 @@ const synchronizeReminderSources = async (
   const subscriptions = modes.categoryEnabled
     ? Object.values(settings.subscriptions).filter(({ paused }) => !paused)
     : [];
-  for (const { category, revision } of subscriptions) {
+  await forEachSequential(subscriptions, async ({ category, revision }) => {
     if (!canApply()) return;
     const snapshot = online
       ? await fetchEventCategorySnapshot(category.id).catch(() => undefined)
       : undefined;
     results.push({ categoryId: category.id, revision, snapshot });
-  }
+  });
   if (!canApply()) return;
   if (results.length) await applyEventCategorySourceResults(results, modes);
   if (!online || !canApply()) return;

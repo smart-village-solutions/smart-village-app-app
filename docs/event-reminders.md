@@ -66,7 +66,9 @@ pending requests once the app receives the changed configuration.
 
 The default reminder is three calendar days before the occurrence in
 `Europe/Berlin`. When the source has no fixed start, the default time is noon.
-A same-day reminder is allowed for such an occurrence. When a local time occurs
+A same-day category reminder without a fixed reminder time is scheduled one hour
+before a known start time. For a start shortly after midnight this can be on the
+previous calendar day. Events without a start time use noon. When a local time occurs
 twice, the planner chooses the first instant. During a clock change that skips an
 hour, it moves the time forward by that hour and displays the resulting time in
 the preview. Android may deliver the notification near the chosen time because

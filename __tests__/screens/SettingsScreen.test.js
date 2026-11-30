@@ -399,6 +399,8 @@ describe('SettingsScreen', () => {
     expect(picker()).toMatchObject({ selectedLeadDays: 1, maxLeadDays: 14 });
     expect(containsText('Keine passenden Termine')).toBe(false);
     expect(containsText('Derzeit keine Erinnerungen geplant.')).toBe(true);
+    act(() => picker().onSelectLeadDays(0));
+    expect(toggle('Feste Uhrzeit').description).toContain('Eine Stunde vor Veranstaltungsbeginn');
     act(() => toggle('Feste Uhrzeit').onActivate());
     expect(toggle('Feste Uhrzeit').value).toBe(true);
     act(() => picker().onSelectLeadDays(14));

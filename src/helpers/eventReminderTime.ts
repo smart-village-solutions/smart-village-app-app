@@ -170,7 +170,8 @@ export const eventOccurrenceKey = ({ eventId, occurrenceId }: EventOccurrence) =
   `${eventId}:${occurrenceId}`;
 
 export const getEventReminderCategories = ({ categories, category }: EventReminderRecord) => {
-  const names = categories?.length ? categories : category ? [category] : [];
+  const primaryCategory = category ? [category] : [];
+  const names = categories?.length ? categories : primaryCategory;
   return [
     ...new Map(
       names
