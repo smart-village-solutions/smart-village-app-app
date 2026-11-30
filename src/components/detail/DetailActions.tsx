@@ -1,5 +1,5 @@
 import { RouteProp } from 'expo-router/react-navigation';
-import React, { type ReactNode, useMemo } from 'react';
+import React, { Fragment, type ReactNode, useMemo } from 'react';
 import { ShareContent, ViewStyle } from 'react-native';
 import { Divider } from 'react-native-elements';
 
@@ -12,6 +12,7 @@ import { shareMessage } from '../../helpers/shareHelper';
 import { useTheme } from '../../hooks/useTheme';
 import { GenericType } from '../../types/GenericType';
 import { BookmarkHeader } from '../bookmarks';
+import type { BookmarkPress } from '../bookmarks/BookmarkHeader';
 import { ShareHeader } from '../ShareHeader';
 import { WrapperHorizontal } from '../Wrapper';
 
@@ -26,6 +27,7 @@ type DetailRouteParams = {
 type Props = {
   additionalAction?: ReactNode;
   data?: Record<string, unknown>;
+  onBookmarkPress?: BookmarkPress;
   route: RouteProp<Record<string, DetailRouteParams | undefined>, string>;
   shareContent?: ShareContent;
   suffix?: number | string;
@@ -57,57 +59,71 @@ const resolveDetailTitle = (
   return participationType || routeTitle?.trim();
 };
 
-export const DetailActions = ({ additionalAction, data, route, shareContent, suffix }: Props) => {
+export const DetailActions = ({
+  additionalAction,
+  data,
+  onBookmarkPress,
+  route,
+  shareContent,
+  suffix
+}: Props) => {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
-  const query = route.params?.query;
-  const id = route.params?.queryVariables?.id;
-  const resolvedShareContent = resolveShareContent(
-    shareContent,
-    route.params?.shareContent,
-    data,
-    query
-  );
-  const showBookmark = route.params?.bookmarkable !== false && !!query && id !== undefined;
-  const showShare = !!resolvedShareContent;
-  const showAdditionalAction = !!additionalAction;
-  const detailTitle = resolveDetailTitle(data, route.params?.title, suffix);
+  const {
+    bookmarkable,
+    query,
+    queryVariables,
+    shareContent: routeShareContent,
+    title
+  } = route.params ?? {};
+  const resolvedShareContent = resolveShareContent(shareContent, routeShareContent, data, query);
+  const showBookmark = bookmarkable !== false && !!query && queryVariables?.id !== undefined;
+  const detailTitle = resolveDetailTitle(data, title, suffix);
   const bookmarkLabel = detailTitle
     ? texts.detailActions.remember.replace('{{title}}', detailTitle)
     : texts.detailActions.rememberFallback;
   const shareLabel = detailTitle
     ? texts.detailActions.share.replace('{{title}}', detailTitle)
     : texts.detailActions.shareFallback;
-
-  if (!showBookmark && !showShare && !showAdditionalAction) return null;
-
-  return (
-    <WrapperHorizontal accessibilityRole="toolbar" style={styles.container}>
-      {showBookmark && (
+  const actions = [
+    {
+      key: 'bookmark',
+      element: showBookmark && (
         <BookmarkHeader
           buttonStyle={styles.actionButton}
           label={bookmarkLabel}
+          onBookmarkPress={onBookmarkPress}
           route={route}
           style={styles.actionIcon}
           suffix={suffix}
         />
-      )}
-
-      {showBookmark && (showShare || showAdditionalAction) && <Divider style={styles.divider} />}
-
-      {showShare && (
+      )
+    },
+    {
+      key: 'share',
+      element: resolvedShareContent && (
         <ShareHeader
           buttonStyle={styles.actionButton}
           label={shareLabel}
           shareContent={resolvedShareContent}
           style={styles.actionIcon}
         />
-      )}
+      )
+    },
+    { key: 'additional', element: additionalAction }
+  ].filter(({ element }) => !!element);
 
-      {showShare && showAdditionalAction && <Divider style={styles.divider} />}
+  if (!actions.length) return null;
 
-      {additionalAction}
+  return (
+    <WrapperHorizontal accessibilityRole="toolbar" style={styles.container}>
+      {actions.map(({ key, element }, index) => (
+        <Fragment key={key}>
+          {index > 0 && <Divider style={styles.divider} />}
+          {element}
+        </Fragment>
+      ))}
     </WrapperHorizontal>
   );
 };

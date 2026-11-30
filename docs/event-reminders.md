@@ -24,24 +24,37 @@ Configure `settings.personalizedPush` in a municipality's `globalSettings`.
 categories start off. A category enabled from an event detail is added in
 alphabetical order even if the category has no `event_record` tag. Switching
 off cancels pending notifications and retains the rule for reactivation. The
-list stays the same when a switch changes. Tapping a category name opens its
-rule, sync status, and confirmed scheduling coverage in the reminder dialog.
-The dialog also offers permanent deletion. Category names display decoded HTML
-character references as plain text.
+list shows each saved subscription's **An/Aus** status before its navigation
+arrow. Tapping the row opens category settings with a switch. The lead time,
+time-of-day rule and planning details are visible while the category is enabled
+and notification permissions are granted. The switch restores the last saved
+lead time and time-of-day rule when reactivated. Category names display decoded
+HTML character references as plain text.
 Set `categories.eventSectionTitle` to override the default event category
 heading. `categories.sectionTitle` configures the news category heading.
 
-**Veranstaltungserinnerungen** shows configured individual reminders using the
-standard event list layout. Tapping a row opens the reminder settings. Pausing
-a reminder retains its rule until the event begins. Permanent deletion removes
-the rule and lets any applicable category reminder take over. Completed reminders
-drop out of the list. The app observes incoming deliveries while open and reconciles
-past scheduled reminders against the pending OS inventory when activated.
+**Veranstaltungserinnerungen** shows active individual reminders using the
+standard event list layout. Tapping a row opens the reminder settings. Use
+**Erinnerung deaktivieren** to remove the single reminder from the list and
+keep its saved rule. From the event detail, open **Merken** and choose
+**Erinnerung aktivieren** to apply the rule again while the reminder time is
+still in the future. Completed reminders also drop out of the list. The app
+observes incoming deliveries while open and reconciles past scheduled reminders
+against the pending OS inventory when activated.
+
+On an eligible event, **Merken** saves the bookmark and opens the reminder
+modal. **Nur merken** closes it without scheduling a reminder. Tapping a saved
+bookmark reopens the modal with a remove action in the fixed footer. For events
+with multiple dates the user can pick the occurrence in the same modal.
+The editor shares the waste calendar's lead-day picker. New
+relative rules can be set from the day of the event to 14 days beforehand.
+Previously saved rules with a longer lead time remain available, and a single
+reminder can still use a specific date and time.
 
 Local rules use device storage. Activation and scheduling require both the
 in-app push switch and the operating system's notification permission. Turning
 off either permission suspends pending reminders and keeps the saved rules.
-Opening the reminder action on an event while permissions are off directs
+Choosing to set up a reminder while permissions are off directs
 the user to the relevant settings. Instances that enable event reminders
 without configuring remote push still offer the in-app switch for local reminders.
 In instances that offer both, the switch saves local consent while offline or
@@ -70,11 +83,14 @@ waste operation. Android uses a separate notification channel for events.
 The app refreshes stored occurrence details and category subscriptions when it
 has a connection on launch or foreground. Subscriptions use their own
 paginated Main-Server query and match the selected category ID. They consider
-reminders due over the next 90 calendar days. Their dialogs display the last
-successful fetch and the coverage confirmed from the native notification
-inventory. A failed fetch preserves the prior schedule.
+reminders due over the next 90 calendar days. Category settings show a summary
+of confirmed reminders for a saved rule and a preview while editing the rule.
+The **Planungsdetails** row reveals the last successful fetch and the scheduling
+coverage confirmed from the native notification inventory. A failed fetch
+preserves the prior schedule.
 
-Relative rules follow a confirmed move with the same occurrence ID. Invalid
+The app queries records by event ID. Relative rules follow a confirmed move
+with the same occurrence ID. Invalid
 absolute reminders need review. An explicitly invisible event or a verified
 category membership change removes the affected planning. Partial responses,
 records with replaced IDs, and failed requests preserve existing plans until
@@ -83,8 +99,8 @@ retained locally for seven days so the next lookup can still find a confirmed mo
 
 Single reminders take precedence over category subscriptions. When several
 category rules apply, the earliest future time wins. Occurrence exclusions and
-category rules are stored locally. Removing a single reminder restores the
-applicable category rule. Removing a category rule leaves any independent
+category rules are stored locally. Deactivating a single reminder restores the
+applicable category rule. Switching a category off leaves any independent
 single reminder in place.
 
 Before enabling the feature in a release, confirm the iOS budget and actual
@@ -93,16 +109,30 @@ permission changes, and waste replacement with a full queue. Validate the
 source's stable occurrence IDs and explicit cancellation or removal information
 for the instances that will enable the feature.
 
+### Follow-up for the shared reminder queue
+
+1. Persist upcoming requests from each local notification producer with a
+   source, stable key, and scheduled time. Import existing event and waste
+   rules, leaving pending native requests in place until they are reconciled.
+2. Let a single reconciler fill a rolling window from those requests. Agree
+   on how waste reminders are protected and how competing requests with the
+   same time are ordered before changing today's priority. Reconcile when
+   settings, permissions, or source data change and when the app resumes.
+   Requests outside the window can advance only when the app can run again.
+3. Verify a full waste calendar, event additions and removals, overlapping
+   requests, paths that release capacity, and a relaunch after being offline.
+   Measure the reliable limit separately for iOS and Android.
+
 ### sva-studio and Main-Server follow-up
 
-1. **Preserve occurrence IDs through edits.** Include the date ID returned by
-   Main-Server in the Studio date form, save payload, and integration adapter.
-   The current Studio date serializer omits the ID and its Main-Server date
-   input type cannot carry it. Coordinate ID-based matching with Main-Server,
-   which has a fallback based on editable date and time fields. Validate that
-   each supplied ID belongs to the edited event and instance. Keep the same ID
-   when an occurrence moves, including occurrences from imported or recurring
-   events, and generate a new ID for a new occurrence.
+1. **Preserve occurrence IDs through edits.** Main-Server should update each
+   existing occurrence in place using its stable ID and validate that the ID
+   belongs to the edited event and instance. It should allocate an ID when a
+   new occurrence is created. Studio should carry the ID of every existing
+   occurrence through the calendar editor and normal save flow. Cover imports
+   and recurring events as well as manually created single- and multi-date
+   events. An event ID identifies the event, while the occurrence ID identifies
+   the date the user subscribed to.
 2. **Expose authoritative cancellations.** Distinguish cancellation or removal
    of one occurrence, deletion or unpublishing of the whole event, and removal
    from a category. Align the Studio actions and Main-Server read contract so

@@ -226,7 +226,14 @@ export const DetailScreen = ({ navigation, route }) => {
 
   if (!Component) return null;
 
-  const detailActions = <DetailActions data={detailData} route={route} suffix={genericType} />;
+  const renderDetailActions = (onBookmarkPress) => (
+    <DetailActions
+      data={detailData}
+      onBookmarkPress={onBookmarkPress}
+      route={route}
+      suffix={genericType}
+    />
+  );
 
   return (
     <SafeAreaViewFlex>
@@ -245,7 +252,9 @@ export const DetailScreen = ({ navigation, route }) => {
           data={detailData}
           navigation={navigation}
           fetchPolicy={fetchPolicy}
-          readAloudControls={detailActions}
+          readAloudControls={
+            Component === EventRecord ? renderDetailActions : renderDetailActions()
+          }
           refetch={refetch}
           route={route}
         />

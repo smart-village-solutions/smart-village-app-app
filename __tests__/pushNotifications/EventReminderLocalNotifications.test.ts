@@ -12,8 +12,6 @@ import {
   readEventReminders,
   readEventReminderSettings,
   refreshEventReminders,
-  removeEventReminder,
-  removeEventCategorySubscription,
   saveEventCategorySubscription,
   saveEventReminder,
   setEventCategoryExclusion
@@ -114,6 +112,33 @@ describe('event reminders scheduling', () => {
     expect(native.size).toBe(1);
   });
 
+  it('saves an inactive category rule without permission and schedules it only on activation', async () => {
+    const snapshot = eventSnapshot();
+    const customRule = { kind: 'relative', leadDays: 14 } as const;
+    jest.mocked(getInAppPermission).mockResolvedValue(false);
+
+    await expect(
+      saveEventCategorySubscription(categories[0], customRule, snapshot, categoryOnly, {
+        paused: true
+      })
+    ).resolves.toBe('saved');
+    expect((await readEventReminderSettings()).subscriptions.a).toMatchObject({
+      paused: true,
+      rule: customRule
+    });
+    expect(native.size).toBe(0);
+    await expect(
+      saveEventCategorySubscription(categories[0], customRule, snapshot, categoryOnly)
+    ).resolves.toBe('permission');
+
+    jest.mocked(getInAppPermission).mockResolvedValue(true);
+    await expect(
+      saveEventCategorySubscription(categories[0], customRule, snapshot, categoryOnly)
+    ).resolves.toBe('saved');
+    expect((await readEventReminderSettings()).subscriptions.a.paused).toBe(false);
+    expect(native.size).toBeGreaterThan(0);
+  });
+
   it('uses event_record for category reminders and singleEnabled for individual reminders', () => {
     const globalSettings = (tagList: string[], eventReminders = {}) => ({
       settings: {
@@ -137,8 +162,8 @@ describe('event reminders scheduling', () => {
     });
     await refreshEventReminders();
     expect((await readEventReminderSettings()).singles['e1:d1'].status).toBe('scheduled');
-    await removeEventReminder(venue);
-    expect(await readEventReminders()).toEqual({});
+    await pauseEventReminder(venue);
+    expect((await readEventReminders())['e1:d1']).toMatchObject({ rule, status: 'paused' });
   });
 
   const categories = [
@@ -161,7 +186,8 @@ describe('event reminders scheduling', () => {
 
   it('keeps paused rules and subscriptions available for reactivation', async () => {
     const single = { ...venue, occurrenceId: 'single' };
-    await saveEventCategorySubscription(categories[0], rule, eventSnapshot());
+    const categoryRule = { ...rule, leadDays: 7, time: '09:30' };
+    await saveEventCategorySubscription(categories[0], categoryRule, eventSnapshot());
     await saveEventReminder(single, rule);
 
     await pauseEventReminder(single);
@@ -169,7 +195,7 @@ describe('event reminders scheduling', () => {
 
     const paused = await readEventReminderSettings();
     expect(paused.singles['e1:single']).toMatchObject({ status: 'paused', rule });
-    expect(paused.subscriptions.a).toMatchObject({ paused: true, rule });
+    expect(paused.subscriptions.a).toMatchObject({ paused: true, rule: categoryRule });
     expect(native.size).toBe(0);
 
     await saveEventCategorySubscription(
@@ -178,6 +204,9 @@ describe('event reminders scheduling', () => {
     );
     await saveEventReminder(single, paused.singles['e1:single'].rule);
     expect(native.size).toBe(2);
+    expect(native.get('event-reminder:e1:d1')?.content.data.reminderAt).toBe(
+      Date.parse('2026-11-13T08:30:00Z')
+    );
   });
 
   it('keeps delayed requests pending and never reschedules a delivered single reminder on source refresh', async () => {
@@ -277,10 +306,13 @@ describe('event reminders scheduling', () => {
     expect(native.get('event-reminder:e1:d1')?.content.data.reminderAt).toBe(
       Date.parse('2026-11-18T18:00:00Z')
     );
-    await removeEventCategorySubscription('a');
+    await pauseEventCategorySubscription('a');
     expect(native.size).toBe(1);
-    await removeEventReminder(venue);
+    await pauseEventReminder(venue);
     expect((await readEventReminderSettings()).categoryPlan['e1:d1'].categoryId).toBe('b');
+    expect(native.get('event-reminder:e1:d1')?.content.data.reminderAt).toBe(
+      Date.parse('2026-11-19T18:00:00Z')
+    );
 
     await setEventCategoryExclusion(venue, true);
     await refreshEventReminders();
@@ -289,7 +321,7 @@ describe('event reminders scheduling', () => {
     expect(native.size).toBe(1);
   });
 
-  it('preserves a plan after an incomplete or missing page and rejects a result from a deleted subscription', async () => {
+  it('preserves a plan after an incomplete or missing page and rejects a result after pausing', async () => {
     await saveEventCategorySubscription(categories[0], rule, eventSnapshot());
     const initial = (await readEventReminderSettings()).subscriptions.a;
     const request = { categoryId: 'a', revision: initial.revision };
@@ -302,9 +334,12 @@ describe('event reminders scheduling', () => {
     ]);
     expect(native.size).toBe(1);
 
-    await removeEventCategorySubscription('a');
-    await saveEventCategorySubscription(categories[0], rule);
-    await applyEventCategorySourceResults([{ ...request, snapshot: eventSnapshot() }]);
+    await pauseEventCategorySubscription('a');
+    const paused = (await readEventReminderSettings()).subscriptions.a;
+    await applyEventCategorySourceResults([
+      { ...request, snapshot: { ...eventSnapshot(), syncedAt: Date.now() + 1000 } }
+    ]);
+    expect((await readEventReminderSettings()).subscriptions.a).toEqual(paused);
     expect(native.size).toBe(0);
   });
 
@@ -372,9 +407,9 @@ describe('event reminders scheduling', () => {
       occurrenceId: 'd1',
       reminderAt: Date.parse('2026-11-17T18:00:00Z')
     });
-    await removeEventReminder(venue);
+    await pauseEventReminder(venue);
     expect(native.size).toBe(0);
-    expect(await readEventReminders()).toEqual({});
+    expect((await readEventReminders())['e1:d1']).toMatchObject({ rule, status: 'paused' });
   });
 
   it('does not report a native request as scheduled when the inventory does not confirm it', async () => {

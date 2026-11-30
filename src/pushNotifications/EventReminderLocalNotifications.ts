@@ -565,17 +565,6 @@ export const saveEventReminder = (
     return state.singles[key]?.status ?? 'elapsed';
   });
 
-export const removeEventReminder = (occurrence: EventOccurrence, modes = allEventReminderModes) =>
-  runLocalNotificationUpdate(async () => {
-    if (!modes.singleEnabled) return;
-    const state = await readEventReminderSettings();
-    const key = eventOccurrenceKey(occurrence);
-    // Persist the deletion first so a restart can retry cancellation without resurrecting the rule.
-    delete state.singles[key];
-    await writeEventReminders(state);
-    await updateEventReminders(state, modes);
-  });
-
 export const pauseEventReminder = (occurrence: EventOccurrence, modes = allEventReminderModes) =>
   runLocalNotificationUpdate(async () => {
     if (!modes.singleEnabled) return;
@@ -637,11 +626,12 @@ export const saveEventCategorySubscription = (
   category: EventReminderCategory,
   rule: RelativeEventReminderRule,
   snapshot?: CategorySourceSnapshot,
-  modes = allEventReminderModes
+  modes = allEventReminderModes,
+  { paused = false } = {}
 ) =>
   runLocalNotificationUpdate(async () => {
     if (!modes.categoryEnabled) return 'invalid';
-    if ((await getEventReminderPermission()) !== 'allowed') return 'permission';
+    if (!paused && (await getEventReminderPermission()) !== 'allowed') return 'permission';
     const state = await readEventReminderSettings();
     const revision = ++state.revision;
     const existing = state.subscriptions[category.id];
@@ -650,7 +640,7 @@ export const saveEventCategorySubscription = (
       category,
       rule,
       revision,
-      paused: false,
+      paused,
       occurrences: existing?.occurrences ?? {},
       syncStatus: 'pending'
     };
@@ -663,18 +653,6 @@ export const saveEventCategorySubscription = (
       DeviceEventEmitter.emit(EVENT_REMINDER_SUBSCRIPTIONS_CHANGED);
     }
     return 'saved';
-  });
-
-export const removeEventCategorySubscription = (
-  categoryId: string,
-  modes = allEventReminderModes
-) =>
-  runLocalNotificationUpdate(async () => {
-    if (!modes.categoryEnabled) return;
-    const state = await readEventReminderSettings();
-    delete state.subscriptions[categoryId];
-    await writeEventReminders(state);
-    await updateEventReminders(state, modes);
   });
 
 export const pauseEventCategorySubscription = (categoryId: string, modes = allEventReminderModes) =>

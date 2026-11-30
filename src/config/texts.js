@@ -1436,54 +1436,56 @@ export const texts = {
     categoryName: (name) => `Kategorie: ${name}`,
     categoryCreate: 'Kategorie abonnieren',
     categoryEdit: 'Kategorie-Abo bearbeiten',
-    categorySettings: (name) => `Benachrichtigungseinstellungen für ${name}`,
+    categoryNotifications: 'Erinnerungen für diese Kategorie',
+    categoryOn: 'An',
+    categoryOff: 'Aus',
     categoryRemove: 'Kategorie-Abo deaktivieren',
     categoryConfirmRemove:
       'Möchten Sie dieses Kategorie-Abo und die zugehörigen Erinnerungen deaktivieren?',
-    categoryPaused: 'Kategorie-Abo deaktiviert.',
-    categoryDelete: 'Kategorie-Abo löschen',
-    categoryConfirmDelete: 'Möchten Sie dieses Kategorie-Abo und seine Regel dauerhaft löschen?',
     categoryUpdateHint: 'Neue Termine und Terminänderungen werden beim Öffnen der App übernommen.',
     categoryPreviewLoading: 'Passende Termine werden geladen.',
-    categoryPreviewUnavailable:
-      'Die Vorschau ist derzeit nicht verfügbar. Sie können die Regel trotzdem speichern.',
-    categoryPreviewCount: (count) =>
-      count === 1
-        ? '1 passender Termin für diese Regel'
-        : `${count} passende Termine für diese Regel`,
+    categoryPreviewUnavailable: 'Vorschau derzeit nicht verfügbar.',
+    categoryPreviewCount: (count) => {
+      if (!count) return 'Keine passenden Termine in der Vorschau.';
+      if (count === 1) return '1 passender Termin in der Vorschau.';
+      return `${count} passende Termine in der Vorschau.`;
+    },
     categoryNext: (when) => `Nächste Erinnerung: ${when}`,
-    categoryNoNext: 'Derzeit keine nächste Erinnerung.',
+    categoryDetails: 'Planungsdetails',
     categorySyncedAt: (when) => `Letzter erfolgreicher Abgleich: ${when}`,
     categorySyncPending: 'Datenabgleich steht aus.',
     categorySyncFailed: 'Datenabgleich derzeit nicht möglich.',
-    categoryPlanned: (count) => `${count} auf dem Gerät geplant`,
-    categoryNotPlanned: (count) => `${count} derzeit nicht planbar`,
+    categoryPlanned: (count) => {
+      if (!count) return 'Derzeit keine Erinnerungen geplant.';
+      if (count === 1) return '1 Erinnerung geplant.';
+      return `${count} Erinnerungen geplant.`;
+    },
+    categoryNotPlanned: (count) =>
+      count === 1
+        ? '1 Erinnerung konnte noch nicht geplant werden.'
+        : `${count} Erinnerungen konnten noch nicht geplant werden.`,
     categoryCoverage: (when) => `Bestätigte Planung bis ${when}`,
     categoryNoCoverage: 'Derzeit keine bestätigte Planungsabdeckung.',
-    categoryLeadDays: 'Kalendertage vorher (0–365)',
-    categoryLeadInvalid: 'Geben Sie zwischen 0 und 365 Kalendertage ein.',
-    categoryTimeMode: 'Uhrzeitregel',
-    categoryStartTime: 'Wie Veranstaltungsbeginn, ersatzweise 12:00 Uhr',
+    categoryLeadTime: 'Vorlauf',
+    categoryStartTime: 'Zum Veranstaltungsbeginn, ohne Startzeit um 12:00 Uhr.',
     categoryFixedTime: 'Feste Uhrzeit',
     categoryExclude: 'Für diesen Termin nicht erinnern',
     categoryIncludeAgain: 'Kategorie-Erinnerungen wieder zulassen',
-    categoryExcluded: 'Kategorie-Erinnerungen für diesen Termin ausgesetzt.',
-    categoryEffective: (category, when) => `Kategorie-Abo ${category} · ${when}`,
     action: 'Erinnern',
     edit: 'Erinnerung bearbeiten',
+    bookmarkReminderOnly: 'Nur merken',
+    bookmarkRemove: 'Aus Merkliste entfernen',
     remove: 'Erinnerung deaktivieren',
-    confirmRemove: 'Möchten Sie diese Erinnerung deaktivieren?',
-    delete: 'Einzelerinnerung löschen',
-    confirmDelete:
-      'Möchten Sie diese Einzelerinnerung löschen? Bestehende Kategorie-Abos gelten weiterhin.',
+    confirmRemove:
+      'Möchten Sie diese Einzelerinnerung deaktivieren? Ihre Einstellungen bleiben gespeichert.',
     resume: 'Erinnerung aktivieren',
     paused: 'Erinnerung deaktiviert.',
     save: 'Speichern',
     cancel: 'Abbrechen',
     occurrence: 'Termin auswählen',
     selectOccurrence: 'Bitte wählen Sie den Termin aus, an den Sie erinnert werden möchten.',
-    threeDays: 'Drei Tage vorher',
     oneDay: 'Einen Tag vorher',
+    daysBefore: 'Tage vorher',
     sameDay: 'Am Veranstaltungstag',
     custom: 'Benutzerdefiniert',
     leadTime: 'Zeitpunkt der Erinnerung',
@@ -1492,7 +1494,7 @@ export const texts = {
     changeDate: 'Datum ändern',
     changeTime: 'Uhrzeit ändern',
     noTime: 'Ohne feste Beginnzeit',
-    empty: 'Sie haben noch keine einzelnen Erinnerungen eingerichtet.',
+    empty: 'Sie haben keine aktiven Einzelerinnerungen.',
     notificationTitle: 'Veranstaltungserinnerung',
     preview: (when) => `Erinnerung am ${when} (Ortszeit)`,
     scheduled: (when) => `Erinnerung geplant für ${when}`,

@@ -23,7 +23,7 @@ import { ScreenName } from '../../types';
 import { Button } from '../Button';
 import { DataProviderButton } from '../DataProviderButton';
 import { DataProviderNotice } from '../DataProviderNotice';
-import { EventReminderActions } from '../EventReminderControls';
+import { EventBookmarkReminder } from '../EventReminderControls';
 import { HtmlView } from '../HtmlView';
 import { ImageSection } from '../ImageSection';
 import { LoadingContainer } from '../LoadingContainer';
@@ -159,11 +159,28 @@ export const EventRecord = ({ data, navigation, readAloudControls, refetch, rout
   const eventRemindersEnabled = reminderModes.singleEnabled || reminderModes.categoryEnabled;
   const reminderOccurrences = eventRemindersEnabled ? getEventOccurrences(data) : [];
   const reminderOccurrenceId = route.params?.eventReminderOccurrenceId;
-  const showReminderActions =
-    eventRemindersEnabled &&
-    (!!reminderOccurrenceId ||
-      (reminderOccurrences.length > 0 &&
-        (reminderModes.singleEnabled || reminderCategories.length > 0)));
+  const detailActions =
+    typeof readAloudControls === 'function' ? (
+      eventRemindersEnabled && (reminderOccurrenceId || reminderOccurrences.length) ? (
+        <EventBookmarkReminder
+          key={data.id}
+          categories={reminderCategories}
+          details={getEventReminderListDetails(data)}
+          modes={reminderModes}
+          listsWithoutArrows={settings.listsWithoutArrows}
+          navigation={navigation}
+          occurrences={reminderOccurrences}
+          selectedOccurrenceId={route.params?.details?.date?.id}
+          notificationOccurrenceId={reminderOccurrenceId}
+          renderActions={readAloudControls}
+        />
+      ) : (
+        readAloudControls()
+      )
+    ) : (
+      readAloudControls
+    );
+  const hasDetails = !!addresses?.length || !!contacts?.length || !!webUrls?.length;
 
   return (
     <View>
@@ -222,44 +239,29 @@ export const EventRecord = ({ data, navigation, readAloudControls, refetch, rout
 
       {!!title && <SectionHeader big title={title} />}
 
-      {(!!addresses?.length || !!contacts?.length || !!webUrls?.length) && (
-        <SectionHeader title={texts.eventRecord.details} />
-      )}
-
-      <Wrapper noPaddingBottom={!!readAloudControls}>
-        <InfoCard
-          addresses={addresses}
-          contacts={contacts}
-          openWebScreen={openWebScreen}
-          webUrls={webUrlsSettings?.displayOnlySummary === 'true' ? [] : webUrls}
-        />
-      </Wrapper>
-      {readAloudControls}
-
-      {(!!eventDates.length || showReminderActions) && (
-        <WrapperVertical noPaddingTop={!!readAloudControls}>
-          <SectionHeader title={texts.eventRecord.appointments} />
-          {!!eventDates.length && (
-            <OpeningTimesCard
-              openingHours={eventDates}
-              MAX_INITIAL_NUM_TO_RENDER={MAX_INITIAL_NUM_TO_RENDER}
-              appointmentsShowMoreButton={appointmentsShowMoreButton}
+      {hasDetails && (
+        <>
+          <SectionHeader title={texts.eventRecord.details} />
+          <Wrapper noPaddingBottom={!!detailActions}>
+            <InfoCard
+              addresses={addresses}
+              contacts={contacts}
+              openWebScreen={openWebScreen}
+              webUrls={webUrlsSettings?.displayOnlySummary === 'true' ? [] : webUrls}
             />
-          )}
-          {showReminderActions && (
-            <WrapperHorizontal>
-              <EventReminderActions
-                categories={reminderCategories}
-                details={getEventReminderListDetails(data)}
-                modes={reminderModes}
-                listsWithoutArrows={settings.listsWithoutArrows}
-                navigation={navigation}
-                occurrences={reminderOccurrences}
-                selectedOccurrenceId={route.params?.details?.date?.id}
-                notificationOccurrenceId={reminderOccurrenceId}
-              />
-            </WrapperHorizontal>
-          )}
+          </Wrapper>
+        </>
+      )}
+      {detailActions}
+
+      {!!eventDates.length && (
+        <WrapperVertical>
+          <SectionHeader title={texts.eventRecord.appointments} />
+          <OpeningTimesCard
+            openingHours={eventDates}
+            MAX_INITIAL_NUM_TO_RENDER={MAX_INITIAL_NUM_TO_RENDER}
+            appointmentsShowMoreButton={appointmentsShowMoreButton}
+          />
         </WrapperVertical>
       )}
 
@@ -319,6 +321,6 @@ EventRecord.propTypes = {
   data: PropTypes.object.isRequired,
   navigation: PropTypes.object,
   refetch: PropTypes.func,
-  readAloudControls: PropTypes.node,
+  readAloudControls: PropTypes.oneOfType([PropTypes.node, PropTypes.func]),
   route: PropTypes.object.isRequired
 };

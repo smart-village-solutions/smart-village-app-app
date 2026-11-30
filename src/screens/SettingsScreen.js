@@ -20,7 +20,10 @@ import {
   PermanentFilterSettings,
   PersonalizedPushSettings
 } from '../components/settings';
-import { EventReminderSettings } from '../components/EventReminderControls';
+import {
+  EventCategoryReminderSettings,
+  EventReminderSettings
+} from '../components/EventReminderControls';
 import { consts, normalize, texts } from '../config';
 import { SETTINGS_SCREENS } from '../config/settingsScreens';
 import {
@@ -282,20 +285,49 @@ const SettingsDevelopmentFooter = () => {
   );
 };
 
-const getSettingContent = (
-  setting,
-  {
-    ar,
-    listsWithoutArrows,
-    mowas,
-    navigation,
-    categoryEnabled,
-    singleEnabled,
-    settingsScreenListItemTitles,
-    showRemotePush
-  }
-) => {
+const renderPushSettings = ({
+  categoryEnabled,
+  listsWithoutArrows,
+  navigation,
+  settingsScreenListItemTitles,
+  showRemotePush,
+  singleEnabled
+}) => (
+  <PersonalizedPushSettings
+    showRemotePush={showRemotePush}
+    footer={
+      categoryEnabled
+        ? () => (
+            <EventReminderSettings
+              embeddedCategories
+              navigation={navigation}
+              listsWithoutArrows={listsWithoutArrows}
+            />
+          )
+        : undefined
+    }
+  >
+    {singleEnabled &&
+      renderItem({
+        item: SETTINGS_SCREENS.EVENT_REMINDERS,
+        navigation,
+        listsWithoutArrows,
+        settingsScreenListItemTitles
+      })}
+  </PersonalizedPushSettings>
+);
+
+const getSettingContent = (setting, options) => {
+  const { ar, eventCategory, mowas, navigation } = options;
   switch (setting) {
+    case SETTINGS_SCREENS.EVENT_REMINDER_CATEGORY:
+      return eventCategory ? (
+        <EventCategoryReminderSettings
+          key={eventCategory.id}
+          category={eventCategory}
+          navigation={navigation}
+        />
+      ) : null;
     case SETTINGS_SCREENS.EVENT_REMINDERS:
       return <EventReminderSettings navigation={navigation} />;
     case SETTINGS_SCREENS.LOCATION:
@@ -309,30 +341,7 @@ const getSettingContent = (
     case SETTINGS_SCREENS.AR:
       return <AugmentedReality id={ar?.tourId} onSettingsScreen />;
     case SETTINGS_SCREENS.PERSONALIZED_PUSH:
-      return (
-        <PersonalizedPushSettings
-          showRemotePush={showRemotePush}
-          footer={
-            categoryEnabled
-              ? (notificationsAllowed) => (
-                  <EventReminderSettings
-                    embeddedCategories
-                    navigation={navigation}
-                    notificationsAllowed={notificationsAllowed}
-                  />
-                )
-              : undefined
-          }
-        >
-          {singleEnabled &&
-            renderItem({
-              item: SETTINGS_SCREENS.EVENT_REMINDERS,
-              navigation,
-              listsWithoutArrows,
-              settingsScreenListItemTitles
-            })}
-        </PersonalizedPushSettings>
-      );
+      return renderPushSettings(options);
     case SETTINGS_SCREENS.ACCESSIBILITY:
       return <AccessibilitySettings />;
     default:
@@ -352,7 +361,7 @@ export const SettingsScreen = ({ navigation, route }) => {
     personalizedPush = {}
   } = settings;
   const [data, setData] = useState([]);
-  const { setting = '' } = route?.params || {};
+  const { setting = '', eventCategory } = route?.params || {};
   const { singleEnabled, categoryEnabled } = getEventReminderModes(globalSettings);
   const eventRemindersEnabled = singleEnabled || categoryEnabled;
   const showRemotePush = !!settings.pushNotifications;
@@ -572,6 +581,7 @@ export const SettingsScreen = ({ navigation, route }) => {
 
   const settingContent = getSettingContent(setting, {
     ar: settings.ar,
+    eventCategory,
     listsWithoutArrows,
     mowas,
     navigation,
