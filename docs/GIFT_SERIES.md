@@ -57,6 +57,8 @@ Die Services-Kachel wird im CMS als Eintrag im Array `homeService` an der gewün
 
 Die öffentliche JSON-Datei `giftSeriesContent` nimmt in `forAbove` und `forBelow` HTML inklusive redaktioneller Bilder auf. Beide Felder sind optional. Auch ohne diese Inhalte können Familien ihre Einträge verwalten.
 
+Unter „Meine Geschenkserien“ zeigt die App pro Kind den nächsten Geburtstag und das Geburtsdatum. „Neue Geschenkserie anlegen“ öffnet das Formular. Nach dem Speichern erscheint der Eintrag in der Übersicht. Über das Papierkorbsymbol lässt sich eine einzelne Serie nach Bestätigung löschen.
+
 Vorname und Geburtsdatum liegen mit einer zufälligen lokalen ID und dem ersten Geschenkalter im AsyncStorage des Geräts. Beim Anlegen am Geburtstag zählt der heutige Termin bis unmittelbar vor der eingestellten Ortszeit. Danach beginnt die Serie am nächsten Geburtstag. Der 29. Februar fällt in Gemeinjahren auf den 28. Februar. Diese Regeln stehen in `src/giftSeries/plan.ts`.
 
 Beim Start und bei Rückkehr in den Vordergrund gleicht die App ihre geplanten Mitteilungen mit dem Gerät ab. Bei fehlender Systemberechtigung bleiben die Einträge erhalten. Auf iOS und Android teilen sich Abfall-, Veranstaltungs- und Geschenkerinnerungen ein Budget von insgesamt 60 ausstehenden lokalen Mitteilungen. Andere bereits geplante Mitteilungen zählen mit. Abfalltermine einschließlich der Abdeckungshinweise haben Vorrang. Die übrigen Plätze erhalten die zeitlich nächsten Veranstaltungs- und Geschenkerinnerungen. Bei gleichem Termin hat die Veranstaltung Vorrang. Werden Plätze frei, ergänzt der nächste Abgleich die gespeicherten Serien. Die Zustellung erfolgt durch das Betriebssystem.
