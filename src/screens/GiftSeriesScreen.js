@@ -69,7 +69,7 @@ const GiftSeriesManager = ({ config, navigation }) => {
   const { data: content } = useStaticContent({ name: config.contentName, type: 'json' });
   const { state, storageError, busy, retry } = useGiftSeriesState();
   return (
-    <SafeAreaViewFlex>
+    <SafeAreaViewFlex horizontal>
       <ScrollView>
         {!!content?.forAbove && (
           <Wrapper>

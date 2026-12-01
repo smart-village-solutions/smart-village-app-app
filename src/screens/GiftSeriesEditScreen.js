@@ -41,7 +41,7 @@ const GiftSeriesEditor = ({ childId, config, navigation }) => {
     ]);
 
   return (
-    <SafeAreaViewFlex>
+    <SafeAreaViewFlex horizontal>
       <ScrollView>
         {storageError && (
           <Wrapper>
