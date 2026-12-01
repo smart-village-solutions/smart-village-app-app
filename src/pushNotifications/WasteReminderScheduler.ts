@@ -39,6 +39,7 @@ export const WASTE_REMINDER_SCHEDULE_REASONS = [
 export type WasteReminderScheduleReason = (typeof WASTE_REMINDER_SCHEDULE_REASONS)[number];
 
 export type WasteReminderSchedule = {
+  queuedDates: { identifier: string; when: number }[];
   hasMoreReminders: boolean;
   localCoverageUntil?: Date;
   reason: WasteReminderScheduleReason;
@@ -115,10 +116,6 @@ export const buildWasteReminderSchedule = ({
           time: registration.time
         });
 
-        if (reminderAt <= now) {
-          return;
-        }
-
         const groupKey = reminderAt.toISOString();
         const existing = groupedReminders[groupKey] ?? {
           id: '',
@@ -143,13 +140,19 @@ export const buildWasteReminderSchedule = ({
   const allReminders = Object.values(groupedReminders).sort(
     (left, right) => left.reminderAt.getTime() - right.reminderAt.getTime()
   );
-  const reminders = allReminders.slice(0, maxNotifications).map((reminder) => ({
+  const calendar = allReminders.map((reminder) => ({
     ...reminder,
     id: buildWasteReminderId(reminder)
   }));
 
+  const future = calendar.filter((reminder) => reminder.reminderAt > now);
+  const reminders = future.slice(0, maxNotifications);
   return {
-    hasMoreReminders: allReminders.length > reminders.length,
+    queuedDates: calendar.map(({ id, reminderAt }) => ({
+      identifier: id,
+      when: reminderAt.getTime()
+    })),
+    hasMoreReminders: future.length > reminders.length,
     localCoverageUntil: reminders[reminders.length - 1]?.reminderAt,
     reason: reminders.length ? 'has-reminders' : 'no-future-reminders',
     reminders
@@ -157,6 +160,7 @@ export const buildWasteReminderSchedule = ({
 };
 
 const emptySchedule = (reason: WasteReminderScheduleReason): WasteReminderSchedule => ({
+  queuedDates: [],
   hasMoreReminders: false,
   reason,
   reminders: []

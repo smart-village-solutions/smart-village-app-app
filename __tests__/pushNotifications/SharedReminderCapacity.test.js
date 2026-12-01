@@ -2,6 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
+import { reconcileReminderDates } from '../../src/pushNotifications/LocalReminderQueue';
+import { readReminderQueueFile } from '../../src/pushNotifications/reminderQueueFile';
 import {
   addGiftSeries,
   configureGiftSeries,
@@ -19,6 +21,7 @@ import {
 } from '../../src/pushNotifications/LocalNotificationCapacity';
 import {
   clearWasteReminderLocalNotifications,
+  restoreCoveredWasteReminders,
   scheduleWasteReminderNotifications
 } from '../../src/pushNotifications/WasteReminderLocalNotifications';
 
@@ -128,6 +131,12 @@ it.each(['ios', 'android'])(
       expect(giftDates()).toEqual([new Date(2026, 5, 2, 9)]);
       expect(mockInventory.has('event-reminder:e:d')).toBe(true);
       expect(mockInventory.size).toBe(LOCAL_NOTIFICATION_BUDGET);
+      const queue = JSON.parse(await readReminderQueueFile()).entries;
+      expect(queue.filter((entry) => entry.source === 'gift')).toHaveLength(10);
+      expect(queue.filter((entry) => entry.source === 'waste')).toHaveLength(52);
+      expect(queue.map((entry) => entry.when)).toEqual(
+        [...queue.map((entry) => entry.when)].sort((a, b) => a - b)
+      );
 
       expect(await scheduleWasteReminderNotifications(wasteBatch(2027))).toMatchObject({
         status: 'scheduled',
@@ -219,4 +228,79 @@ it('adopts a full native waste batch when the local write was interrupted', asyn
   });
   expect([...mockInventory.keys()]).toEqual(nativeIds);
   expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
+});
+
+it('repairs missing covered waste alarms at offline startup and preserves the longer on-disk queue', async () => {
+  const batch = wasteBatch(2026, 2);
+  const later = { identifier: 'future-pickup', when: new Date(2027, 0, 1).getTime() };
+  await scheduleWasteReminderNotifications({
+    ...batch,
+    queuedDates: [
+      ...batch.reminders.map((r) => ({ identifier: r.id, when: r.reminderAt.getTime() })),
+      later
+    ]
+  });
+  const [id, request] = [...mockInventory.entries()][0];
+  mockInventory.delete(id);
+  await restoreCoveredWasteReminders(
+    () => true,
+    async () => false
+  );
+  expect(mockInventory.has(id)).toBe(false);
+  await restoreCoveredWasteReminders(
+    () => true,
+    async () => true
+  );
+  expect(mockInventory.get(id).content).toEqual(request.content);
+  expect(JSON.parse(await readReminderQueueFile()).entries).toContainEqual({
+    source: 'waste',
+    ...later
+  });
+  expect(
+    [...mockInventory.values()].some((r) => r.content.data.reminderKey === later.identifier)
+  ).toBe(false);
+});
+
+it('keeps a delayed native waste pickup until delivery and removes it when the calendar moves it', async () => {
+  const batch = wasteBatch(2026, 1);
+  batch.hasMoreReminders = false;
+  const date = batch.reminders[0];
+  const queuedDates = [{ identifier: date.id, when: date.reminderAt.getTime() }];
+  await scheduleWasteReminderNotifications({ ...batch, queuedDates });
+  const [nativeId] = mockInventory.keys();
+  jest.setSystemTime(date.reminderAt.getTime() + 1000);
+  await scheduleWasteReminderNotifications({ ...batch, reminders: [], queuedDates });
+  expect(mockInventory.has(nativeId)).toBe(true);
+  expect(JSON.parse(await readReminderQueueFile()).entries).toContainEqual({
+    source: 'waste',
+    ...queuedDates[0]
+  });
+  const moved = wasteBatch(2027, 1);
+  await scheduleWasteReminderNotifications({
+    ...moved,
+    hasMoreReminders: false,
+    queuedDates: moved.reminders.map((r) => ({ identifier: r.id, when: r.reminderAt.getTime() }))
+  });
+  expect(mockInventory.has(nativeId)).toBe(false);
+  expect(
+    JSON.parse(await readReminderQueueFile()).entries.some((r) => r.identifier === date.id)
+  ).toBe(false);
+});
+
+it('moves a scheduled event onto a gift date, retaining both native alarms and both file entries', async () => {
+  await addGiftSeries('Ada', '2016-06-16');
+  const when = new Date(2026, 5, 2, 9).getTime();
+  await saveEventReminder(venue, { kind: 'absolute', timestamp: when + 86400000 });
+  const oldRequest = mockInventory.get('event-reminder:e:d');
+  await saveEventReminder(venue, { kind: 'absolute', timestamp: when });
+  await reconcileReminderDates([...mockInventory.values()], [oldRequest]);
+  const atSameTime = JSON.parse(await readReminderQueueFile()).entries.filter(
+    (entry) => entry.when === when
+  );
+  expect(atSameTime.map((entry) => entry.source)).toEqual(['event', 'gift']);
+  for (const entry of atSameTime)
+    expect(Number(mockInventory.get(entry.identifier).trigger.date)).toBe(when);
+  expect(
+    JSON.parse(await readReminderQueueFile()).entries.filter((entry) => entry.source === 'event')
+  ).toHaveLength(1);
 });

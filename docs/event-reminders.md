@@ -204,3 +204,26 @@ alert.
 Release acceptance still requires checking source-confirmed moves and
 cancellations, full waste queue coexistence, permission revocation, device
 reboot, time-zone changes, and accessibility on the supported platforms.
+
+### Persistent local reminder queue
+
+The app keeps the chronological plan in `local-reminders-v1.json` in its documents
+directory. Each entry has a source, an occurrence identifier and a Unix timestamp in
+milliseconds. Equal times can have multiple entries. Updating a source replaces its
+old dates and leaves the other sources intact. The file contains dates outside the
+60-request native window, including waste pickups beyond the calendar's coverage
+window. It contains no child names, addresses or notification bodies.
+
+On launch and return to the foreground, the app compares the file with pending OS
+requests and notifications still in the notification center. A delivery or tap removes
+only the matching occurrence and timestamp. Dismissed notifications may leave no
+delivery receipt. An overdue date missing from the OS queue expires; a delayed
+request still pending in the OS stays eligible. A late receipt for a previous date
+cannot remove a rescheduled reminder.
+
+Cold startup can restore event and gift rules from cached customer settings before the
+CMS is available. Waste restores missing requests within its last verified coverage
+window from local state. Regular calendar maintenance advances that window with the
+pickup data. Previously installed versions can import their pending requests when
+opening the updated app. While the app is terminated, the OS delivers the requests
+already registered; the file and the remaining window are reconciled when it next runs.

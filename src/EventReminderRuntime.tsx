@@ -1,4 +1,3 @@
-import * as Notifications from 'expo-notifications';
 import { useContext, useEffect, useMemo } from 'react';
 import { AppState, DeviceEventEmitter } from 'react-native';
 
@@ -16,7 +15,6 @@ import {
   applyEventReminderUpdates,
   getEventReminderModes,
   readEventReminderSettings,
-  recordEventReminderDelivery,
   refreshEventReminders
 } from './pushNotifications/EventReminderLocalNotifications';
 import { registerReminderRestoration } from './pushNotifications/LocalNotificationCapacity';
@@ -91,14 +89,6 @@ export const EventReminderRuntime = () => {
       void syncInAppPushRegistration().catch(() => undefined);
     }
   }, [isConnected, isMainserverUp, shouldSyncPush]);
-
-  useEffect(() => {
-    if (!singleEnabled) return;
-    const subscription = Notifications.addNotificationReceivedListener(({ request }) => {
-      void recordEventReminderDelivery(request.content.data).catch(() => undefined);
-    });
-    return () => subscription.remove();
-  }, [singleEnabled]);
 
   useEffect(() => {
     const refresh = () => void refreshEventReminders(modes).catch(() => undefined);

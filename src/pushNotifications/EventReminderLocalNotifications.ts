@@ -48,6 +48,7 @@ import {
   selectTimedNotifications,
   runLocalNotificationUpdate
 } from './LocalNotificationCapacity';
+import { replaceReminderDates } from './LocalReminderQueue';
 import { getInAppPermission, getLocalNotificationPermission } from './PermissionHandling';
 
 const legacyStoreKey = '@eventReminders:v1';
@@ -423,13 +424,15 @@ const updateEventReminders = async (
   await writeEventReminders(state);
 };
 
-export const refreshEventReminders = (modes = allEventReminderModes) =>
+export const refreshEventReminders = (modes = allEventReminderModes, isCurrent = () => true) =>
   runLocalNotificationUpdate(async () => {
+    if (!isCurrent()) return;
     const state =
       modes.singleEnabled || modes.categoryEnabled
         ? await readEventReminderSettings()
         : await readStoredEventReminderSettings();
     if (state) await updateEventReminders(state, modes);
+    else await replaceReminderDates('event', []);
   });
 
 export const recordEventReminderDelivery = (data: Notifications.NotificationContent['data']) =>
