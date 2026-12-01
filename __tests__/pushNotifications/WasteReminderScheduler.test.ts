@@ -121,6 +121,11 @@ describe('buildWasteReminderSchedule', () => {
       wasteLocationTypes: [{ wasteType: 'paper', pickUpTimes: manyPickups }]
     });
 
+    expect(schedule.queuedDates).toHaveLength(manyPickups.length);
+    expect(schedule.queuedDates[49]).toEqual({
+      identifier: schedule.reminders[49].id,
+      when: schedule.reminders[49].reminderAt.getTime()
+    });
     expect(schedule.reminders).toHaveLength(50);
     expect(schedule.reminders[49].pickupDates).toEqual([manyPickups[49].pickupDate]);
     expect(schedule.localCoverageUntil).toEqual(schedule.reminders[49].reminderAt);

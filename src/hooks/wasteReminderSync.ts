@@ -19,6 +19,7 @@ import {
   verifyWasteReminderNotificationsFromLocalState,
   writeWasteReminderLocalState
 } from '../pushNotifications';
+import { WASTE_REMINDER_DELIVERED_EVENT } from '../pushNotifications/LocalReminderQueue';
 import { getLocationData } from '../screens';
 import { SettingsContext } from '../SettingsProvider';
 
@@ -34,6 +35,7 @@ export const requestWasteReminderManualRetry = () => {
 
 type WasteReminderMaintenanceTrigger =
   | 'startup'
+  | 'delivery'
   | 'data-ready'
   | 'foreground'
   | 'permission-change'
@@ -68,7 +70,7 @@ export const useWasteReminderSync = () => {
   const { data: typesData, loading: typesLoading } = useWasteTypes();
   const usedTypes = useWasteUsedTypes({ streetData, typesData });
   const { getStreetString } = useStreetString();
-  const hasRefreshedLocalNotificationsInitially = useRef(false);
+  const lastCalendar = useRef<string | undefined>(undefined);
   const maintenanceQueue = useRef(Promise.resolve());
 
   const syncPendingWasteReminderSettings = useCallback(async () => {
@@ -316,15 +318,17 @@ export const useWasteReminderSync = () => {
   }, [enqueueWasteReminderMaintenance]);
 
   useEffect(() => {
-    if (hasRefreshedLocalNotificationsInitially.current) {
-      return;
-    }
-
-    if (streetLoading || typesLoading || !streetData || !usedTypes) {
-      return;
-    }
-
-    hasRefreshedLocalNotificationsInitially.current = true;
+    if (streetLoading || typesLoading || !streetData || !usedTypes) return;
+    const address = streetData.wasteAddresses?.[0];
+    const signature = JSON.stringify([
+      address?.street,
+      address?.city,
+      address?.zip,
+      address?.wasteLocationTypes,
+      usedTypes
+    ]);
+    if (lastCalendar.current === signature) return;
+    lastCalendar.current = signature;
     enqueueWasteReminderMaintenance('data-ready');
   }, [enqueueWasteReminderMaintenance, streetData, streetLoading, typesLoading, usedTypes]);
 
@@ -352,10 +356,16 @@ export const useWasteReminderSync = () => {
   }, [enqueueWasteReminderMaintenance]);
 
   useEffect(() => {
+    const delivered = DeviceEventEmitter.addListener(WASTE_REMINDER_DELIVERED_EVENT, () =>
+      enqueueWasteReminderMaintenance('delivery')
+    );
     const subscription = DeviceEventEmitter.addListener(WASTE_REMINDER_MANUAL_RETRY_EVENT, () => {
       enqueueWasteReminderMaintenance('manual-retry');
     });
 
-    return () => subscription.remove();
+    return () => {
+      subscription.remove();
+      delivered.remove();
+    };
   }, [enqueueWasteReminderMaintenance]);
 };

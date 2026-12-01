@@ -30,6 +30,8 @@ let mockScheduledNotifications: Array<{
   identifier: string;
 }> = [];
 
+jest.mock('../../src/config', () => jest.requireActual('../../src/config/texts'));
+
 jest.mock('expo-notifications', () => ({
   AndroidImportance: { DEFAULT: 'default' },
   IosAuthorizationStatus: { PROVISIONAL: 3 },
@@ -562,7 +564,9 @@ describe('scheduleWasteReminderNotifications', () => {
         serverSyncStatus: 'synced'
       })
     );
-    (Notifications.getAllScheduledNotificationsAsync as jest.Mock).mockResolvedValueOnce([]);
+    (Notifications.getAllScheduledNotificationsAsync as jest.Mock)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
 
     await expect(
       scheduleWasteReminderNotifications({

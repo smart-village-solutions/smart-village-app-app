@@ -1,3 +1,4 @@
+import { expect, it } from '@jest/globals';
 import { fireEvent, render } from '@testing-library/react-native';
 import React from 'react';
 
@@ -58,6 +59,7 @@ import { OrientationContext } from '../../src/OrientationProvider';
 import { Service } from '../../src/components/screens/Service';
 import { ServiceTile } from '../../src/components/screens/ServiceTile';
 import { WrapperWrap } from '../../src/components/Wrapper';
+import { SettingsContext } from '../../src/SettingsProvider';
 
 const tiles = ['Administration', 'Appointments', 'Trees', 'Map', 'Family', 'Seniors'].map(
   (title) => ({ title })
@@ -201,4 +203,21 @@ describe('Service layout changes', () => {
       }
     }
   );
+});
+
+it('shows a CMS gift tile only for an enabled campaign and never inserts a tile', () => {
+  const gift = { routeName: 'GiftSeries', title: 'Geschenke' };
+  const services = (enabled: boolean, data: { title: string }[]) => (
+    <SettingsContext.Provider
+      value={{ globalSettings: { settings: { giftSeries: { enabled } } } } as never}
+    >
+      <Service data={data} staticJsonName="homeService" />
+    </SettingsContext.Provider>
+  );
+  const tree = renderMeasured(services(false, [gift]));
+  expect(tree.queryByText(/^Geschenke:/)).toBeNull();
+  tree.rerender(services(true, [gift]));
+  expect(tree.getByText(/^Geschenke:/)).toBeTruthy();
+  tree.rerender(services(true, []));
+  expect(tree.queryByText(/^Geschenke:/)).toBeNull();
 });

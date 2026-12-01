@@ -56,6 +56,8 @@ For executing tests run `npm run test` or `yarn test`.
 
 For release template generation and Firebase requirements, see [release template configuration](./RELEASE_TEMPLATE.md).
 
+For per-municipality configuration and device checks, see [local event reminders](./event-reminders.md).
+
 ## Lint the app
 
 For executing linters run `npm run lint` or `yarn lint`.
@@ -92,3 +94,7 @@ See [Disturber theme configuration](./disturber-theming.md) for static-content d
 
 For the complete app, Main-Server and remote configuration checklist see the
 [v4.3.0 to v5.0.0 migration guide](./MIGRATION_V4.3.0_TO_V5.0.0.md).
+
+## Gift series
+
+See [local gift series](./GIFT_SERIES.md) for CMS activation, age-based notification text, and the Services tile.
