@@ -3,6 +3,9 @@ import appJson from '../../app.json';
 export const texts = {
   giftSeries: {
     title: 'Geschenkserie',
+    listTitle: 'Meine Geschenkserien',
+    createTitle: 'Neue Geschenkserie',
+    childDetails: 'Angaben zum Kind',
     add: 'Neue Geschenkserie anlegen',
     empty: 'Es ist noch keine Geschenkserie angelegt.',
     nextBirthday: 'Nächster Geburtstag',

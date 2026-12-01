@@ -4,6 +4,7 @@ import React from 'react';
 import { HeaderLeft, TourStopDetail } from '../../components';
 import { getScreenOptions } from '../../navigation/screenOptions';
 import { QUERY_TYPES } from '../../queries';
+import { GiftSeriesCreateScreen } from '../../screens/GiftSeriesCreateScreen';
 import { GiftSeriesScreen } from '../../screens/GiftSeriesScreen';
 import { getTilesScreen } from '../../screens/TilesScreen';
 import {
@@ -139,6 +140,11 @@ export const defaultStackConfig = ({
       routeName: ScreenName.GiftSeries,
       screenComponent: GiftSeriesScreen,
       initialParams: { title: texts.giftSeries.title }
+    },
+    {
+      routeName: ScreenName.GiftSeriesCreate,
+      screenComponent: GiftSeriesCreateScreen,
+      initialParams: { title: texts.giftSeries.createTitle }
     },
     {
       initialParams: initialParams || { title: texts.screenTitles.about },

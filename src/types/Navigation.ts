@@ -48,6 +48,7 @@ export enum ScreenName {
   FloorPlan = 'FloorPlan',
   Form = 'Form',
   GiftSeries = 'GiftSeries',
+  GiftSeriesCreate = 'GiftSeriesCreate',
   Home = 'Home',
   Html = 'Html',
   Index = 'Index',
