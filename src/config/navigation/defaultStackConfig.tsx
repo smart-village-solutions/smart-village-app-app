@@ -4,6 +4,7 @@ import React from 'react';
 import { HeaderLeft, TourStopDetail } from '../../components';
 import { getScreenOptions } from '../../navigation/screenOptions';
 import { QUERY_TYPES } from '../../queries';
+import { GiftSeriesScreen } from '../../screens/GiftSeriesScreen';
 import { getTilesScreen } from '../../screens/TilesScreen';
 import {
   ARInfoScreen,
@@ -134,6 +135,11 @@ export const defaultStackConfig = ({
   initialRouteName,
   screenOptions: getScreenOptions({ withDrawer: isDrawer }),
   screenConfigs: [
+    {
+      routeName: ScreenName.GiftSeries,
+      screenComponent: GiftSeriesScreen,
+      initialParams: { title: texts.giftSeries.title }
+    },
     {
       initialParams: initialParams || { title: texts.screenTitles.about },
       routeName: ScreenName.About,

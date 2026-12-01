@@ -25,6 +25,7 @@ import {
   storageHelper
 } from './helpers';
 import { AUTH_MODE_PUBLIC, getGraphqlAuthHeaders } from './graphqlAuth';
+import { GiftSeriesRuntime } from './giftSeries/GiftSeriesRuntime';
 import { IconProvider } from './IconProvider';
 import { Navigator } from './navigation/Navigator';
 import { NetworkContext, NetworkProvider } from './NetworkProvider';
@@ -64,6 +65,7 @@ const MainAppWithSettings = () => {
                   <OtaUpdateManager />
                   <WasteReminderRuntime />
                   <EventReminderRuntime />
+                  <GiftSeriesRuntime />
                   <VolunteerReportProvider>
                     <Navigator navigationType={globalSettings.navigation} />
                   </VolunteerReportProvider>
