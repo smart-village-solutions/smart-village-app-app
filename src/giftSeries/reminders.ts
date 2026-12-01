@@ -13,6 +13,7 @@ import {
   runLocalNotificationUpdate,
   selectTimedNotifications
 } from '../pushNotifications/LocalNotificationCapacity';
+import { nativeReminderDate, replaceReminderDates } from '../pushNotifications/LocalReminderQueue';
 
 import { giftStorageKey, isGiftNotification, legacyGiftStorageKey } from './keys';
 import { GiftSeries, giftNotificationPlan, nextBirthday, parseBirthDate } from './plan';
@@ -85,6 +86,36 @@ const replaceChangedPlans = async (
   return obsolete.length > 0 || additions.length > 0;
 };
 
+const pendingGiftDeliveries = (
+  ours: Notifications.NotificationRequest[],
+  children: GiftSeries[],
+  now: Date
+) => {
+  // Android can still be holding an inexact alarm after its due time.
+  const delayed: ReturnType<typeof giftNotificationPlan> = [];
+  const childrenById = new Set(children.map((child) => child.id));
+  for (const request of ours) {
+    const date = nativeReminderDate(request);
+    const childId = request.identifier.split(':')[1];
+    if (
+      date &&
+      date.when <= now.getTime() &&
+      childrenById.has(childId) &&
+      request.content.title != null &&
+      request.content.body != null
+    ) {
+      delayed.push({
+        identifier: request.identifier,
+        childId,
+        date: new Date(date.when),
+        title: request.content.title,
+        body: request.content.body
+      });
+    }
+  }
+  return delayed;
+};
+
 const reconcile = async (
   children: GiftSeries[],
   config: GiftSeriesConfig,
@@ -94,9 +125,10 @@ const reconcile = async (
   const plan = children
     .flatMap((child) => giftNotificationPlan(child, now, config))
     .sort((a, b) => a.date.getTime() - b.date.getTime());
-  const available = !plan.length || (await permissionAvailable(requestPermission));
   const pending = await Notifications.getAllScheduledNotificationsAsync();
   const ours = pending.filter(({ identifier }) => isGiftNotification(identifier));
+  plan.push(...pendingGiftDeliveries(ours, children, now));
+  const available = !plan.length || (await permissionAvailable(requestPermission));
   const desired = await selectTimedNotifications(
     'gift',
     pending,
@@ -136,15 +168,25 @@ const snapshot = async (
   }
 };
 
+const refreshWithConfig = async (config: GiftSeriesConfig | null): Promise<GiftSeriesState> => {
+  const children = await readChildren();
+  if (config) return snapshot(children, config);
+  const pending = await Notifications.getAllScheduledNotificationsAsync();
+  const ours = pending.filter(({ identifier }) => isGiftNotification(identifier));
+  await replaceReminderDates('gift', []);
+  await cancelRequests(ours);
+  if (ours.length) refreshCompetingReminders('gift');
+  return { children: [], status: 'ready' };
+};
 export const refreshGiftSeries = () =>
-  runLocalNotificationUpdate(async (): Promise<GiftSeriesState> => {
-    const children = await readChildren();
-    if (currentConfig) return snapshot(children, currentConfig);
-    const pending = await Notifications.getAllScheduledNotificationsAsync();
-    const ours = pending.filter(({ identifier }) => isGiftNotification(identifier));
-    await cancelRequests(ours);
-    if (ours.length) refreshCompetingReminders('gift');
-    return { children: [], status: 'ready' };
+  runLocalNotificationUpdate(() => refreshWithConfig(currentConfig));
+
+export const refreshCachedGiftSeries = (
+  config: GiftSeriesConfig | null,
+  isCurrent: () => boolean
+) =>
+  runLocalNotificationUpdate(async () => {
+    if (isCurrent()) await refreshWithConfig(config);
   });
 
 export const addGiftSeries = (name: string, birthDate: string) =>

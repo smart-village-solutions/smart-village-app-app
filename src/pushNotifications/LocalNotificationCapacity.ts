@@ -1,7 +1,11 @@
 import * as Notifications from 'expo-notifications';
 
-import { isGiftNotification } from '../giftSeries/keys';
-import { isEventReminderNotification } from '../helpers/notificationHelper';
+import {
+  QueuedReminder,
+  compareReminderDates,
+  nativeReminderDate,
+  replaceReminderDates
+} from './LocalReminderQueue';
 
 // One conservative application budget on both platforms, including unrelated native requests.
 export const LOCAL_NOTIFICATION_BUDGET = 60;
@@ -36,23 +40,18 @@ export const runWasteNotificationUpdate = <T>(update: () => Promise<T>) =>
     try {
       return await update();
     } finally {
-      for (const restore of restorations.values()) restore();
+      refreshTimedReminders();
     }
   });
 
-const timedRequest = ({ identifier, content }: NativeRequest) => {
-  if (isEventReminderNotification(content.data)) {
-    return { owner: 'event', identifier, when: Number(content.data?.reminderAt) };
-  }
-  if (isGiftNotification(identifier)) {
-    // The timestamp is part of both the current and the legacy gift identifier.
-    return { owner: 'gift', identifier, when: Number(identifier.split(':').pop()) };
-  }
+const timedRequest = (request: NativeRequest) => {
+  const entry = nativeReminderDate(request);
+  if (entry && entry.source !== 'waste') return entry;
 };
 
-// Stable tie-break across runs and producers (event before gift for coincident times).
-const compareSlots = (left: TimedSlot, right: TimedSlot) =>
-  left.when - right.when || left.identifier.localeCompare(right.identifier);
+export const refreshTimedReminders = () => {
+  for (const restore of restorations.values()) restore();
+};
 
 export const assertRoomForNotifications = async (count: number) => {
   if (count < 1) return;
@@ -60,6 +59,30 @@ export const assertRoomForNotifications = async (count: number) => {
   if (pending.length + count > LOCAL_NOTIFICATION_BUDGET) {
     throw new Error('Insufficient local notification capacity');
   }
+};
+
+const selectReminderWindow = (
+  owner: Owner,
+  peers: TimedSlot[],
+  entries: QueuedReminder[],
+  reserved: number
+) => {
+  const peer = otherOwner(owner);
+  const rankedById = new Map(peers.map((slot) => [slot.identifier, slot]));
+  for (const entry of entries) {
+    if (
+      entry.source === owner ||
+      (entry.source === peer && restorations.has(peer) && entry.when > Date.now())
+    ) {
+      rankedById.set(entry.identifier, entry);
+    }
+  }
+  const ranked = [...rankedById.values()].sort(compareReminderDates);
+  return new Set(
+    ranked
+      .slice(0, Math.max(0, LOCAL_NOTIFICATION_BUDGET - reserved))
+      .map((slot) => slot.identifier)
+  );
 };
 
 // Called under the shared queue. Unknown requests reserve a place and are never cancelled.
@@ -73,22 +96,18 @@ export const selectTimedNotifications = async <T>(
   let reserved = 0;
   for (const request of inventory) {
     const slot = timedRequest(request);
-    if (slot?.owner === owner) continue;
+    if (slot?.source === owner) continue;
     if (slot && Number.isFinite(slot.when)) peers.push(slot);
     else reserved++;
   }
-  const ranked = [...peers, ...candidates.map(toSlot)].sort(compareSlots);
-  const selected = new Set(
-    ranked
-      .slice(0, Math.max(0, LOCAL_NOTIFICATION_BUDGET - reserved))
-      .map((slot) => slot.identifier)
-  );
+  const queue = await replaceReminderDates(owner, candidates.map(toSlot));
+  const selected = selectReminderWindow(owner, peers, queue.entries, reserved);
   const displaced = peers.filter((slot) => !selected.has(slot.identifier));
   try {
     for (const slot of displaced)
       await Notifications.cancelScheduledNotificationAsync(slot.identifier);
   } finally {
-    if (displaced.length) refreshCompetingReminders(owner);
+    if (queue.changed || displaced.length) refreshCompetingReminders(owner);
   }
   return candidates.filter((candidate) => selected.has(toSlot(candidate).identifier));
 };
@@ -108,7 +127,7 @@ export const reserveWasteSlots = async (
       const slot = timedRequest(request);
       return slot && Number.isFinite(slot.when) ? [slot] : [];
     })
-    .sort((left, right) => compareSlots(right, left));
+    .sort((left, right) => compareReminderDates(right, left));
   if (shortage > replaceable.length + peers.length) {
     throw new Error('Insufficient local notification capacity for waste reminders');
   }

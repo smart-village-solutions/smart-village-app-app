@@ -589,6 +589,7 @@ export const WasteCollectionSettingsScreen = () => {
     });
 
     await scheduleWasteReminderNotifications({
+      queuedDates: schedule.queuedDates,
       hasMoreReminders: schedule.hasMoreReminders,
       localCoverageUntil: schedule.localCoverageUntil,
       reminders: schedule.reminders,
