@@ -59,7 +59,7 @@ export const GiftSeriesCreateScreen = ({ navigation }) => {
 
   if (!config) return <EmptyMessage title={copy.disabled} />;
   return (
-    <SafeAreaViewFlex>
+    <SafeAreaViewFlex horizontal>
       <DefaultKeyboardAvoidingView>
         <ScrollView keyboardShouldPersistTaps="handled">
           <SectionHeader title={copy.childDetails} />

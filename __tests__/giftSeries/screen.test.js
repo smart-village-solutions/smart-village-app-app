@@ -4,6 +4,7 @@ import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import * as Notifications from 'expo-notifications';
 import React from 'react';
 import { Alert, Button as TestBackButton } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { giftStorageKey } from '../../src/giftSeries/keys';
 import { GiftSeriesRuntime } from '../../src/giftSeries/GiftSeriesRuntime';
@@ -51,7 +52,7 @@ jest.mock('../../src/components', () => {
   return {
     BoldText: Text,
     RegularText: Text,
-    SafeAreaViewFlex: View,
+    SafeAreaViewFlex: jest.requireActual('../../src/components/SafeAreaViewFlex').SafeAreaViewFlex,
     DefaultKeyboardAvoidingView: View,
     Wrapper: View,
     WrapperRow: View,
@@ -127,9 +128,11 @@ it('validates, saves two children, renders their next birthdays after remount an
     await AsyncStorage.clear();
     let tree = render(<Campaign giftSeries={{ enabled: true, contentName: 'summerGifts' }} />);
     await tree.findByText('Es ist noch keine Geschenkserie angelegt.');
+    expect(tree.UNSAFE_getByType(SafeAreaView).props.edges).toEqual(['left', 'right']);
     for (const name of ['Ada', 'Bea']) {
       fireEvent.press(tree.getByText('Neue Geschenkserie anlegen'));
       expect(tree.getByText('Angaben zum Kind')).toBeTruthy();
+      expect(tree.UNSAFE_getAllByType(SafeAreaView)[1].props.edges).toEqual(['left', 'right']);
       fireEvent.press(tree.getByText('Speichern'));
       await tree.findByText('Bitte einen Vornamen eingeben.');
       fireEvent.changeText(tree.getByLabelText('Vorname'), name);
@@ -148,6 +151,7 @@ it('validates, saves two children, renders their next birthdays after remount an
     expect(tree.getByText('Editorial below')).toBeTruthy();
     expect(tree.queryByLabelText('Geschenkserie für Ada löschen')).toBeNull();
     fireEvent.press(tree.getByLabelText(/^Erinnerungszeitpunkt für Ada ändern/));
+    expect(tree.UNSAFE_getAllByType(SafeAreaView)[1].props.edges).toEqual(['left', 'right']);
     fireEvent.press(await tree.findByLabelText('Geschenkserie für Ada löschen'));
     expect(Notifications.cancelScheduledNotificationAsync).not.toHaveBeenCalled();
     await act(async () =>
