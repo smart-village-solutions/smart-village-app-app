@@ -5,6 +5,7 @@ import { HeaderLeft, TourStopDetail } from '../../components';
 import { getScreenOptions } from '../../navigation/screenOptions';
 import { QUERY_TYPES } from '../../queries';
 import { GiftSeriesCreateScreen } from '../../screens/GiftSeriesCreateScreen';
+import { GiftSeriesEditScreen } from '../../screens/GiftSeriesEditScreen';
 import { GiftSeriesScreen } from '../../screens/GiftSeriesScreen';
 import { getTilesScreen } from '../../screens/TilesScreen';
 import {
@@ -140,6 +141,11 @@ export const defaultStackConfig = ({
       routeName: ScreenName.GiftSeries,
       screenComponent: GiftSeriesScreen,
       initialParams: { title: texts.giftSeries.title }
+    },
+    {
+      routeName: ScreenName.GiftSeriesEdit,
+      screenComponent: GiftSeriesEditScreen,
+      initialParams: { title: texts.giftSeries.editTitle }
     },
     {
       routeName: ScreenName.GiftSeriesCreate,

@@ -6,7 +6,8 @@ import {
   addGiftSeries,
   configureGiftSeries,
   deleteGiftSeries,
-  refreshGiftSeries
+  refreshGiftSeries,
+  updateGiftSeriesTiming
 } from '../../src/giftSeries/reminders';
 import { defaultGiftSeriesConfig } from '../../src/giftSeries/settings';
 import {
@@ -184,4 +185,42 @@ it('suspends only gift alarms when disabled and restores records with the latest
     'Marktplatz'
   ]);
   expect(requestLocalNotificationPermission).toHaveBeenCalledTimes(1);
+});
+
+it('updates a single series under the shared budget, removing even overdue deselected alarms', async () => {
+  const {
+    children: [ada]
+  } = await addGiftSeries('Ada', '2008-06-15');
+  await addGiftSeries('Bea', '2008-06-15');
+  const ids = (child) =>
+    [...mockPending.keys()].filter((id) => id.startsWith(`gift-series:${child}:`));
+  const other = [...mockPending.keys()].filter((id) => !ids(ada.id).includes(id));
+  jest.setSystemTime(new Date(2026, 5, 1, 10));
+  await updateGiftSeriesTiming(ada.id, { leadDays: 3 });
+  expect(
+    ids(ada.id)
+      .map((id) => id.split(':')[3])
+      .sort()
+  ).toEqual(['0', '3']);
+  await updateGiftSeriesTiming(ada.id, { onBirthday: false });
+  expect(other.every((id) => mockPending.has(id))).toBe(true);
+  configureGiftSeries({ ...defaultGiftSeriesConfig, leadDays: 7 });
+  const { children } = await refreshGiftSeries();
+  expect(children[0]).toMatchObject({
+    id: ada.id,
+    firstGiftAge: 18,
+    timing: { leadDays: 3, onBirthday: false }
+  });
+  expect(ids(ada.id)).toHaveLength(1);
+  expect(mockPending.get(ids(ada.id)[0]).trigger.date).toEqual(new Date(2026, 5, 12, 9));
+  expect(mockPending.has(foreign.identifier)).toBe(true);
+  expect(other.some((id) => id.includes(':14:') && mockPending.has(id))).toBe(false);
+  const [, bea] = children;
+  expect(
+    ids(bea.id)
+      .map((id) => id.split(':')[3])
+      .sort()
+  ).toEqual(['0', '7']);
+  await expect(updateGiftSeriesTiming(ada.id, { leadDays: -1 })).rejects.toThrow();
+  expect((await refreshGiftSeries()).children).toEqual(children);
 });

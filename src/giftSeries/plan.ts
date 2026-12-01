@@ -5,11 +5,14 @@ import { texts } from '../config/texts';
 import { giftNotificationPrefix } from './keys';
 import { defaultGiftSeriesConfig, GiftSeriesConfig } from './settings';
 
+export type GiftReminderTiming = { leadDays?: number; onBirthday?: boolean };
+
 export type GiftSeries = {
   id: string;
   firstName: string;
   birthDate: string;
   firstGiftAge: number;
+  timing?: GiftReminderTiming;
 };
 
 const dateFormat = 'YYYY-MM-DD';
@@ -35,6 +38,15 @@ export const nextGiftAge = (firstGiftAge: number, upcomingAge: number, intervalY
   firstGiftAge +
   Math.max(0, Math.ceil((upcomingAge - firstGiftAge) / intervalYears)) * intervalYears;
 
+// A series without an override follows the municipality's configured advance notice.
+export const giftReminderDays = (
+  timing: GiftReminderTiming | undefined,
+  config: GiftSeriesConfig
+) => {
+  const advance = timing?.leadDays ?? config.leadDays;
+  return advance > 0 && timing?.onBirthday !== false ? [advance, 0] : [advance];
+};
+
 export const giftNotificationPlan = (
   child: GiftSeries,
   now: Date,
@@ -43,9 +55,10 @@ export const giftNotificationPlan = (
   const plan = [];
   const upcoming = nextBirthday(child.birthDate, now, config.hour);
   const firstAge = nextGiftAge(child.firstGiftAge, upcoming.age, config.intervalYears);
+  const reminderDays = giftReminderDays(child.timing, config);
   for (let age = firstAge; age <= config.maxAge; age += config.intervalYears) {
     const birthday = birthdayAt(child.birthDate, age, config.hour);
-    for (const leadDays of new Set([config.leadDays, 0])) {
+    for (const leadDays of reminderDays) {
       const date = birthday.clone().subtract(leadDays, 'days').toDate();
       if (date <= now) continue;
       // Including the local instant lets maintenance detect a time-zone change.

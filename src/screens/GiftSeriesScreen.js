@@ -1,10 +1,9 @@
 import PropTypes from 'prop-types';
-import React, { useEffect, useRef, useState } from 'react';
-import { Alert, DeviceEventEmitter, ScrollView, StyleSheet } from 'react-native';
-import { Divider, ListItem } from 'react-native-elements';
+import React from 'react';
+import { ScrollView } from 'react-native';
+import { Divider } from 'react-native-elements';
 
 import {
-  BoldText,
   Button,
   EmptyMessage,
   HtmlView,
@@ -12,59 +11,42 @@ import {
   RegularText,
   SafeAreaViewFlex,
   SectionHeader,
+  TextListItem,
   Wrapper,
-  WrapperRow
+  WrapperHorizontal
 } from '../components';
-import { HeaderIconButton } from '../components/HeaderIconButton';
-import { Icon } from '../config/icons';
-import { normalize } from '../config/normalize';
 import { texts } from '../config/texts';
-import { GIFT_SERIES_REFRESHED } from '../giftSeries/GiftSeriesRuntime';
 import { nextBirthday, nextGiftAge, parseBirthDate } from '../giftSeries/plan';
-import { deleteGiftSeries, refreshGiftSeries } from '../giftSeries/reminders';
 import { useGiftSeriesConfig } from '../giftSeries/useGiftSeriesConfig';
+import { useGiftSeriesState } from '../giftSeries/useGiftSeriesState';
 import { formatDate } from '../helpers/formatHelper';
 import { useStaticContent } from '../hooks/staticContent';
-import { useTheme } from '../hooks/useTheme';
 import { ScreenName } from '../types/Navigation';
 import { showSystemPermissionMissingDialog } from '../pushNotifications/PermissionHandling';
 
 const copy = texts.giftSeries;
-const cancel = texts.accessibilityLabels.actions.cancel;
-
-const ChildRow = ({ child, config, onDelete, busy }) => {
-  const { colors } = useTheme();
+const ChildRow = ({ child, config, navigation }) => {
   const next = nextBirthday(child.birthDate, new Date(), config.hour);
+  const nextDate = `${copy.nextBirthday}: ${formatDate(next.date)}`;
+  const birthDate = `${texts.profile.birthday}: ${formatDate(
+    parseBirthDate(child.birthDate).toDate()
+  )}`;
+  const ended = nextGiftAge(child.firstGiftAge, next.age, config.intervalYears) > config.maxAge;
+  const details = [nextDate, birthDate];
+  if (ended) details.push(copy.ended);
   return (
-    <ListItem bottomDivider containerStyle={{ backgroundColor: colors.surface }}>
-      <WrapperRow itemsCenter style={styles.row}>
-        <ListItem.Content>
-          <BoldText accessibilityRole="header">{child.firstName}</BoldText>
-          <RegularText small>
-            {copy.nextBirthday}: {formatDate(next.date)}
-          </RegularText>
-          <RegularText small lighter>
-            {texts.profile.birthday}: {formatDate(parseBirthDate(child.birthDate).toDate())}
-          </RegularText>
-          {nextGiftAge(child.firstGiftAge, next.age, config.intervalYears) > config.maxAge && (
-            <RegularText small>{copy.ended}</RegularText>
-          )}
-        </ListItem.Content>
-        <HeaderIconButton
-          accessibilityLabel={copy.deleteLabel(child.firstName)}
-          accessibilityState={{ disabled: busy }}
-          disabled={busy}
-          onPress={() =>
-            Alert.alert(copy.deleteTitle, copy.deleteBody(child.firstName), [
-              { text: cancel, style: 'cancel' },
-              { text: copy.remove, style: 'destructive', onPress: () => onDelete(child.id) }
-            ])
-          }
-        >
-          <Icon.Trash color={colors.error} size={normalize(20)} />
-        </HeaderIconButton>
-      </WrapperRow>
-    </ListItem>
+    <TextListItem
+      navigation={navigation}
+      item={{
+        id: child.id,
+        title: child.firstName,
+        isHeadlineTitle: false,
+        teaserTitle: details.join('\n'),
+        accessibilityLabel: [copy.editTiming(child.firstName), ...details].join('. '),
+        routeName: ScreenName.GiftSeriesEdit,
+        params: { childId: child.id }
+      }}
+    />
   );
 };
 
@@ -80,50 +62,12 @@ ChildRow.propTypes = {
     birthDate: PropTypes.string.isRequired,
     firstGiftAge: PropTypes.number.isRequired
   }).isRequired,
-  busy: PropTypes.bool.isRequired,
-  onDelete: PropTypes.func.isRequired
+  navigation: PropTypes.object.isRequired
 };
 
 const GiftSeriesManager = ({ config, navigation }) => {
   const { data: content } = useStaticContent({ name: config.contentName, type: 'json' });
-  const [state, setState] = useState();
-  const [storageError, setStorageError] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const working = useRef(false);
-
-  useEffect(() => {
-    let active = true;
-    const update = (result) => {
-      if (active) {
-        if (result) setState(result);
-        setStorageError(!result);
-      }
-    };
-    const subscription = DeviceEventEmitter.addListener(GIFT_SERIES_REFRESHED, update);
-    void refreshGiftSeries().then(update, () => update(undefined));
-    return () => {
-      active = false;
-      subscription.remove();
-    };
-  }, []);
-
-  const run = async (operation) => {
-    if (working.current) return;
-    working.current = true;
-    setBusy(true);
-    try {
-      const result = await operation();
-      setState(result);
-      setStorageError(false);
-    } catch {
-      setStorageError(true);
-    } finally {
-      setBusy(false);
-      working.current = false;
-    }
-  };
-
-  const retry = () => run(refreshGiftSeries);
+  const { state, storageError, busy, retry } = useGiftSeriesState();
   return (
     <SafeAreaViewFlex>
       <ScrollView>
@@ -145,15 +89,11 @@ const GiftSeriesManager = ({ config, navigation }) => {
         {state && (
           <>
             {!state.children.length && <EmptyMessage title={copy.empty} />}
-            {state.children.map((child) => (
-              <ChildRow
-                key={child.id}
-                child={child}
-                config={config}
-                busy={busy}
-                onDelete={(id) => run(() => deleteGiftSeries(id))}
-              />
-            ))}
+            <WrapperHorizontal>
+              {state.children.map((child) => (
+                <ChildRow key={child.id} child={child} config={config} navigation={navigation} />
+              ))}
+            </WrapperHorizontal>
             {state.status !== 'ready' && (
               <Wrapper>
                 <RegularText accessibilityRole="alert">{copy[state.status]}</RegularText>
@@ -209,7 +149,3 @@ export const GiftSeriesScreen = ({ navigation }) => {
 };
 
 GiftSeriesScreen.propTypes = { navigation: navigationType };
-
-const styles = StyleSheet.create({
-  row: { flex: 1, gap: normalize(12) }
-});

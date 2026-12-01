@@ -13,9 +13,11 @@ import {
   RegularText,
   SafeAreaViewFlex,
   SectionHeader,
-  Wrapper
+  Wrapper,
+  WrapperHorizontal
 } from '../components';
 import { texts } from '../config/texts';
+import { GiftReminderSettings } from '../giftSeries/GiftReminderSettings';
 import { GIFT_SERIES_REFRESHED } from '../giftSeries/GiftSeriesRuntime';
 import { localDateKey } from '../giftSeries/plan';
 import { addGiftSeries } from '../giftSeries/reminders';
@@ -26,6 +28,7 @@ const copy = texts.giftSeries;
 
 export const GiftSeriesCreateScreen = ({ navigation }) => {
   const config = useGiftSeriesConfig();
+  const [timing, setTiming] = useState();
   const saving = useRef(false);
   const [saveError, setSaveError] = useState(false);
   const {
@@ -41,7 +44,7 @@ export const GiftSeriesCreateScreen = ({ navigation }) => {
     saving.current = true;
     setSaveError(false);
     try {
-      const result = await addGiftSeries(values.firstName, localDateKey(values.birthDate));
+      const result = await addGiftSeries(values.firstName, localDateKey(values.birthDate), timing);
       DeviceEventEmitter.emit(GIFT_SERIES_REFRESHED, result);
       if (navigation.isFocused()) {
         navigation.goBack();
@@ -89,6 +92,15 @@ export const GiftSeriesCreateScreen = ({ navigation }) => {
               </RegularText>
             )}
           </Wrapper>
+          <SectionHeader title={texts.wasteCalendar.reminders} />
+          <WrapperHorizontal>
+            <GiftReminderSettings
+              defaultLeadDays={config.leadDays}
+              timing={timing}
+              disabled={isSubmitting}
+              onChange={(change) => setTiming((previous) => ({ ...previous, ...change }))}
+            />
+          </WrapperHorizontal>
         </ScrollView>
         <Divider />
         <Wrapper noPaddingBottom>
