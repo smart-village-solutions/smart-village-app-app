@@ -16,7 +16,14 @@ import {
 import { nativeReminderDate, replaceReminderDates } from '../pushNotifications/LocalReminderQueue';
 
 import { giftStorageKey, isGiftNotification, legacyGiftStorageKey } from './keys';
-import { GiftSeries, giftNotificationPlan, nextBirthday, parseBirthDate } from './plan';
+import {
+  GiftReminderTiming,
+  GiftSeries,
+  giftNotificationPlan,
+  giftReminderDays,
+  nextBirthday,
+  parseBirthDate
+} from './plan';
 import type { GiftSeriesConfig } from './settings';
 
 // Authoritative for queued operations, including callbacks from a screen that just closed.
@@ -89,18 +96,21 @@ const replaceChangedPlans = async (
 const pendingGiftDeliveries = (
   ours: Notifications.NotificationRequest[],
   children: GiftSeries[],
+  config: GiftSeriesConfig,
   now: Date
 ) => {
   // Android can still be holding an inexact alarm after its due time.
   const delayed: ReturnType<typeof giftNotificationPlan> = [];
-  const childrenById = new Set(children.map((child) => child.id));
+  const daysByChild = new Map(
+    children.map((child) => [child.id, giftReminderDays(child.timing, config)])
+  );
   for (const request of ours) {
     const date = nativeReminderDate(request);
-    const childId = request.identifier.split(':')[1];
+    const [, childId, , leadDays] = request.identifier.split(':');
     if (
       date &&
       date.when <= now.getTime() &&
-      childrenById.has(childId) &&
+      daysByChild.get(childId)?.includes(Number(leadDays)) &&
       request.content.title != null &&
       request.content.body != null
     ) {
@@ -127,7 +137,7 @@ const reconcile = async (
     .sort((a, b) => a.date.getTime() - b.date.getTime());
   const pending = await Notifications.getAllScheduledNotificationsAsync();
   const ours = pending.filter(({ identifier }) => isGiftNotification(identifier));
-  plan.push(...pendingGiftDeliveries(ours, children, now));
+  plan.push(...pendingGiftDeliveries(ours, children, config, now));
   const available = !plan.length || (await permissionAvailable(requestPermission));
   const desired = await selectTimedNotifications(
     'gift',
@@ -189,7 +199,15 @@ export const refreshCachedGiftSeries = (
     if (isCurrent()) await refreshWithConfig(config);
   });
 
-export const addGiftSeries = (name: string, birthDate: string) =>
+const validateTiming = (timing?: GiftReminderTiming) => {
+  const days = timing?.leadDays;
+  if (days !== undefined && (!Number.isInteger(days) || days < 0 || days > 365))
+    throw new Error('Invalid gift reminder lead time');
+  if (timing?.onBirthday !== undefined && typeof timing.onBirthday !== 'boolean')
+    throw new Error('Invalid birthday reminder setting');
+};
+
+export const addGiftSeries = (name: string, birthDate: string, timing?: GiftReminderTiming) =>
   runLocalNotificationUpdate(async () => {
     const children = await readChildren();
     const config = currentConfig;
@@ -199,10 +217,25 @@ export const addGiftSeries = (name: string, birthDate: string) =>
     const birth = parseBirthDate(birthDate);
     if (!firstName || !birth.isValid() || birth.isAfter(now, 'day'))
       throw new Error('Invalid child');
+    validateTiming(timing);
     const firstGiftAge = nextBirthday(birthDate, now, config.hour).age;
-    const next = [...children, { id: randomUUID(), firstName, birthDate, firstGiftAge }];
+    const next = [...children, { id: randomUUID(), firstName, birthDate, firstGiftAge, timing }];
     await addToStore(giftStorageKey, next);
     return snapshot(next, config, firstGiftAge <= config.maxAge);
+  });
+
+export const updateGiftSeriesTiming = (id: string, change: GiftReminderTiming) =>
+  runLocalNotificationUpdate(async () => {
+    const config = currentConfig;
+    if (!config) throw new Error('Gift series disabled');
+    validateTiming(change);
+    const children = await readChildren();
+    if (!children.some((child) => child.id === id)) throw new Error('Unknown gift series');
+    const next = children.map((child) =>
+      child.id === id ? { ...child, timing: { ...child.timing, ...change } } : child
+    );
+    await addToStore(giftStorageKey, next);
+    return snapshot(next, config);
   });
 
 export const deleteGiftSeries = (id: string) =>

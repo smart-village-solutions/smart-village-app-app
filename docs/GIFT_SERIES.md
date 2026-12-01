@@ -57,7 +57,9 @@ Die Services-Kachel wird im CMS als Eintrag im Array `homeService` an der gewün
 
 Die öffentliche JSON-Datei `giftSeriesContent` nimmt in `forAbove` und `forBelow` HTML inklusive redaktioneller Bilder auf. Beide Felder sind optional. Auch ohne diese Inhalte können Familien ihre Einträge verwalten.
 
-Unter „Meine Geschenkserien“ zeigt die App pro Kind den nächsten Geburtstag und das Geburtsdatum. „Neue Geschenkserie anlegen“ öffnet das Formular. Nach dem Speichern erscheint der Eintrag in der Übersicht. Über das Papierkorbsymbol lässt sich eine einzelne Serie nach Bestätigung löschen.
+Unter „Meine Geschenkserien“ zeigt die App pro Kind den nächsten Geburtstag und das Geburtsdatum. „Neue Geschenkserie anlegen“ öffnet das Formular. Nach dem Speichern erscheint der Eintrag in der Übersicht. Ein Tipp auf die Zeile eines Kindes öffnet dessen Geschenkserie. Dort lässt sich die Serie nach Bestätigung löschen.
+
+Beim Anlegen lässt sich der Erinnerungszeitpunkt pro Kind wählen. „Am Geburtstag“ plant eine einzelne Mitteilung. Bei einem Vorlauf (z. B. 3 oder 14 Tage) ist eine zusätzliche Mitteilung am Geburtstag voreingestellt und lässt sich abschalten. Auf der Bearbeitungsseite übernimmt „Speichern“ die geänderten Zeiten. Beim Zurückgehen ohne Speichern gilt die bisherige Auswahl. Ein bereits verstrichener Zeitpunkt wird übersprungen. Ohne persönliche Auswahl gilt weiterhin der Vorlauf aus `settings.giftSeries.leadDays`.
 
 Vorname und Geburtsdatum liegen mit einer zufälligen lokalen ID und dem ersten Geschenkalter im AsyncStorage des Geräts. Beim Anlegen am Geburtstag zählt der heutige Termin bis unmittelbar vor der eingestellten Ortszeit. Danach beginnt die Serie am nächsten Geburtstag. Der 29. Februar fällt in Gemeinjahren auf den 28. Februar. Diese Regeln stehen in `src/giftSeries/plan.ts`.
 
