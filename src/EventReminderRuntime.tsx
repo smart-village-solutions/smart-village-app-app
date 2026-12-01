@@ -19,7 +19,7 @@ import {
   recordEventReminderDelivery,
   refreshEventReminders
 } from './pushNotifications/EventReminderLocalNotifications';
-import { registerEventReminderRestoration } from './pushNotifications/LocalNotificationCapacity';
+import { registerReminderRestoration } from './pushNotifications/LocalNotificationCapacity';
 import {
   PUSH_NOTIFICATION_PERMISSION_CHANGED_EVENT,
   syncInAppPushRegistration
@@ -102,7 +102,7 @@ export const EventReminderRuntime = () => {
 
   useEffect(() => {
     const refresh = () => void refreshEventReminders(modes).catch(() => undefined);
-    const unregister = enabled ? registerEventReminderRestoration(refresh) : undefined;
+    const unregister = enabled ? registerReminderRestoration('event', refresh) : undefined;
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') refresh();
     });

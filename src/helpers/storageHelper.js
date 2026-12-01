@@ -1,5 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import { isGiftStorageKey } from '../giftSeries/keys';
+
 // thx to: https://stackoverflow.com/a/35629507/9956365
 export const addToStore = async (key, value) =>
   await AsyncStorage.setItem(key, JSON.stringify(value));
@@ -27,7 +29,9 @@ export const storageHelper = {
 
 export const logCurrentStorage = (withoutApollo = false) => {
   AsyncStorage.getAllKeys().then((keyArray) => {
-    AsyncStorage.multiGet(keyArray).then((keyValArray) => {
+    // Child records must also stay out of diagnostic console captures.
+    const diagnosticKeys = keyArray.filter((key) => !isGiftStorageKey(key));
+    AsyncStorage.multiGet(diagnosticKeys).then((keyValArray) => {
       let myStorage = {};
       for (let keyVal of keyValArray) {
         if (withoutApollo && keyVal.includes('apollo-cache-persist')) {

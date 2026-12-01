@@ -20,9 +20,9 @@ import {
   setEventCategoryExclusion
 } from '../../src/pushNotifications/EventReminderLocalNotifications';
 import {
-  IOS_LOCAL_NOTIFICATION_BUDGET,
-  registerEventReminderRestoration,
-  releaseEventSlotsForWaste,
+  LOCAL_NOTIFICATION_BUDGET,
+  registerReminderRestoration,
+  reserveWasteSlots,
   runWasteNotificationUpdate
 } from '../../src/pushNotifications/LocalNotificationCapacity';
 import {
@@ -437,7 +437,7 @@ describe('event reminders scheduling', () => {
   });
 
   it('ranks category and single events together after existing native requests consume capacity', async () => {
-    for (let index = 0; index < IOS_LOCAL_NOTIFICATION_BUDGET - 1; index++) {
+    for (let index = 0; index < LOCAL_NOTIFICATION_BUDGET - 1; index++) {
       const identifier = `waste-${index}`;
       native.set(identifier, {
         identifier,
@@ -452,7 +452,7 @@ describe('event reminders scheduling', () => {
     const settings = await readEventReminderSettings();
     expect(settings.categoryPlan['e1:d1'].status).toBe('scheduled');
     expect(settings.singles['e2:d1'].status).toBe('capacity');
-    expect(native.size).toBe(IOS_LOCAL_NOTIFICATION_BUDGET);
+    expect(native.size).toBe(LOCAL_NOTIFICATION_BUDGET);
   });
 
   it('removes a category request after the source confirms the membership changed', async () => {
@@ -484,7 +484,7 @@ describe('event reminders scheduling', () => {
   });
 
   it('prefers the earliest event and releases only event slots for waste', async () => {
-    for (let index = 0; index < IOS_LOCAL_NOTIFICATION_BUDGET - 1; index++) {
+    for (let index = 0; index < LOCAL_NOTIFICATION_BUDGET - 1; index++) {
       const identifier = `existing-${index}`;
       native.set(identifier, {
         identifier,
@@ -498,10 +498,12 @@ describe('event reminders scheduling', () => {
     expect((await readEventReminders())['e1:d1'].status).toBe('capacity');
 
     const restore = jest.fn();
-    const unregister = registerEventReminderRestoration(restore);
+    const unregister = registerReminderRestoration('event', restore);
     try {
-      await runWasteNotificationUpdate(() => releaseEventSlotsForWaste(1));
-      expect([...native.keys()]).toHaveLength(IOS_LOCAL_NOTIFICATION_BUDGET - 1);
+      await runWasteNotificationUpdate(async () =>
+        reserveWasteSlots(1, await Notifications.getAllScheduledNotificationsAsync(), [], [])
+      );
+      expect([...native.keys()]).toHaveLength(LOCAL_NOTIFICATION_BUDGET - 1);
       expect([...native.keys()].every((identifier) => identifier.startsWith('existing-'))).toBe(
         true
       );

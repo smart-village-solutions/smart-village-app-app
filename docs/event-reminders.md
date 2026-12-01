@@ -83,10 +83,14 @@ The app keeps a due category request while it is still pending in the OS and
 the occurrence and subscription remain eligible. This also prevents a later
 overlapping category rule from generating a second notification.
 
-On iOS the event scheduler uses a provisional budget of 60 pending requests
-across the app. Waste scheduling can temporarily reclaim event slots. The app
-restores event reminders in due-time order from the verified inventory after the
-waste operation. Android uses a separate notification channel for events.
+Waste, event and gift scheduling share one serialized queue and an application
+budget of 60 pending local notifications on both iOS and Android. The inventory
+includes unrelated requests, which are never displaced. Waste pickups and
+coverage warnings keep their existing priority. Events and gifts compete for
+the remaining slots by delivery time, with the notification identifier breaking
+ties (events first at the same time). Displaced entries retain their local rules.
+Releasing slots triggers a new reconciliation. Android retains its separate event
+notification channel.
 
 The app refreshes stored occurrence details and category subscriptions when it
 has a connection on launch or foreground. Subscriptions use their own
@@ -117,19 +121,15 @@ permission changes, and waste replacement with a full queue. Validate the
 source's stable occurrence IDs and explicit cancellation or removal information
 for the instances that will enable the feature.
 
-### Follow-up for the shared reminder queue
+Waste replacements reuse matching requests. When staging a full new batch would
+exceed the budget, obsolete restorable waste requests and the latest event/gift
+requests can yield slots. The scheduler checks the native inventory again before
+adding replacements. If even the final waste batch cannot fit alongside unrelated
+requests, it reports a failed attempt and uses its existing retry path.
 
-1. Persist upcoming requests from each local notification producer with a
-   source, stable key, and scheduled time. Import existing event and waste
-   rules, leaving pending native requests in place until they are reconciled.
-2. Let a single reconciler fill a rolling window from those requests. Agree
-   on how waste reminders are protected and how competing requests with the
-   same time are ordered before changing today's priority. Reconcile when
-   settings, permissions, or source data change and when the app resumes.
-   Requests outside the window can advance only when the app can run again.
-3. Verify a full waste calendar, event additions and removals, overlapping
-   requests, paths that release capacity, and a relaunch after being offline.
-   Measure the reliable limit separately for iOS and Android.
+The app also reconciles at startup and on returning to the foreground. A reminder
+outside the native window needs the app to run again before it can be delivered.
+The budget is an application policy, not a measured device-specific OS maximum.
 
 ### sva-studio and Main-Server follow-up
 

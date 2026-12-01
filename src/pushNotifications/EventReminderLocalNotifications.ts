@@ -43,7 +43,9 @@ import {
 import { addToStore, readFromStore } from '../helpers/storageHelper';
 
 import {
-  IOS_LOCAL_NOTIFICATION_BUDGET,
+  assertRoomForNotifications,
+  refreshCompetingReminders,
+  selectTimedNotifications,
   runLocalNotificationUpdate
 } from './LocalNotificationCapacity';
 import { getInAppPermission, getLocalNotificationPermission } from './PermissionHandling';
@@ -178,8 +180,13 @@ const commitNativePlan = async (
     if (!candidate) removedIds.add(identifier);
   });
 
-  await forEachSequential(desired, async ([identifier, candidate]) => {
-    if (!current.has(identifier) && candidate.when > Date.now()) {
+  const additions = [...desired].filter(
+    ([id, candidate]) => !current.has(id) && candidate.when > Date.now()
+  );
+  if (current.size < eventInventory.length) refreshCompetingReminders('event');
+  await assertRoomForNotifications(additions.length);
+  await forEachSequential(additions, async ([, candidate]) => {
+    if (candidate.when > Date.now()) {
       await scheduleEventReminder(candidate).catch(() => undefined);
     }
   });
@@ -362,17 +369,16 @@ const reconcileEventReminders = async (
     ...buildReminderCandidates(state, now, modes).filter(({ key }) => !waitingKeys.has(key))
   ];
   const canSchedule = candidates.length > 0 && (await getEventReminderPermission()) === 'allowed';
-  const otherCount = inventory.length - eventInventory.length;
-  const capacity =
-    Platform.OS === 'ios'
-      ? Math.max(0, IOS_LOCAL_NOTIFICATION_BUDGET - otherCount)
-      : IOS_LOCAL_NOTIFICATION_BUDGET;
-  const desired = new Map(
-    (canSchedule ? candidates.slice(0, capacity) : []).map((candidate) => [
-      notificationId(candidate.key),
-      candidate
-    ])
+  const selected = await selectTimedNotifications(
+    'event',
+    inventory,
+    canSchedule ? candidates : [],
+    (candidate) => ({
+      identifier: notificationId(candidate.key),
+      when: candidate.when
+    })
   );
+  const desired = new Map(selected.map((candidate) => [notificationId(candidate.key), candidate]));
   const confirmed = await commitNativePlan(eventInventory, desired);
   if (!modes.singleEnabled) {
     for (const reminder of Object.values(state.singles)) {

@@ -1,6 +1,29 @@
 import appJson from '../../app.json';
 
 export const texts = {
+  giftSeries: {
+    title: 'Geschenkserie',
+    add: 'Neue Geschenkserie anlegen',
+    empty: 'Es ist noch keine Geschenkserie angelegt.',
+    nextBirthday: 'Nächster Geburtstag',
+    ended: 'Für diese Geschenkserie stehen keine weiteren Geburtstage an.',
+    firstNameRequired: 'Bitte einen Vornamen eingeben.',
+    deleteTitle: 'Geschenkserie löschen?',
+    deleteBody: (name) => `Die Geschenkserie für ${name} und ihre Erinnerungen werden gelöscht.`,
+    deleteLabel: (name) => `Geschenkserie für ${name} löschen`,
+    save: 'Speichern',
+    remove: 'Löschen',
+    retry: 'Erneut versuchen',
+    storageError: 'Die Geschenkserien konnten nicht gelesen oder geändert werden.',
+    permission: 'Bitte erlaube lokale Mitteilungen in den Systemeinstellungen.',
+    limited:
+      'Der Gerätespeicher für Mitteilungen ist begrenzt. Weitere Erinnerungen werden beim Öffnen der App ergänzt.',
+    failed: 'Die Erinnerungen konnten nicht vollständig eingerichtet werden.',
+    notificationTitle: 'Dein neues Geschenk liegt vor.',
+    notificationBody:
+      'Bitte erkundige dich bei der Ausgabestelle nach den Bedingungen für die Abholung.',
+    disabled: 'Die Geschenkserie ist zurzeit nicht verfügbar.'
+  },
   accessibilityLabels: {
     actions: {
       back: 'Zurück',
