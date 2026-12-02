@@ -121,6 +121,30 @@ describe('scheduleWasteReminderNotifications', () => {
     await AsyncStorage.clear();
   });
 
+  it('removes native-only reminders from an older schedule after replacement', async () => {
+    mockScheduledNotifications = [
+      {
+        content: { data: { query_type: 'WasteAddresses', reminderKey: 'waste:legacy' } },
+        identifier: 'legacy-id'
+      },
+      {
+        content: { data: { query_type: 'OtherQuery', reminderKey: 'other:key-1' } },
+        identifier: 'other-id'
+      }
+    ];
+
+    await scheduleWasteReminderNotifications({
+      reminders: [createReminder()],
+      serverSyncPayload: createServerSyncPayload()
+    });
+
+    await expect(getScheduledWasteReminderNotificationCount()).resolves.toBe(1);
+    expect(mockScheduledNotifications.map(({ identifier }) => identifier)).toEqual([
+      'other-id',
+      'scheduled-waste:key-1'
+    ]);
+  });
+
   it('cancels previous local waste reminders before scheduling replacements', async () => {
     await AsyncStorage.setItem(
       WASTE_REMINDER_LOCAL_STORAGE_KEY,
@@ -202,6 +226,12 @@ describe('scheduleWasteReminderNotifications', () => {
         serverSyncStatus: 'synced'
       })
     );
+    mockScheduledNotifications = [
+      {
+        content: { data: { query_type: 'WasteAddresses', reminderKey: 'waste:legacy' } },
+        identifier: 'legacy-id'
+      }
+    ];
     (Notifications.cancelScheduledNotificationAsync as jest.Mock).mockRejectedValueOnce(
       new Error('cancel failed')
     );
@@ -212,6 +242,7 @@ describe('scheduleWasteReminderNotifications', () => {
       serverSyncPayload: createServerSyncPayload()
     });
 
+    await expect(getScheduledWasteReminderNotificationCount()).resolves.toBe(0);
     expect((await parseStoredReminderState()).scheduling.status).toBe('inactive');
     expect(
       JSON.parse(
@@ -750,7 +781,7 @@ describe('scheduleWasteReminderNotifications', () => {
     expect((await parseStoredReminderState()).scheduling.status).toBe('failed');
   });
 
-  it('verifies a stale complete native inventory without replacing it', async () => {
+  it('cleans up native-only reminders while keeping a verified schedule', async () => {
     await AsyncStorage.setItem(
       WASTE_REMINDER_LOCAL_STORAGE_KEY,
       JSON.stringify({
@@ -769,6 +800,10 @@ describe('scheduleWasteReminderNotifications', () => {
       {
         content: { data: { query_type: 'WasteAddresses', reminderKey: 'old-key' } },
         identifier: 'old-1'
+      },
+      {
+        content: { data: { query_type: 'WasteAddresses', reminderKey: 'old-key' } },
+        identifier: 'duplicate-id'
       }
     ];
 
@@ -777,6 +812,7 @@ describe('scheduleWasteReminderNotifications', () => {
         now: new Date('2026-07-23T10:00:00.000Z')
       })
     ).resolves.toEqual({ checked: true, status: 'scheduled' });
+    await expect(getScheduledWasteReminderNotificationCount()).resolves.toBe(1);
     expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
     expect((await parseStoredReminderState()).scheduling.actualCount).toBe(1);
   });

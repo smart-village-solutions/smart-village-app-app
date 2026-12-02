@@ -101,7 +101,20 @@ const scheduleWasteReminderBatch = async ({
   }
 };
 
-export const scheduleWasteReminderNotifications = async ({
+// Verification must not treat a replacement that is still being registered as stale.
+let wasteReminderScheduleQueue: Promise<unknown> = Promise.resolve();
+
+const enqueueWasteReminderScheduleOperation = <T>(operation: () => Promise<T>) => {
+  const result = wasteReminderScheduleQueue.then(operation, operation);
+  wasteReminderScheduleQueue = result;
+  return result;
+};
+
+export const scheduleWasteReminderNotifications = (
+  params: ScheduleWasteReminderNotificationsParams
+) => enqueueWasteReminderScheduleOperation(() => replaceWasteReminderSchedule(params));
+
+const replaceWasteReminderSchedule = async ({
   hasMoreReminders = false,
   localCoverageUntil,
   now = new Date(),
@@ -131,9 +144,11 @@ export const scheduleWasteReminderNotifications = async ({
       reason: scheduleReason,
       status
     });
-    await cancelNotificationsBestEffort(previousState?.scheduledNotificationIds ?? []).catch(
-      () => undefined
-    );
+    const nativeIds = await getScheduledWasteReminderNotificationIds();
+    await cancelNotificationsBestEffort([
+      ...(previousState?.scheduledNotificationIds ?? []),
+      ...nativeIds
+    ]).catch(() => undefined);
     await writeWasteReminderLocalState(
       buildPendingWasteReminderState({
         localCoverageUntil,
@@ -179,7 +194,7 @@ export const scheduleWasteReminderNotifications = async ({
       streetName,
       wasteTypesData
     });
-    const actualCount = await verifyScheduledWasteReminders(scheduledNotificationIds);
+    const { actualCount, staleIds } = await verifyScheduledWasteReminders(scheduledNotificationIds);
     const scheduling = buildSchedulingState({
       actualCount,
       expectedCount,
@@ -205,7 +220,7 @@ export const scheduleWasteReminderNotifications = async ({
     }
 
     await cancelNotificationsBestEffort(
-      (previousState?.scheduledNotificationIds ?? []).filter(
+      [...staleIds, ...(previousState?.scheduledNotificationIds ?? [])].filter(
         (notificationId) => !scheduledNotificationIds.includes(notificationId)
       )
     ).catch(() => undefined);
@@ -252,30 +267,20 @@ class WasteReminderVerificationError extends Error {
 class WasteReminderStorageError extends Error {}
 
 const verifyScheduledWasteReminders = async (expectedIds: string[]) => {
-  let scheduledNotifications: Notifications.NotificationRequest[];
-
-  try {
-    scheduledNotifications = await Notifications.getAllScheduledNotificationsAsync();
-  } catch {
+  const scheduledIds = await readScheduledWasteReminderNotificationIds().catch(() => {
     throw new WasteReminderVerificationError('native-verification-error');
-  }
-
-  const registeredIds = new Set(
-    scheduledNotifications
-      .filter(
-        ({ content, identifier }) =>
-          expectedIds.includes(identifier) &&
-          content.data?.query_type === 'WasteAddresses' &&
-          !!content.data?.reminderKey
-      )
-      .map(({ identifier }) => identifier)
-  );
+  });
+  const expectedIdSet = new Set(expectedIds);
+  const registeredIds = new Set(scheduledIds.filter((identifier) => expectedIdSet.has(identifier)));
 
   if (registeredIds.size !== expectedIds.length) {
     throw new WasteReminderVerificationError('native-verification-mismatch', registeredIds.size);
   }
 
-  return registeredIds.size;
+  return {
+    actualCount: registeredIds.size,
+    staleIds: scheduledIds.filter((identifier) => !expectedIdSet.has(identifier))
+  };
 };
 
 const getSchedulingAvailability = async (): Promise<
@@ -579,7 +584,11 @@ export const rescheduleWasteReminderNotificationsFromLocalState = async ({
 
 const WASTE_REMINDER_FOREGROUND_VERIFICATION_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
-export const verifyWasteReminderNotificationsFromLocalState = async ({
+export const verifyWasteReminderNotificationsFromLocalState = (
+  options: { force?: boolean; now?: Date } = {}
+) => enqueueWasteReminderScheduleOperation(() => verifyLocalWasteReminderSchedule(options));
+
+const verifyLocalWasteReminderSchedule = async ({
   force = false,
   now = new Date()
 }: {
@@ -617,7 +626,12 @@ export const verifyWasteReminderNotificationsFromLocalState = async ({
       return { checked: false, status: 'scheduled' } as const;
     }
 
-    const actualCount = await verifyScheduledWasteReminders(localState.scheduledNotificationIds);
+    const { actualCount, staleIds } = await verifyScheduledWasteReminders(
+      localState.scheduledNotificationIds
+    );
+    if (staleIds.length) {
+      await cancelNotificationsBestEffort(staleIds).catch(() => undefined);
+    }
     const scheduling = buildSchedulingState({
       actualCount,
       expectedCount: localState.scheduledNotificationIds.length,
@@ -772,21 +786,18 @@ const subtractDays = (date: Date, days: number) => {
   return result;
 };
 
-const getScheduledWasteReminderNotificationIds = async () => {
-  try {
-    const scheduledNotifications = await Notifications.getAllScheduledNotificationsAsync();
+const readScheduledWasteReminderNotificationIds = async () => {
+  const scheduledNotifications = await Notifications.getAllScheduledNotificationsAsync();
 
-    return scheduledNotifications
-      .filter((notification) => {
-        const data = notification.content.data;
-
-        return data?.query_type === 'WasteAddresses' && !!data?.reminderKey;
-      })
-      .map((notification) => notification.identifier);
-  } catch {
-    return [];
-  }
+  return scheduledNotifications
+    .filter(
+      ({ content }) => content.data?.query_type === 'WasteAddresses' && !!content.data?.reminderKey
+    )
+    .map(({ identifier }) => identifier);
 };
+
+const getScheduledWasteReminderNotificationIds = () =>
+  readScheduledWasteReminderNotificationIds().catch(() => []);
 
 export const getScheduledWasteReminderNotificationCount = async () =>
   (await getScheduledWasteReminderNotificationIds()).length;
