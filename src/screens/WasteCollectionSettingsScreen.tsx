@@ -617,6 +617,7 @@ export const WasteCollectionSettingsScreen = () => {
       hasMoreReminders: schedule.hasMoreReminders,
       localCoverageUntil: schedule.localCoverageUntil,
       reminders: schedule.reminders,
+      scheduleReason: schedule.reason,
       serverSyncPayload: {
         activeReminderRegistrations: reminderSyncRegistrations,
         activeTypes,

@@ -16,6 +16,8 @@ import { lightColors } from '../../src/config/colors';
 import { ThemeContext } from '../../src/ThemeContext';
 import { saveWasteReminderSettings } from '../../src/helpers';
 import {
+  buildWasteReminderSchedule,
+  scheduleWasteReminderNotifications,
   storeWasteReminderSettingsWithoutScheduling,
   syncWasteReminderSettingsWithServer,
   WASTE_REMINDER_NOTIFICATION_INVENTORY_CHANGED_EVENT
@@ -713,6 +715,45 @@ describe('WasteCollectionSettingsScreen', () => {
     });
 
     expect(mockNavigation.navigate).toHaveBeenCalledWith(ScreenName.Settings);
+  });
+
+  it('passes the missing pickup data reason when saving reminder settings', async () => {
+    const globalSettings = {
+      ...initialContext.globalSettings,
+      navigation: 'tab',
+      waste: {
+        streetId: 1,
+        streetName: 'Test Street (12345 Berlin)',
+        selectedTypeKeys: ['paper']
+      }
+    };
+    jest.mocked(buildWasteReminderSchedule).mockReturnValueOnce({
+      hasMoreReminders: false,
+      reminders: [],
+      reason: 'no-pickup-dates'
+    });
+    jest
+      .mocked(saveWasteReminderSettings)
+      .mockImplementationOnce(async ({ scheduleLocalReminderSettings }) => {
+        await scheduleLocalReminderSettings();
+      });
+    let tree;
+    await act(async () => {
+      tree = renderer.create(
+        <SettingsContext.Provider value={{ ...initialContext, globalSettings }}>
+          <WasteCollectionSettingsScreen />
+        </SettingsContext.Provider>
+      );
+    });
+
+    await act(async () => {
+      await tree.root.findByProps({ title: 'Save' }).props.onPress();
+    });
+
+    expect(scheduleWasteReminderNotifications).toHaveBeenCalledWith(
+      expect.objectContaining({ scheduleReason: 'no-pickup-dates' })
+    );
+    act(() => tree.unmount());
   });
 
   it('stores waste reminder settings without scheduling when global push notifications are disabled', async () => {

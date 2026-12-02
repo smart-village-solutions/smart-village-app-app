@@ -145,6 +145,54 @@ describe('scheduleWasteReminderNotifications', () => {
     ]);
   });
 
+  it.each([
+    { reason: 'no-pickup-dates', wasteLocationTypes: [{ wasteType: 'paper', pickUpTimes: [] }] },
+    { reason: 'no-matching-waste-types', wasteLocationTypes: [{ wasteType: 'glass' }] }
+  ])(
+    'keeps scheduled reminders while waiting for $reason',
+    async ({ reason, wasteLocationTypes }) => {
+      await AsyncStorage.setItem(
+        WASTE_REMINDER_LOCAL_STORAGE_KEY,
+        JSON.stringify({
+          scheduledNotificationIds: ['current-id'],
+          scheduledReminderKeys: ['waste:current'],
+          serverSyncPayload: createServerSyncPayload()
+        })
+      );
+      mockScheduledNotifications = [
+        {
+          content: { data: { query_type: 'WasteAddresses', reminderKey: 'waste:current' } },
+          identifier: 'current-id'
+        },
+        {
+          content: { data: { query_type: 'WasteAddresses', reminderKey: 'waste:legacy' } },
+          identifier: 'legacy-id'
+        }
+      ];
+      const now = new Date('2026-06-08T00:00:00');
+
+      await expect(
+        rescheduleWasteReminderNotificationsFromLocalState({ now, wasteLocationTypes })
+      ).resolves.toEqual({ status: 'waiting-for-data' });
+
+      expect(Notifications.cancelScheduledNotificationAsync).not.toHaveBeenCalled();
+      await expect(getScheduledWasteReminderNotificationCount()).resolves.toBe(2);
+      expect(await parseStoredReminderState()).toMatchObject({
+        scheduledNotificationIds: ['current-id'],
+        scheduling: { reason, status: 'waiting-for-data' }
+      });
+
+      await expect(
+        rescheduleWasteReminderNotificationsFromLocalState({
+          now,
+          wasteLocationTypes: [{ wasteType: 'paper', pickUpTimes: [{ pickupDate: '2026-06-10' }] }]
+        })
+      ).resolves.toMatchObject({ status: 'scheduled' });
+      await expect(getScheduledWasteReminderNotificationCount()).resolves.toBe(1);
+      expect(Notifications.cancelScheduledNotificationAsync).toHaveBeenCalledWith('legacy-id');
+    }
+  );
+
   it('refreshes the saved settings when maintenance overlaps a save', async () => {
     await AsyncStorage.setItem(
       WASTE_REMINDER_LOCAL_STORAGE_KEY,

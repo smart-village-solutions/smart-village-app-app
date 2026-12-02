@@ -110,7 +110,36 @@ export const scheduleWasteReminderNotifications = (
   params: ScheduleWasteReminderNotificationsParams
 ) => enqueueWasteReminderStateOperation(() => replaceWasteReminderSchedule(params));
 
-const replaceWasteReminderSchedule = async ({
+const replaceWasteReminderSchedule = async (
+  params: ScheduleWasteReminderNotificationsParams
+): Promise<WasteReminderSchedulingResult> => {
+  const {
+    now = new Date(),
+    scheduleReason,
+    serverSyncPayload,
+    serverSyncStatus = 'pending'
+  } = params;
+
+  if (scheduleReason === 'no-matching-waste-types' || scheduleReason === 'no-pickup-dates') {
+    await persistUnsuccessfulReplacement({
+      previousState: await readWasteReminderLocalState(),
+      scheduling: buildSchedulingState({
+        expectedCount: 0,
+        now,
+        reason: scheduleReason,
+        status: 'waiting-for-data'
+      }),
+      serverSyncPayload,
+      serverSyncStatus
+    });
+
+    return { status: 'waiting-for-data' };
+  }
+
+  return applyWasteReminderSchedule(params);
+};
+
+const applyWasteReminderSchedule = async ({
   hasMoreReminders = false,
   localCoverageUntil,
   now = new Date(),
