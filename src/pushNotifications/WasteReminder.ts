@@ -311,11 +311,15 @@ const activeServerRegistrations = (payload?: WasteReminderServerSyncPayload) => 
   }));
 };
 
-const retryWasteReminderServerDeletions = async (ownerKey: string, ids: (string | number)[]) => {
+const retryWasteReminderServerDeletions = async (
+  ownerKey: string,
+  ids: (string | number)[],
+  deferred: (string | number)[] = []
+) => {
   const deleted = await Promise.all(ids.map(deleteReminderSetting));
   const remaining = ids.filter((_id, index) => !deleted[index]);
-  await writeWasteReminderPendingServerDeletions(ownerKey, remaining);
-  return remaining.length === 0;
+  await writeWasteReminderPendingServerDeletions(ownerKey, [...deferred, ...remaining]);
+  return remaining;
 };
 
 type WasteReminderServerSyncResult = Awaited<
@@ -344,12 +348,9 @@ export const withCurrentWasteReminderServerSync = (
     if (ownerKey?.startsWith('push:') && currentOwner !== ownerKey) return;
 
     const pendingDeletions = await readWasteReminderPendingServerDeletions(currentOwner);
-    if (
-      pendingDeletions.length &&
-      !(await retryWasteReminderServerDeletions(currentOwner, pendingDeletions))
-    ) {
-      return;
-    }
+    const remainingDeletions = pendingDeletions.length
+      ? await retryWasteReminderServerDeletions(currentOwner, pendingDeletions)
+      : [];
 
     const currentState = await readWasteReminderLocalState();
     const currentPayload = preserveDisabledWasteReminderStoreIds(
@@ -385,8 +386,9 @@ export const withCurrentWasteReminderServerSync = (
     );
     if (obsoleteIds.length) {
       const owner = await getWasteReminderOwnerKey();
-      await writeWasteReminderPendingServerDeletions(owner, obsoleteIds);
-      await retryWasteReminderServerDeletions(owner, obsoleteIds);
+      const deferred = owner === currentOwner ? remainingDeletions : [];
+      await writeWasteReminderPendingServerDeletions(owner, [...deferred, ...obsoleteIds]);
+      await retryWasteReminderServerDeletions(owner, obsoleteIds, deferred);
     }
 
     return result;

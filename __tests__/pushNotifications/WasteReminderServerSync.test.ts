@@ -13,7 +13,8 @@ import {
   preserveDisabledWasteReminderStoreIds,
   readWasteReminderPendingServerDeletions,
   WasteReminderServerSyncPayload,
-  writeWasteReminderLocalState
+  writeWasteReminderLocalState,
+  writeWasteReminderPendingServerDeletions
 } from '../../src/pushNotifications/WasteReminderLocalStorage';
 
 jest.mock('expo-secure-store', () => ({
@@ -85,6 +86,26 @@ describe('registration receipts after a newer local save', () => {
       serverSyncPayload,
       serverSyncStatus: 'pending'
     });
+
+  it('updates current fallback coverage while an unrelated deletion needs another retry', async () => {
+    const active = makePayload(true, false);
+    await save(active);
+    const currentOwner = await getWasteReminderOwnerKey();
+    await writeWasteReminderPendingServerDeletions(currentOwner, [999]);
+    const fetch = jest
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 503 })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ id: 123 }) });
+    globalThis.fetch = fetch;
+
+    await withCurrentWasteReminderServerSync({ payload: active, ownerKey }, (mode, payload) =>
+      syncWasteReminderSettingsWithServer(payload, undefined, mode)
+    );
+
+    expect(fetch.mock.calls.map(([, request]) => request.method)).toEqual(['DELETE', 'POST']);
+    expect(await readWasteReminderPendingServerDeletions(currentOwner)).toEqual([999]);
+    await writeWasteReminderPendingServerDeletions(currentOwner, []);
+  });
 
   it('uses the committed legacy ID when stale screen state disables the reminder', async () => {
     const previous = {

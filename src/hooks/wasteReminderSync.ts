@@ -15,6 +15,7 @@ import {
   PUSH_NOTIFICATION_TOKEN_CHANGED_EVENT,
   reportWasteReminderMaintenanceSync,
   readWasteReminderLocalState,
+  readWasteReminderPendingServerDeletions,
   rescheduleWasteReminderNotificationsFromLocalState,
   retryPendingWasteReminderNotificationCancellations,
   syncWasteReminderSettingsWithServer,
@@ -82,7 +83,14 @@ export const useWasteReminderSync = () => {
 
     const localState = await readWasteReminderLocalState();
 
-    if (localState?.serverSyncStatus !== 'pending' || !localState.serverSyncPayload) {
+    if (!localState?.serverSyncPayload) {
+      return;
+    }
+    if (
+      localState.serverSyncStatus !== 'pending' &&
+      (!localState.ownerKey ||
+        !(await readWasteReminderPendingServerDeletions(localState.ownerKey)).length)
+    ) {
       return;
     }
 

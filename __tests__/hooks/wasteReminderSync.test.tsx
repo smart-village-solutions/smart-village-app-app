@@ -90,6 +90,7 @@ jest.mock('../../src/pushNotifications', () => ({
     serverSyncStatus: 'pending'
   })),
   reportWasteReminderMaintenanceSync: jest.fn(),
+  readWasteReminderPendingServerDeletions: jest.fn(async () => []),
   rescheduleWasteReminderNotificationsFromLocalState: jest.fn(async () => undefined),
   retryPendingWasteReminderNotificationCancellations: jest.fn(async () => undefined),
   syncWasteReminderSettingsWithServer: jest.fn(async () => ({
