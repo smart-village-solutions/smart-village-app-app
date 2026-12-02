@@ -26,7 +26,7 @@ import {
 } from '../../src/pushNotifications/WasteReminderDiagnostics';
 
 let mockScheduledNotifications: Array<{
-  content: { data: { query_type: string; reminderKey: string } };
+  content: { data: { query_type: string; reminderKey: string; wasteTypes?: string[] } };
   identifier: string;
 }> = [];
 
@@ -156,7 +156,8 @@ describe('scheduleWasteReminderNotifications', () => {
         JSON.stringify({
           scheduledNotificationIds: ['current-id'],
           scheduledReminderKeys: ['waste:current'],
-          serverSyncPayload: createServerSyncPayload()
+          serverSyncPayload: createServerSyncPayload(),
+          serverSyncStatus: 'synced'
         })
       );
       mockScheduledNotifications = [
@@ -190,6 +191,125 @@ describe('scheduleWasteReminderNotifications', () => {
       ).resolves.toMatchObject({ status: 'scheduled' });
       await expect(getScheduledWasteReminderNotificationCount()).resolves.toBe(1);
       expect(Notifications.cancelScheduledNotificationAsync).toHaveBeenCalledWith('legacy-id');
+      expect((await parseStoredReminderState()).serverSyncStatus).toBe('pending');
+    }
+  );
+
+  it.each([true, false])(
+    'preserves both types in a partial calendar with tracked glass reminder %s',
+    async (trackedGlassReminder) => {
+      const payload = createServerSyncPayload({
+        notificationSettings: { paper: true, glass: true },
+        usedTypeKeys: ['paper', 'glass']
+      });
+      const now = new Date('2026-06-08T00:00:00');
+      const localCoverageUntil = new Date('2026-06-09T09:00:00');
+      await scheduleWasteReminderNotifications({
+        now,
+        localCoverageUntil,
+        reminders: [
+          createReminder({ id: 'waste:paper', wasteTypes: ['paper'] }),
+          createReminder({ id: 'waste:glass', wasteTypes: ['glass'] })
+        ],
+        serverSyncPayload: payload
+      });
+
+      const trackedIds = ['scheduled-waste:paper'];
+      if (trackedGlassReminder) {
+        trackedIds.push('scheduled-waste:glass');
+      } else {
+        await AsyncStorage.setItem(
+          WASTE_REMINDER_LOCAL_STORAGE_KEY,
+          JSON.stringify({
+            ...(await parseStoredReminderState()),
+            scheduledNotificationIds: trackedIds
+          })
+        );
+      }
+
+      await expect(
+        rescheduleWasteReminderNotificationsFromLocalState({
+          now,
+          wasteLocationTypes: [
+            { wasteType: 'paper', pickUpTimes: [{ pickupDate: '2026-06-10' }] },
+            { wasteType: 'glass', pickUpTimes: [] }
+          ]
+        })
+      ).resolves.toEqual({
+        ...(trackedGlassReminder ? { localCoverageUntil } : {}),
+        status: 'waiting-for-data'
+      });
+
+      expect(await parseStoredReminderState()).toMatchObject({
+        scheduledNotificationIds: trackedIds
+      });
+      await expect(getScheduledWasteReminderNotificationCount()).resolves.toBe(2);
+      expect(Notifications.cancelScheduledNotificationAsync).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([true, false])(
+    'keeps verified coverage after removing a disabled type from a mixed reminder with slots %s',
+    async (hasFlexibleSlots) => {
+      const payload = createServerSyncPayload({
+        activeReminderRegistrations: hasFlexibleSlots
+          ? ['paper', 'glass'].map((typeKey) => ({
+              active: true,
+              leadDays: 1,
+              slotId: 'first',
+              time: '09:00',
+              typeKey
+            }))
+          : undefined,
+        notificationSettings: { paper: true, glass: true },
+        usedTypeKeys: ['paper', 'glass']
+      });
+      const now = new Date('2026-06-08T00:00:00');
+      const reminderAt = new Date('2026-06-09T09:00:00');
+      const mixedKey = `waste:${reminderAt.toISOString()}:glass,paper:2026-06-10`;
+      await scheduleWasteReminderNotifications({
+        now,
+        localCoverageUntil: reminderAt,
+        reminders: [
+          createReminder({ id: mixedKey, reminderAt, wasteTypes: ['glass', 'paper'] }),
+          createReminder({ id: 'waste:glass', reminderAt, wasteTypes: ['glass'] })
+        ],
+        serverSyncPayload: payload
+      });
+
+      await expect(
+        scheduleWasteReminderNotifications({
+          now,
+          reminders: [],
+          scheduleReason: 'no-pickup-dates',
+          serverSyncPayload: {
+            ...payload,
+            activeReminderRegistrations: payload.activeReminderRegistrations?.map(
+              (registration) => ({
+                ...registration,
+                active: registration.typeKey === 'paper'
+              })
+            ),
+            notificationSettings: { paper: true, glass: hasFlexibleSlots }
+          }
+        })
+      ).resolves.toEqual({ localCoverageUntil: reminderAt, status: 'waiting-for-data' });
+
+      expect(Notifications.cancelScheduledNotificationAsync).toHaveBeenCalledWith(
+        `scheduled-${mixedKey}`
+      );
+      expect(Notifications.cancelScheduledNotificationAsync).toHaveBeenCalledWith(
+        'scheduled-waste:glass'
+      );
+      expect(mockScheduledNotifications.map(({ content }) => content.data.wasteTypes)).toEqual([
+        ['paper']
+      ]);
+      const paperKey = `waste:${reminderAt.toISOString()}:paper:2026-06-10`;
+      expect(await parseStoredReminderState()).toMatchObject({
+        localCoverageUntil: reminderAt.toISOString(),
+        scheduledNotificationIds: [`scheduled-${paperKey}`],
+        scheduledReminderKeys: [paperKey]
+      });
     }
   );
 

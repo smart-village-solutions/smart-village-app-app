@@ -717,7 +717,7 @@ describe('WasteCollectionSettingsScreen', () => {
     expect(mockNavigation.navigate).toHaveBeenCalledWith(ScreenName.Settings);
   });
 
-  it('passes the missing pickup data reason when saving reminder settings', async () => {
+  it('sends verified retained coverage when saving with missing pickup dates', async () => {
     const globalSettings = {
       ...initialContext.globalSettings,
       navigation: 'tab',
@@ -732,10 +732,16 @@ describe('WasteCollectionSettingsScreen', () => {
       reminders: [],
       reason: 'no-pickup-dates'
     });
+    const localCoverageUntil = new Date('2026-06-09T09:00:00');
+    jest.mocked(scheduleWasteReminderNotifications).mockResolvedValueOnce({
+      localCoverageUntil,
+      status: 'waiting-for-data'
+    });
     jest
       .mocked(saveWasteReminderSettings)
-      .mockImplementationOnce(async ({ scheduleLocalReminderSettings }) => {
-        await scheduleLocalReminderSettings();
+      .mockImplementationOnce(async ({ scheduleLocalReminderSettings, updateSettings }) => {
+        const result = await scheduleLocalReminderSettings();
+        await updateSettings(result.localCoverageUntil, result.reminderSyncRegistrations);
       });
     let tree;
     await act(async () => {
@@ -752,6 +758,10 @@ describe('WasteCollectionSettingsScreen', () => {
 
     expect(scheduleWasteReminderNotifications).toHaveBeenCalledWith(
       expect.objectContaining({ scheduleReason: 'no-pickup-dates' })
+    );
+    expect(syncWasteReminderSettingsWithServer).toHaveBeenCalledWith(
+      expect.objectContaining({ notificationSettings: { paper: true } }),
+      localCoverageUntil
     );
     act(() => tree.unmount());
   });

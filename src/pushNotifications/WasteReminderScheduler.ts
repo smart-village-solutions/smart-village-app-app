@@ -86,13 +86,17 @@ export const buildWasteReminderSchedule = ({
     return emptySchedule('no-matching-waste-types');
   }
 
-  const hasPickupDates = matchingTypes.some(({ pickUpTimes = [] }) =>
-    pickUpTimes.some(
-      ({ pickupDate }) => !!pickupDate && !Number.isNaN(new Date(pickupDate).getTime())
-    )
+  const typesWithPickupDates = new Set(
+    matchingTypes
+      .filter(({ pickUpTimes = [] }) =>
+        pickUpTimes.some(
+          ({ pickupDate }) => !!pickupDate && !Number.isNaN(new Date(pickupDate).getTime())
+        )
+      )
+      .map(({ wasteType }) => wasteType)
   );
 
-  if (!hasPickupDates) {
+  if (typesWithPickupDates.size !== Object.keys(registrationsByType).length) {
     return emptySchedule('no-pickup-dates');
   }
 

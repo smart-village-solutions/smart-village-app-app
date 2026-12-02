@@ -48,11 +48,12 @@ Expo SDK 57 mit `expo-notifications` 57.0.12 lädt gespeicherte Anfragen bei
 einer Paketaktualisierung und registriert zukünftige Auslöser erneut. Beim
 App-Start und beim Ersetzen des Zeitplans gleicht die App ihren gültigen
 Zeitplan mit dem Expo-Bestand ab. Übrige lokale Abfall-Erinnerungen werden
-storniert. Bei fehlenden Abholdaten bleibt der bisherige Bestand erhalten,
-bis die App einen neuen Zeitplan aus den Abholdaten erstellen kann. Der
-angezeigte Bestand kann mehrere Slots pro Abfuhr, Termine des Folgejahrs
-und bei begrenzter lokaler Abdeckung bis zu zwei Hinweise zur Aktualisierung
-umfassen.
+storniert. Fehlen Abholdaten für eine aktive Abfallart, wartet die App auf
+einen vollständigen Zeitplan. Bewusst deaktivierte Abfallarten werden aus
+bestehenden Meldungen entfernt. Für weiterhin aktive Erinnerungen meldet die
+App bestätigte lokale Abdeckung an den Server. Der angezeigte Bestand kann
+mehrere Slots pro Abfuhr, Termine des Folgejahrs und bei begrenzter lokaler
+Abdeckung bis zu zwei Hinweise zur Aktualisierung umfassen.
 
 Für die Release-Abnahme eine ältere Android-Version mit einem zusätzlichen
 lokalen Abfall-Eintrag und einer gültigen, kurzfristigen Erinnerung vorbereiten.

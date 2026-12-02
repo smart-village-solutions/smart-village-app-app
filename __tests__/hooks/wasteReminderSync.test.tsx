@@ -228,6 +228,55 @@ describe('useWasteReminderSync', () => {
     expect(callOrder).toEqual(['cleanup', 'sync', 'mark-synced', 'replan']);
   });
 
+  it('syncs local coverage when pickup dates return', async () => {
+    const payload = {
+      activeTypes: { paper: { active: true } },
+      notificationSettings: { paper: true },
+      reminderTime: '2000-01-01T08:00:00.000Z',
+      usedTypeKeys: ['paper']
+    };
+    const localCoverageUntil = '2026-06-09T07:00:00.000Z';
+    jest.mocked(readWasteReminderLocalState).mockResolvedValue({
+      scheduledNotificationIds: [],
+      scheduledReminderKeys: [],
+      scheduling: {
+        attemptCount: 0,
+        expectedCount: 0,
+        lastAttemptAt: '2026-06-08T06:00:00.000Z',
+        status: 'waiting-for-data'
+      },
+      serverSyncPayload: payload,
+      serverSyncStatus: 'synced'
+    });
+    jest
+      .mocked(rescheduleWasteReminderNotificationsFromLocalState)
+      .mockImplementationOnce(async () => {
+        jest.mocked(readWasteReminderLocalState).mockResolvedValue({
+          localCoverageUntil,
+          scheduledNotificationIds: ['native-id'],
+          scheduledReminderKeys: ['waste:paper'],
+          scheduling: {
+            attemptCount: 0,
+            expectedCount: 1,
+            lastAttemptAt: '2026-06-08T06:00:00.000Z',
+            status: 'scheduled'
+          },
+          serverSyncPayload: payload,
+          serverSyncStatus: 'pending'
+        });
+        return { actualCount: 1, expectedCount: 1, status: 'scheduled' };
+      });
+
+    const tree = await renderHook();
+    await flushPromises();
+
+    expect(syncWasteReminderSettingsWithServer).toHaveBeenCalledWith(
+      payload,
+      new Date(localCoverageUntil)
+    );
+    act(() => tree?.unmount());
+  });
+
   it('continues maintenance after owner migration without reconstructing from the server', async () => {
     (migrateWasteReminderLocalStateToCurrentOwner as jest.Mock).mockResolvedValue('migrated');
 

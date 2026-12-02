@@ -291,6 +291,13 @@ export const useWasteReminderSync = () => {
           }
 
           const stateAfterAttempt = await readWasteReminderLocalState();
+          if (
+            schedulingStatus === 'waiting-for-data' &&
+            stateAfterAttempt?.scheduling?.status === 'scheduled' &&
+            stateAfterAttempt.localCoverageUntil !== stateBeforeAttempt?.localCoverageUntil
+          ) {
+            await syncPendingWasteReminderSettings();
+          }
           if (stateAfterAttempt?.scheduling?.status !== stateBeforeAttempt?.scheduling?.status) {
             DeviceEventEmitter.emit(
               WASTE_REMINDER_SCHEDULING_STATUS_CHANGED_EVENT,

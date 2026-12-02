@@ -613,7 +613,7 @@ export const WasteCollectionSettingsScreen = () => {
       wasteLocationTypes: streetData?.wasteAddresses?.[0]?.wasteLocationTypes
     });
 
-    await scheduleWasteReminderNotifications({
+    const scheduling = await scheduleWasteReminderNotifications({
       hasMoreReminders: schedule.hasMoreReminders,
       localCoverageUntil: schedule.localCoverageUntil,
       reminders: schedule.reminders,
@@ -635,7 +635,10 @@ export const WasteCollectionSettingsScreen = () => {
 
     return {
       reminderSyncRegistrations,
-      localCoverageUntil: schedule.localCoverageUntil
+      localCoverageUntil:
+        scheduling?.status === 'waiting-for-data'
+          ? scheduling.localCoverageUntil
+          : schedule.localCoverageUntil
     };
   }, [
     activeTypes,
