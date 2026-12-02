@@ -1,5 +1,5 @@
 import * as Notifications from 'expo-notifications';
-import { Platform } from 'react-native';
+import { DeviceEventEmitter, Platform } from 'react-native';
 
 import { texts } from '../config';
 import { WasteTypeData } from '../types';
@@ -29,6 +29,9 @@ import {
   reportWasteReminderOwnerMigration,
   reportWasteReminderSchedulingTransition
 } from './WasteReminderDiagnostics';
+
+export const WASTE_REMINDER_NOTIFICATION_INVENTORY_CHANGED_EVENT =
+  'wasteReminderNotificationInventoryChanged';
 
 const WASTE_REMINDER_COVERAGE_ONE_MONTH_KEY = 'waste-sync:one-month-before';
 const WASTE_REMINDER_COVERAGE_ONE_WEEK_KEY = 'waste-sync:one-week-before';
@@ -101,7 +104,7 @@ const scheduleWasteReminderBatch = async ({
   }
 };
 
-// Verification must not treat a replacement that is still being registered as stale.
+// Keep native inventory and local state changes ordered during reconciliation.
 let wasteReminderScheduleQueue: Promise<unknown> = Promise.resolve();
 
 const enqueueWasteReminderScheduleOperation = <T>(operation: () => Promise<T>) => {
@@ -194,7 +197,10 @@ const replaceWasteReminderSchedule = async ({
       streetName,
       wasteTypesData
     });
-    const { actualCount, staleIds } = await verifyScheduledWasteReminders(scheduledNotificationIds);
+    const { actualCount, staleIds } = await inspectScheduledWasteReminders(
+      scheduledNotificationIds
+    );
+    assertScheduledWasteReminderCount(actualCount, scheduledNotificationIds.length);
     const scheduling = buildSchedulingState({
       actualCount,
       expectedCount,
@@ -266,21 +272,23 @@ class WasteReminderVerificationError extends Error {
 
 class WasteReminderStorageError extends Error {}
 
-const verifyScheduledWasteReminders = async (expectedIds: string[]) => {
+const inspectScheduledWasteReminders = async (expectedIds: string[]) => {
   const scheduledIds = await readScheduledWasteReminderNotificationIds().catch(() => {
     throw new WasteReminderVerificationError('native-verification-error');
   });
   const expectedIdSet = new Set(expectedIds);
   const registeredIds = new Set(scheduledIds.filter((identifier) => expectedIdSet.has(identifier)));
 
-  if (registeredIds.size !== expectedIds.length) {
-    throw new WasteReminderVerificationError('native-verification-mismatch', registeredIds.size);
-  }
-
   return {
     actualCount: registeredIds.size,
     staleIds: scheduledIds.filter((identifier) => !expectedIdSet.has(identifier))
   };
+};
+
+const assertScheduledWasteReminderCount = (actualCount: number, expectedCount: number) => {
+  if (actualCount !== expectedCount) {
+    throw new WasteReminderVerificationError('native-verification-mismatch', actualCount);
+  }
 };
 
 const getSchedulingAvailability = async (): Promise<
@@ -411,6 +419,9 @@ const cancelNotificationsBestEffort = (notificationIds: string[]) => {
         (_, index) => results[index].status === 'rejected'
       );
 
+      if (failedCancellationIds.length < idsToCancel.length) {
+        DeviceEventEmitter.emit(WASTE_REMINDER_NOTIFICATION_INVENTORY_CHANGED_EVENT);
+      }
       await writeWasteReminderPendingCancellationIds(failedCancellationIds);
 
       return failedCancellationIds;
@@ -441,7 +452,10 @@ const reportSchedulingTransition = (
   });
 };
 
-export const clearWasteReminderLocalNotifications = async () => {
+export const clearWasteReminderLocalNotifications = () =>
+  enqueueWasteReminderScheduleOperation(clearLocalWasteReminderSchedule);
+
+const clearLocalWasteReminderSchedule = async () => {
   const localState = await readWasteReminderLocalState();
   const storedNotificationIds = localState?.scheduledNotificationIds ?? [];
   const scheduledWasteNotificationIds = await getScheduledWasteReminderNotificationIds();
@@ -455,6 +469,9 @@ export const clearWasteReminderLocalNotifications = async () => {
     )
   );
 
+  if (notificationIds.length) {
+    DeviceEventEmitter.emit(WASTE_REMINDER_NOTIFICATION_INVENTORY_CHANGED_EVENT);
+  }
   if (!localState) {
     return;
   }
@@ -467,29 +484,30 @@ export const clearWasteReminderLocalNotifications = async () => {
   });
 };
 
-export const storeWasteReminderSettingsWithoutScheduling = async (
+export const storeWasteReminderSettingsWithoutScheduling = (
   serverSyncPayload: WasteReminderServerSyncPayload,
   serverSyncStatus: NonNullable<WasteReminderLocalState['serverSyncStatus']> = 'pending'
-) => {
-  await clearWasteReminderLocalNotifications();
+) =>
+  enqueueWasteReminderScheduleOperation(async () => {
+    await clearLocalWasteReminderSchedule();
 
-  const ownerKey = await getWasteReminderOwnerKey();
-  const nextState: WasteReminderLocalState = {
-    ownerKey,
-    scheduledCoverageReminderNotificationIds: [],
-    scheduledNotificationIds: [],
-    scheduledReminderKeys: [],
-    serverSyncPayload,
-    serverSyncStatus
-  };
+    const ownerKey = await getWasteReminderOwnerKey();
+    const nextState: WasteReminderLocalState = {
+      ownerKey,
+      scheduledCoverageReminderNotificationIds: [],
+      scheduledNotificationIds: [],
+      scheduledReminderKeys: [],
+      serverSyncPayload,
+      serverSyncStatus
+    };
 
-  await writeWasteReminderLocalState(nextState);
-  logWasteReminderLocalState(nextState);
-  logWasteReminderScheduledIds({ remindersCount: 0, scheduledNotificationIds: [] });
-  await logScheduledWasteReminderNotifications();
+    await writeWasteReminderLocalState(nextState);
+    logWasteReminderLocalState(nextState);
+    logWasteReminderScheduledIds({ remindersCount: 0, scheduledNotificationIds: [] });
+    await logScheduledWasteReminderNotifications();
 
-  return nextState;
-};
+    return nextState;
+  });
 
 export type WasteReminderOwnerMigrationResult = 'unchanged' | 'migrated' | 'deferred-no-token';
 
@@ -527,21 +545,48 @@ export const migrateWasteReminderLocalStateToCurrentOwner =
     return 'migrated' as const;
   };
 
-export const rescheduleWasteReminderNotificationsFromLocalState = async ({
-  now = new Date(),
-  streetName,
-  wasteLocationTypes,
-  wasteTypesData = {}
-}: {
+type RescheduleWasteReminderParams = {
+  hasInAppPermission?: () => Promise<boolean>;
+  locationData?: WasteReminderServerSyncPayload['locationData'];
   now?: Date;
   streetName?: string;
   wasteLocationTypes?: WasteLocationTypeReminderData[];
   wasteTypesData?: WasteTypeData;
-}) => {
+};
+
+export const rescheduleWasteReminderNotificationsFromLocalState = (
+  params: RescheduleWasteReminderParams
+) => enqueueWasteReminderScheduleOperation(() => rescheduleCurrentWasteReminderSchedule(params));
+
+const rescheduleCurrentWasteReminderSchedule = async ({
+  hasInAppPermission,
+  locationData,
+  now = new Date(),
+  streetName,
+  wasteLocationTypes,
+  wasteTypesData = {}
+}: RescheduleWasteReminderParams) => {
+  if (hasInAppPermission && !(await hasInAppPermission())) {
+    return { status: 'inactive' } as const;
+  }
+
   const localState = await readWasteReminderLocalState();
   const serverSyncPayload = localState?.serverSyncPayload;
 
   if (!localState || !serverSyncPayload) {
+    return { status: 'waiting-for-data' } as const;
+  }
+
+  const savedLocation = serverSyncPayload.locationData;
+  if (
+    locationData &&
+    savedLocation &&
+    (['city', 'street', 'zip'] as const).some((key) => {
+      const savedValue = savedLocation[key];
+      const loadedValue = locationData[key];
+      return !!savedValue && !!loadedValue && savedValue !== loadedValue;
+    })
+  ) {
     return { status: 'waiting-for-data' } as const;
   }
 
@@ -569,7 +614,7 @@ export const rescheduleWasteReminderNotificationsFromLocalState = async ({
     wasteLocationTypes
   });
 
-  return scheduleWasteReminderNotifications({
+  return replaceWasteReminderSchedule({
     hasMoreReminders: schedule.hasMoreReminders,
     localCoverageUntil: schedule.localCoverageUntil,
     now,
@@ -626,12 +671,12 @@ const verifyLocalWasteReminderSchedule = async ({
       return { checked: false, status: 'scheduled' } as const;
     }
 
-    const { actualCount, staleIds } = await verifyScheduledWasteReminders(
-      localState.scheduledNotificationIds
-    );
+    const expectedIds = localState.scheduledNotificationIds;
+    const { actualCount, staleIds } = await inspectScheduledWasteReminders(expectedIds);
     if (staleIds.length) {
       await cancelNotificationsBestEffort(staleIds).catch(() => undefined);
     }
+    assertScheduledWasteReminderCount(actualCount, expectedIds.length);
     const scheduling = buildSchedulingState({
       actualCount,
       expectedCount: localState.scheduledNotificationIds.length,

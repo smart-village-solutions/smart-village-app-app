@@ -145,6 +145,79 @@ describe('scheduleWasteReminderNotifications', () => {
     ]);
   });
 
+  it('refreshes the saved settings when maintenance overlaps a save', async () => {
+    await AsyncStorage.setItem(
+      WASTE_REMINDER_LOCAL_STORAGE_KEY,
+      JSON.stringify({
+        scheduledNotificationIds: [],
+        serverSyncPayload: createServerSyncPayload()
+      })
+    );
+    let finishRegistration!: () => void;
+    const pendingRegistration = new Promise<void>((resolve) => {
+      finishRegistration = resolve;
+    });
+    let signalRegistrationStarted!: () => void;
+    const registrationStarted = new Promise<void>((resolve) => {
+      signalRegistrationStarted = resolve;
+    });
+    jest
+      .mocked(Notifications.scheduleNotificationAsync)
+      .mockImplementationOnce(async ({ content }) => {
+        signalRegistrationStarted();
+        await pendingRegistration;
+        const identifier = 'newly-saved';
+        mockScheduledNotifications.push({
+          content: {
+            data: { query_type: 'WasteAddresses', reminderKey: String(content.data?.reminderKey) }
+          },
+          identifier
+        });
+        return identifier;
+      });
+
+    const save = scheduleWasteReminderNotifications({
+      reminders: [createReminder()],
+      serverSyncPayload: createServerSyncPayload({ onDayBefore: false })
+    });
+    await registrationStarted;
+
+    const refresh = rescheduleWasteReminderNotificationsFromLocalState({
+      now: new Date('2026-06-08T00:00:00'),
+      wasteLocationTypes: [{ wasteType: 'paper', pickUpTimes: [{ pickupDate: '2026-06-10' }] }]
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    finishRegistration();
+    await Promise.all([save, refresh]);
+
+    const storedState = await parseStoredReminderState();
+    expect(storedState.serverSyncPayload.onDayBefore).toBe(false);
+    expect(jest.mocked(Notifications.scheduleNotificationAsync).mock.lastCall?.[0].trigger).toEqual(
+      expect.objectContaining({ date: new Date('2026-06-10T09:00:00') })
+    );
+  });
+
+  it('keeps the saved plan while maintenance has pickup data for an older address', async () => {
+    await AsyncStorage.setItem(
+      WASTE_REMINDER_LOCAL_STORAGE_KEY,
+      JSON.stringify({
+        scheduledNotificationIds: ['current-id'],
+        serverSyncPayload: createServerSyncPayload()
+      })
+    );
+
+    await expect(
+      rescheduleWasteReminderNotificationsFromLocalState({
+        locationData: { city: 'Berlin', street: 'Previous Street', zip: '12345' },
+        now: new Date('2026-06-08T00:00:00'),
+        wasteLocationTypes: [{ wasteType: 'paper', pickUpTimes: [{ pickupDate: '2026-06-10' }] }]
+      })
+    ).resolves.toEqual({ status: 'waiting-for-data' });
+
+    expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
+    expect((await parseStoredReminderState()).scheduledNotificationIds).toEqual(['current-id']);
+  });
+
   it('cancels previous local waste reminders before scheduling replacements', async () => {
     await AsyncStorage.setItem(
       WASTE_REMINDER_LOCAL_STORAGE_KEY,
@@ -817,21 +890,32 @@ describe('scheduleWasteReminderNotifications', () => {
     expect((await parseStoredReminderState()).scheduling.actualCount).toBe(1);
   });
 
-  it('classifies a stale missing native inventory for one replacement attempt', async () => {
+  it('removes orphaned reminders when an expected reminder is already missing', async () => {
     await AsyncStorage.setItem(
       WASTE_REMINDER_LOCAL_STORAGE_KEY,
       JSON.stringify({
-        scheduledNotificationIds: ['old-1'],
+        scheduledNotificationIds: ['old-1', 'old-2'],
         scheduledReminderKeys: ['old-key'],
         scheduling: {
           attemptCount: 0,
-          expectedCount: 1,
+          expectedCount: 2,
           lastAttemptAt: '2026-07-23T01:00:00.000Z',
           status: 'scheduled'
         },
         serverSyncPayload: createServerSyncPayload()
       })
     );
+
+    mockScheduledNotifications = [
+      {
+        content: { data: { query_type: 'WasteAddresses', reminderKey: 'old-key' } },
+        identifier: 'old-1'
+      },
+      {
+        content: { data: { query_type: 'WasteAddresses', reminderKey: 'orphaned-key' } },
+        identifier: 'orphan'
+      }
+    ];
 
     await expect(
       verifyWasteReminderNotificationsFromLocalState({
@@ -843,6 +927,64 @@ describe('scheduleWasteReminderNotifications', () => {
       status: 'failed'
     });
     expect((await parseStoredReminderState()).scheduling.attemptCount).toBe(1);
+    expect(mockScheduledNotifications.map(({ identifier }) => identifier)).toEqual(['old-1']);
+  });
+
+  it('keeps opt-out cleared when verification and maintenance overlap it', async () => {
+    await AsyncStorage.setItem(
+      WASTE_REMINDER_LOCAL_STORAGE_KEY,
+      JSON.stringify({
+        scheduledNotificationIds: ['active-id'],
+        scheduling: {
+          attemptCount: 0,
+          expectedCount: 1,
+          lastAttemptAt: '2026-06-07T10:00:00.000Z',
+          status: 'scheduled'
+        },
+        serverSyncPayload: createServerSyncPayload()
+      })
+    );
+    mockScheduledNotifications = [
+      {
+        content: { data: { query_type: 'WasteAddresses', reminderKey: 'waste:active' } },
+        identifier: 'active-id'
+      },
+      {
+        content: { data: { query_type: 'WasteAddresses', reminderKey: 'waste:legacy' } },
+        identifier: 'orphan'
+      }
+    ];
+    let finishCancellation!: () => void;
+    const pendingCancellation = new Promise<void>((resolve) => {
+      finishCancellation = resolve;
+    });
+    let signalCancellationStarted!: () => void;
+    const cancellationStarted = new Promise<void>((resolve) => {
+      signalCancellationStarted = resolve;
+    });
+    jest.mocked(Notifications.cancelScheduledNotificationAsync).mockImplementationOnce(async () => {
+      signalCancellationStarted();
+      await pendingCancellation;
+      mockScheduledNotifications = mockScheduledNotifications.filter(
+        ({ identifier }) => identifier !== 'orphan'
+      );
+    });
+
+    const verify = verifyWasteReminderNotificationsFromLocalState({ force: true });
+    await cancellationStarted;
+    const optOut = clearWasteReminderLocalNotifications();
+    const refresh = rescheduleWasteReminderNotificationsFromLocalState({
+      hasInAppPermission: async () => false,
+      now: new Date('2026-06-08T00:00:00'),
+      wasteLocationTypes: [{ wasteType: 'paper', pickUpTimes: [{ pickupDate: '2026-06-10' }] }]
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    finishCancellation();
+    await Promise.all([verify, optOut, refresh]);
+
+    expect(mockScheduledNotifications).toEqual([]);
+    expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
+    expect((await parseStoredReminderState()).scheduledNotificationIds).toEqual([]);
   });
 
   it('detects foreground permission denial before the verification throttle', async () => {

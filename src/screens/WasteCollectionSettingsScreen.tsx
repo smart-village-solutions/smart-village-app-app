@@ -13,6 +13,7 @@ import React, {
 } from 'react';
 import {
   Alert,
+  DeviceEventEmitter,
   FlatList,
   Modal,
   Platform,
@@ -75,6 +76,7 @@ import {
   showSystemPermissionMissingDialog,
   storeWasteReminderSettingsWithoutScheduling,
   syncWasteReminderSettingsWithServer,
+  WASTE_REMINDER_NOTIFICATION_INVENTORY_CHANGED_EVENT,
   WasteReminderRegistration,
   WasteReminderServerSyncPayload,
   WasteReminderServerSyncRegistration
@@ -323,25 +325,34 @@ export const WasteCollectionSettingsScreen = () => {
   const editStreet = useCallback(() => {
     navigation.popTo(ScreenName.WasteCollection, { editStreet: true });
   }, [navigation]);
-  const refreshScheduledWasteReminderCount = useCallback(async () => {
-    setScheduledWasteReminderCount(await getScheduledWasteReminderNotificationCount());
-  }, []);
-
   useFocusEffect(
     useCallback(() => {
       let isActive = true;
+      let latestCountRequest = 0;
+      const refreshScheduledWasteReminderCount = async () => {
+        const request = ++latestCountRequest;
+        const count = await getScheduledWasteReminderNotificationCount();
+        if (isActive && request === latestCountRequest) {
+          setScheduledWasteReminderCount(count);
+        }
+      };
 
       getInAppPermission().then((permission) => {
         if (isActive) {
           setIsInAppPushEnabled(permission);
         }
       });
+      const subscription = DeviceEventEmitter.addListener(
+        WASTE_REMINDER_NOTIFICATION_INVENTORY_CHANGED_EVENT,
+        refreshScheduledWasteReminderCount
+      );
       void refreshScheduledWasteReminderCount();
 
       return () => {
         isActive = false;
+        subscription.remove();
       };
-    }, [refreshScheduledWasteReminderCount])
+    }, [])
   );
 
   const applyInitialStoredSettingsFallback = useCallback(async () => {

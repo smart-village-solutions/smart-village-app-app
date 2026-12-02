@@ -116,6 +116,8 @@ export const useWasteReminderSync = () => {
     const streetName = locationData ? getStreetString(locationData) : undefined;
 
     await rescheduleWasteReminderNotificationsFromLocalState({
+      hasInAppPermission: getInAppPermission,
+      locationData,
       streetName,
       wasteLocationTypes: streetData?.wasteAddresses?.[0]?.wasteLocationTypes,
       wasteTypesData: usedTypes

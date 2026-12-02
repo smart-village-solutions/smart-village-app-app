@@ -79,7 +79,7 @@ describe('setInAppPermission', () => {
     jest.clearAllMocks();
   });
 
-  it('clears local waste reminder notifications before storing a successful push opt-out', async () => {
+  it('stores a successful push opt-out before clearing local waste reminders', async () => {
     (readFromStore as jest.Mock).mockResolvedValue(true);
     (handleIncomingToken as jest.Mock).mockResolvedValue(true);
 
@@ -88,6 +88,19 @@ describe('setInAppPermission', () => {
     expect(handleIncomingToken).toHaveBeenCalledWith(undefined);
     expect(clearWasteReminderLocalNotifications).toHaveBeenCalledTimes(1);
     expect(addToStore).toHaveBeenCalledWith('IN_APP_PERMISSION', false);
+    expect(jest.mocked(addToStore).mock.invocationCallOrder[0]).toBeLessThan(
+      jest.mocked(clearWasteReminderLocalNotifications).mock.invocationCallOrder[0]
+    );
+  });
+
+  it('clears local reminders when storing a successful opt-out fails', async () => {
+    const error = new Error('storage failed');
+    jest.mocked(readFromStore).mockResolvedValue(true);
+    jest.mocked(handleIncomingToken).mockResolvedValue(true);
+    jest.mocked(addToStore).mockRejectedValueOnce(error);
+
+    await expect(setInAppPermission(false)).rejects.toThrow(error);
+    expect(clearWasteReminderLocalNotifications).toHaveBeenCalledTimes(1);
   });
 
   it('keeps local waste reminders when server token removal fails and opt-out is reverted', async () => {

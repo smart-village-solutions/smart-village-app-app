@@ -1,5 +1,5 @@
 /* eslint-disable react/prop-types */
-import React from 'react';
+import React, { useEffect as mockUseEffect } from 'react';
 import { DeviceEventEmitter, Linking } from 'react-native';
 import Collapsible from 'react-native-collapsible';
 import { Tooltip } from 'react-native-elements';
@@ -17,7 +17,8 @@ import { ThemeContext } from '../../src/ThemeContext';
 import { saveWasteReminderSettings } from '../../src/helpers';
 import {
   storeWasteReminderSettingsWithoutScheduling,
-  syncWasteReminderSettingsWithServer
+  syncWasteReminderSettingsWithServer,
+  WASTE_REMINDER_NOTIFICATION_INVENTORY_CHANGED_EVENT
 } from '../../src/pushNotifications';
 
 const mockGetLocalNotificationPermission = jest.fn(async () => false);
@@ -53,7 +54,7 @@ const mockNavigation = {
 };
 
 jest.mock('expo-router/react-navigation', () => ({
-  useFocusEffect: (callback) => callback(),
+  useFocusEffect: (callback) => mockUseEffect(callback, [callback]),
   useNavigation: () => mockNavigation,
   useRoute: () => ({ params: { currentSelectedStreetId: 1 } })
 }));
@@ -172,6 +173,7 @@ jest.mock('../../src/helpers', () => ({
 }));
 
 jest.mock('../../src/pushNotifications', () => ({
+  WASTE_REMINDER_NOTIFICATION_INVENTORY_CHANGED_EVENT: 'wasteReminderNotificationInventoryChanged',
   buildWasteReminderSchedule: jest.fn(() => ({
     hasMoreReminders: false,
     localCoverageUntil: undefined,
@@ -479,7 +481,7 @@ describe('WasteCollectionSettingsScreen', () => {
     }
   );
 
-  it('shows the number of locally scheduled waste notifications when reminders are enabled', async () => {
+  it('updates the displayed scheduled notification count after background cleanup', async () => {
     const globalSettings = {
       ...initialContext.globalSettings,
       navigation: 'tab',
@@ -502,6 +504,16 @@ describe('WasteCollectionSettingsScreen', () => {
     expect(collectText(tree.toJSON()).join(' ')).toContain(
       '2 waste push notifications are currently scheduled locally on this device.'
     );
+
+    mockGetScheduledWasteReminderNotificationCount.mockResolvedValue(1);
+    await act(async () => {
+      DeviceEventEmitter.emit(WASTE_REMINDER_NOTIFICATION_INVENTORY_CHANGED_EVENT);
+    });
+
+    expect(collectText(tree.toJSON()).join(' ')).toContain(
+      '1 waste push notifications are currently scheduled locally on this device.'
+    );
+    act(() => tree.unmount());
   });
 
   it('opens the existing street selection from the settings screen', async () => {
