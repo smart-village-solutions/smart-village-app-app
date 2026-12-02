@@ -63,7 +63,7 @@ export const useWasteStreet = ({ selectedStreetId }: { selectedStreetId?: number
   return {
     data,
     error,
-    loading,
+    loading: loading || (!!selectedStreetId && !streetRefreshTime),
     refetch
   };
 };
@@ -151,7 +151,9 @@ export const useStreetString = () => {
 
       const zipAndCity = [address.zip, address.city].filter(Boolean).join(' ');
 
-      return `${address.street} (${zipAndCity})`;
+      if (!address.street) return zipAndCity;
+
+      return zipAndCity ? `${address.street} (${zipAndCity})` : address.street;
     },
     [hasWasteAddressesTwoStep]
   );
@@ -297,7 +299,10 @@ export const useRenderSuggestions = (selectionCallback?: (item: any) => void) =>
 export const useTriggerExport = ({ streetData, wasteTexts }) => {
   const triggerExport = useCallback(
     ({ selectedTypes }: { selectedTypes: string[] }) => {
-      const { street, zip, city } = getLocationData(streetData);
+      const locationData = getLocationData(streetData);
+      if (!locationData) return;
+
+      const { street, zip, city } = locationData;
 
       const baseUrl = secrets[namespace].serverUrl + staticRestSuffix.wasteCalendarExport;
 

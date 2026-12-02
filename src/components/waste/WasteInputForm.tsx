@@ -15,8 +15,7 @@ export const WasteInputForm = ({
     setInputValueCitySelected: () => {},
     renderSuggestionCities: () => <></>,
     renderSuggestion: () => <></>
-  },
-  setSelectedStreetId
+  }
 }: {
   renderSuggestions: {
     inputValue: string;
@@ -28,7 +27,6 @@ export const WasteInputForm = ({
     renderSuggestionCities: ({ item }: { item: any }) => JSX.Element;
     renderSuggestion: ({ item }: { item: any }) => JSX.Element;
   };
-  setSelectedStreetId: (id?: number) => void;
 }) => {
   const { globalSettings } = useContext(SettingsContext);
   const { settings = {} } = globalSettings;
@@ -46,7 +44,6 @@ export const WasteInputForm = ({
           isFocused={isCityInputFocused}
           renderSuggestions={renderSuggestions}
           setIsFocused={setIsCityInputFocused}
-          setSelectedStreetId={setSelectedStreetId}
         />
       )}
 
