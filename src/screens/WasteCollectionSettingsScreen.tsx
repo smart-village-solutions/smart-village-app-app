@@ -78,6 +78,7 @@ import {
   syncWasteReminderSettingsWithServer,
   WASTE_REMINDER_NOTIFICATION_INVENTORY_CHANGED_EVENT,
   WasteReminderRegistration,
+  WasteReminderCoverage,
   WasteReminderServerSyncPayload,
   WasteReminderServerSyncRegistration
 } from '../pushNotifications';
@@ -515,7 +516,7 @@ export const WasteCollectionSettingsScreen = () => {
 
   const updateSettings = useCallback(
     async (
-      localCoverageUntil?: Date,
+      localCoverageUntil?: WasteReminderCoverage,
       reminderSyncRegistrations?: WasteReminderServerSyncRegistration[]
     ) => {
       if (!isInAppPushEnabled) {
@@ -548,7 +549,9 @@ export const WasteCollectionSettingsScreen = () => {
       }
 
       if (success) {
-        await markWasteReminderServerSyncSynced(serverSyncPayload, payload, ownerKey);
+        await markWasteReminderServerSyncSynced(serverSyncPayload, payload, ownerKey, {
+          value: localCoverageUntil
+        });
       }
     },
     [
@@ -636,9 +639,11 @@ export const WasteCollectionSettingsScreen = () => {
     return {
       reminderSyncRegistrations,
       localCoverageUntil:
-        scheduling?.status === 'waiting-for-data'
+        scheduling?.status === 'scheduled'
+          ? schedule.localCoverageUntil
+          : scheduling?.status === 'waiting-for-data'
           ? scheduling.localCoverageUntil
-          : schedule.localCoverageUntil
+          : undefined
     };
   }, [
     activeTypes,
@@ -728,7 +733,9 @@ export const WasteCollectionSettingsScreen = () => {
         const ownerKey = (await readWasteReminderLocalState())?.ownerKey;
         const result = await syncWasteReminderSettingsWithServer(payload);
         if (result.success) {
-          await markWasteReminderServerSyncSynced(result.serverSyncPayload, payload, ownerKey);
+          await markWasteReminderServerSyncSynced(result.serverSyncPayload, payload, ownerKey, {
+            value: undefined
+          });
         }
       }
       navigation.goBack();

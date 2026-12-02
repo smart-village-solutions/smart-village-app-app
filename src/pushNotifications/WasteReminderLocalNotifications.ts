@@ -9,10 +9,12 @@ import { WasteTypeData } from '../types';
 import {
   buildPendingWasteReminderState,
   enqueueWasteReminderStateOperation,
+  getWasteReminderCoverage,
   getWasteReminderOwnerKey,
   readWasteReminderLocalState,
   readWasteReminderPendingCancellationIds,
   removeWasteReminderServerStoreIds,
+  WasteReminderCoverage,
   WasteReminderLocalState,
   WasteReminderSchedulingErrorClass,
   WasteReminderSchedulingState,
@@ -56,7 +58,7 @@ export type WasteReminderSchedulingResult =
   | { actualCount: number; expectedCount: number; status: 'scheduled' }
   | { reason: WasteReminderScheduleReason; status: 'inactive' | 'no-future-reminders' }
   | { status: 'permission-required' }
-  | { localCoverageUntil?: Date; status: 'waiting-for-data' }
+  | { localCoverageUntil?: WasteReminderCoverage; status: 'waiting-for-data' }
   | { errorClass: WasteReminderSchedulingErrorClass; status: 'failed' };
 
 const getUnavailableSchedulingResult = (
@@ -124,15 +126,16 @@ const replaceWasteReminderSchedule = async (
 };
 
 const retainWasteReminderSchedule = async (
-  {
+  params: ScheduleWasteReminderNotificationsParams,
+  reason: WasteReminderScheduleReason
+): Promise<WasteReminderSchedulingResult> => {
+  const {
     now = new Date(),
     serverSyncPayload,
     serverSyncStatus = 'pending',
     streetName,
     wasteTypesData = {}
-  }: ScheduleWasteReminderNotificationsParams,
-  reason: WasteReminderScheduleReason
-): Promise<WasteReminderSchedulingResult> => {
+  } = params;
   const previousState = await readWasteReminderLocalState();
   const enabledTypes = getEnabledWasteReminderTypes(serverSyncPayload);
   const disabledTypes = new Set(
@@ -146,9 +149,13 @@ const retainWasteReminderSchedule = async (
     ].filter((type) => !enabledTypes.has(type))
   );
   const nativeReminders =
-    disabledTypes.size || previousState?.localCoverageUntil
+    disabledTypes.size || getWasteReminderCoverage(previousState) || params.reminders.length
       ? await readScheduledWasteReminderNotifications()
       : [];
+  if (params.reminders.length && !nativeReminders.some(isPickupReminderRequest)) {
+    return applyWasteReminderSchedule({ ...params, hasMoreReminders: false }, true);
+  }
+
   const retainedState = await applyDisabledWasteReminderTypes({
     disabledTypes,
     nativeReminders,
@@ -157,17 +164,16 @@ const retainWasteReminderSchedule = async (
     streetName,
     wasteTypesData
   });
-  const localCoverageUntil = getRetainedWasteReminderCoverage({
+  const coverage = getRetainedWasteReminderCoverage({
     nativeReminders,
     now,
     previousState,
-    retainedCoverageComplete: retainedState.coverageComplete,
     serverSyncPayload
   });
 
   await persistUnsuccessfulReplacement({
-    localCoverageUntil,
-    previousState: retainedState.state,
+    ...coverage,
+    previousState: retainedState,
     scheduling: buildSchedulingState({
       expectedCount: 0,
       now,
@@ -175,26 +181,35 @@ const retainWasteReminderSchedule = async (
       status: 'waiting-for-data'
     }),
     serverSyncPayload,
-    serverSyncStatus
+    serverSyncStatus: _isEqual(
+      getWasteReminderCoverage(coverage),
+      getWasteReminderCoverage(previousState)
+    )
+      ? serverSyncStatus
+      : 'pending'
   });
 
+  const localCoverageUntil = getWasteReminderCoverage(coverage);
   return {
-    ...(localCoverageUntil ? { localCoverageUntil: new Date(localCoverageUntil) } : {}),
+    ...(localCoverageUntil ? { localCoverageUntil } : {}),
     status: 'waiting-for-data'
   };
 };
 
-const applyWasteReminderSchedule = async ({
-  hasMoreReminders = false,
-  localCoverageUntil,
-  now = new Date(),
-  reminders,
-  scheduleReason = reminders.length ? 'has-reminders' : 'no-active-types',
-  serverSyncPayload,
-  serverSyncStatus = 'pending',
-  streetName,
-  wasteTypesData = {}
-}: ScheduleWasteReminderNotificationsParams): Promise<WasteReminderSchedulingResult> => {
+const applyWasteReminderSchedule = async (
+  {
+    hasMoreReminders = false,
+    localCoverageUntil,
+    now = new Date(),
+    reminders,
+    scheduleReason = reminders.length ? 'has-reminders' : 'no-active-types',
+    serverSyncPayload,
+    serverSyncStatus = 'pending',
+    streetName,
+    wasteTypesData = {}
+  }: ScheduleWasteReminderNotificationsParams,
+  partial = false
+): Promise<WasteReminderSchedulingResult> => {
   const previousState = await readWasteReminderLocalState();
   const ownerKey = await getWasteReminderOwnerKey();
   const scheduledNotificationIds: string[] = [];
@@ -268,22 +283,25 @@ const applyWasteReminderSchedule = async ({
       scheduledNotificationIds
     );
     assertScheduledWasteReminderCount(actualCount, scheduledNotificationIds.length);
+    const plan = getAppliedWasteReminderPlan(partial, serverSyncStatus);
     const scheduling = buildSchedulingState({
       actualCount,
       expectedCount,
       now,
-      status: 'scheduled'
+      reason: plan.reason,
+      status: plan.status
     });
 
+    const coverage = buildAppliedWasteReminderCoverage(partial, localCoverageUntil, reminders);
     const nextState = buildPendingWasteReminderState({
-      localCoverageUntil,
+      ...coverage,
       ownerKey,
       reminders,
       scheduledCoverageReminderNotificationIds,
       scheduledNotificationIds,
       scheduling,
       serverSyncPayload,
-      serverSyncStatus
+      serverSyncStatus: plan.serverSyncStatus
     });
 
     try {
@@ -301,7 +319,7 @@ const applyWasteReminderSchedule = async ({
       reportSchedulingTransition(scheduling, previousState.scheduling);
     }
 
-    return { actualCount, expectedCount, status: 'scheduled' };
+    return getAppliedWasteReminderResult(partial, nextState, actualCount, expectedCount);
   } catch (error) {
     await cancelNotificationsBestEffort(scheduledNotificationIds).catch(() => undefined);
     const errorClass = classifyWasteReminderError(error, getSchedulingErrorFallback(error));
@@ -325,6 +343,44 @@ const applyWasteReminderSchedule = async ({
     return { errorClass, status: 'failed' };
   }
 };
+
+const getAppliedWasteReminderPlan = (
+  partial: boolean,
+  serverSyncStatus: NonNullable<WasteReminderLocalState['serverSyncStatus']>
+) =>
+  partial
+    ? ({
+        reason: 'no-pickup-dates',
+        serverSyncStatus: 'pending',
+        status: 'waiting-for-data'
+      } as const)
+    : ({ reason: undefined, serverSyncStatus, status: 'scheduled' } as const);
+
+const buildAppliedWasteReminderCoverage = (
+  partial: boolean,
+  localCoverageUntil: Date | undefined,
+  reminders: WasteReminderOccurrence[]
+) => {
+  if (!partial || !localCoverageUntil) return { localCoverageUntil };
+
+  // Reminders are sorted by trigger time, so each type ends at its last scheduled reminder.
+  const localCoverageUntilByType = Object.fromEntries(
+    reminders.flatMap(({ reminderAt, wasteTypes }) =>
+      wasteTypes.map((type) => [type, reminderAt.toISOString()])
+    )
+  );
+  return { localCoverageUntilByType };
+};
+
+const getAppliedWasteReminderResult = (
+  partial: boolean,
+  state: WasteReminderLocalState,
+  actualCount: number,
+  expectedCount: number
+): WasteReminderSchedulingResult =>
+  partial
+    ? { localCoverageUntil: getWasteReminderCoverage(state), status: 'waiting-for-data' }
+    : { actualCount, expectedCount, status: 'scheduled' };
 
 class WasteReminderVerificationError extends Error {
   actualCount?: number;
@@ -436,12 +492,14 @@ const buildSchedulingState = ({
 
 const persistUnsuccessfulReplacement = async ({
   localCoverageUntil,
+  localCoverageUntilByType,
   previousState,
   scheduling,
   serverSyncPayload,
   serverSyncStatus
 }: {
   localCoverageUntil?: string;
+  localCoverageUntilByType?: Record<string, string>;
   previousState?: WasteReminderLocalState;
   scheduling: WasteReminderSchedulingState;
   serverSyncPayload: WasteReminderServerSyncPayload;
@@ -452,6 +510,7 @@ const persistUnsuccessfulReplacement = async ({
   try {
     await writeWasteReminderLocalState({
       localCoverageUntil,
+      localCoverageUntilByType,
       ownerKey,
       scheduledCoverageReminderNotificationIds:
         previousState?.scheduledCoverageReminderNotificationIds ?? [],
@@ -651,20 +710,6 @@ const rescheduleCurrentWasteReminderSchedule = async ({
     return { status: 'waiting-for-data' } as const;
   }
 
-  if (!wasteLocationTypes) {
-    await writeWasteReminderLocalState({
-      ...localState,
-      scheduling: buildSchedulingState({
-        expectedCount: 0,
-        now,
-        reason: 'no-pickup-dates',
-        status: 'waiting-for-data'
-      })
-    });
-
-    return { status: 'waiting-for-data' } as const;
-  }
-
   const activeReminderRegistrations = buildActiveReminderRegistrations(serverSyncPayload);
   const schedule = buildWasteReminderSchedule({
     activeReminderRegistrations,
@@ -677,8 +722,7 @@ const rescheduleCurrentWasteReminderSchedule = async ({
 
   const coverageChanged =
     schedule.reason === 'has-reminders' &&
-    localState.scheduling?.status === 'waiting-for-data' &&
-    schedule.localCoverageUntil?.toISOString() !== localState.localCoverageUntil;
+    !_isEqual(schedule.localCoverageUntil, getWasteReminderCoverage(localState));
 
   return replaceWasteReminderSchedule({
     hasMoreReminders: schedule.hasMoreReminders,
@@ -810,6 +854,7 @@ const scheduleWasteReminderNotification = ({
       body: buildReminderBody({ reminder, streetName, wasteTypesData }),
       data: {
         pickupDates: reminder.pickupDates,
+        pickupDatesByType: reminder.pickupDatesByType,
         query_type: 'WasteAddresses',
         reminderKey: reminder.id,
         wasteTypes: reminder.wasteTypes
@@ -936,19 +981,21 @@ const getRetainedWasteReminderCoverage = ({
   nativeReminders,
   now,
   previousState,
-  retainedCoverageComplete,
   serverSyncPayload
 }: {
   nativeReminders: Notifications.NotificationRequest[];
   now: Date;
   previousState?: WasteReminderLocalState;
-  retainedCoverageComplete: boolean;
   serverSyncPayload: WasteReminderServerSyncPayload;
 }) => {
-  if (!previousState || !retainedCoverageComplete) return;
+  if (!previousState) return;
 
-  const { localCoverageUntil: coverage, serverSyncPayload: oldPayload } = previousState;
-  if (!oldPayload || !coverage || !(new Date(coverage) > now)) {
+  const {
+    localCoverageUntil,
+    localCoverageUntilByType,
+    serverSyncPayload: oldPayload
+  } = previousState;
+  if (!oldPayload || !getWasteReminderCoverage(previousState)) {
     return;
   }
 
@@ -975,13 +1022,41 @@ const getRetainedWasteReminderCoverage = ({
       nativeIds.has(identifier) ||
       getPickupReminderDate(previousState.scheduledReminderKeys[index]) <= now
   );
-  return allFutureRemindersPresent ? coverage : undefined;
+  if (allFutureRemindersPresent) {
+    return filterWasteReminderCoverage({
+      localCoverageUntil,
+      localCoverageUntilByType,
+      now,
+      serverSyncPayload
+    });
+  }
+};
+
+const filterWasteReminderCoverage = ({
+  localCoverageUntil,
+  localCoverageUntilByType,
+  now,
+  serverSyncPayload
+}: Pick<WasteReminderLocalState, 'localCoverageUntil' | 'localCoverageUntilByType'> & {
+  now: Date;
+  serverSyncPayload: WasteReminderServerSyncPayload;
+}) => {
+  if (localCoverageUntil) {
+    return new Date(localCoverageUntil) > now ? { localCoverageUntil } : undefined;
+  }
+  const retainedTypes = getEnabledWasteReminderTypes(serverSyncPayload);
+  return {
+    localCoverageUntilByType: Object.fromEntries(
+      Object.entries(localCoverageUntilByType ?? {}).filter(
+        ([type, date]) => retainedTypes.has(type) && new Date(date) > now
+      )
+    )
+  };
 };
 
 const retainMixedWasteReminder = async ({
   data,
   now,
-  oldPayload,
   replacements,
   retainedTypes,
   streetName,
@@ -989,27 +1064,30 @@ const retainMixedWasteReminder = async ({
 }: {
   data: Notifications.NotificationContent['data'];
   now: Date;
-  oldPayload?: WasteReminderServerSyncPayload;
   replacements: Map<string, string>;
   retainedTypes: string[];
   streetName?: string;
   wasteTypesData: WasteTypeData;
 }) => {
-  if (!oldPayload) return false;
-
   const reminderAt = getPickupReminderDate(data?.reminderKey);
-  const pickUpTimes = getStringValues(data?.pickupDates).map((pickupDate) => ({ pickupDate }));
-  const schedule = buildWasteReminderSchedule({
-    activeReminderRegistrations: buildPickupPlanRegistrations(oldPayload).filter(({ typeKey }) =>
-      retainedTypes.includes(typeKey)
-    ),
-    now,
-    wasteLocationTypes: retainedTypes.map((wasteType) => ({ pickUpTimes, wasteType }))
-  });
-  const reminder = schedule.reminders.find(
-    (candidate) => candidate.reminderAt.getTime() === reminderAt.getTime()
+  if (!(reminderAt > now)) return false;
+
+  const oldDates = getStringValues(data?.pickupDates);
+  const oldDatesByType = data?.pickupDatesByType as Record<string, unknown> | undefined;
+  const pickupDatesByType = Object.fromEntries(
+    retainedTypes.map((type) => [
+      type,
+      oldDatesByType ? getStringValues(oldDatesByType[type]) : oldDates.length === 1 ? oldDates : []
+    ])
   );
-  if (!reminder) return false;
+  const pickupDates = [...new Set(Object.values(pickupDatesByType).flat())].sort();
+  const reminder = {
+    id: `waste:${reminderAt.toISOString()}:${retainedTypes.join(',')}:${pickupDates.join(',')}`,
+    pickupDates,
+    pickupDatesByType,
+    reminderAt,
+    wasteTypes: retainedTypes
+  };
   if (replacements.has(reminder.id)) return true;
 
   const id = await scheduleWasteReminderNotification({
@@ -1019,6 +1097,12 @@ const retainMixedWasteReminder = async ({
     wasteTypesData
   }).catch(() => undefined);
   if (!id) return false;
+
+  const observed = await readScheduledWasteReminderNotificationIds().catch(() => undefined);
+  if (!observed?.includes(id)) {
+    await cancelNotificationsBestEffort([id]);
+    return false;
+  }
 
   replacements.set(reminder.id, id);
   return true;
@@ -1042,7 +1126,7 @@ const applyDisabledWasteReminderTypes = async ({
   const removedIds = new Set<string>();
   const fullyDisabledIds: string[] = [];
   const replacements = new Map<string, string>();
-  let coverageComplete = true;
+
   for (const {
     content: { data },
     identifier
@@ -1050,9 +1134,9 @@ const applyDisabledWasteReminderTypes = async ({
     const types = getStringValues(data?.wasteTypes);
     if (!types.some((type) => disabledTypes.has(type))) continue;
 
-    removedIds.add(identifier);
     const retainedTypes = types.filter((type) => !disabledTypes.has(type));
     if (!retainedTypes.length) {
+      removedIds.add(identifier);
       fullyDisabledIds.push(identifier);
       continue;
     }
@@ -1060,46 +1144,42 @@ const applyDisabledWasteReminderTypes = async ({
     const replaced = await retainMixedWasteReminder({
       data,
       now,
-      oldPayload: previousState?.serverSyncPayload,
       replacements,
       retainedTypes,
       streetName,
       wasteTypesData
     });
-    coverageComplete = coverageComplete && replaced;
+    if (!replaced) continue;
+
+    removedIds.add(identifier);
     await cancelNotificationsBestEffort([identifier]);
   }
 
-  if (!removedIds.size) return { state: previousState, coverageComplete };
+  if (!removedIds.size) return previousState;
 
   await cancelNotificationsBestEffort(fullyDisabledIds);
-  if (!previousState) return { state: previousState, coverageComplete };
-
-  if (coverageComplete && replacements.size) {
-    const checkedInventory: string[] = await readScheduledWasteReminderNotificationIds().catch(
-      () => []
-    );
-    coverageComplete = [...replacements.values()].every((id) => checkedInventory.includes(id));
-  }
+  if (!previousState) return;
 
   const pickupIds = getStoredPickupReminderIds(previousState);
   return {
-    coverageComplete,
-    state: {
-      ...previousState,
-      scheduledNotificationIds: [
-        ...pickupIds.filter((id) => !removedIds.has(id)),
-        ...replacements.values(),
-        ...(previousState.scheduledCoverageReminderNotificationIds ?? [])
-      ],
-      scheduledReminderKeys: [
-        ...previousState.scheduledReminderKeys.filter(
-          (_, index) => !removedIds.has(pickupIds[index])
-        ),
-        ...replacements.keys()
-      ]
-    }
+    ...previousState,
+    scheduledNotificationIds: [
+      ...pickupIds.filter((id) => !removedIds.has(id)),
+      ...replacements.values(),
+      ...(previousState.scheduledCoverageReminderNotificationIds ?? [])
+    ],
+    scheduledReminderKeys: [
+      ...previousState.scheduledReminderKeys.filter(
+        (_, index) => !removedIds.has(pickupIds[index])
+      ),
+      ...replacements.keys()
+    ]
   };
+};
+
+const isPickupReminderRequest = ({ content }: Notifications.NotificationRequest) => {
+  const key = content.data?.reminderKey;
+  return typeof key === 'string' && !key.startsWith('waste-sync:');
 };
 
 const readScheduledWasteReminderNotifications = async () => {
@@ -1177,13 +1257,26 @@ const buildReminderBody = ({
   streetName?: string;
   wasteTypesData: WasteTypeData;
 }) => {
-  const wasteTypeLabels = reminder.wasteTypes.map(
-    (wasteType) => wasteTypesData[wasteType]?.label ?? wasteType
-  );
-  const pickupDate = formatPickupDateForNotification(reminder.pickupDates[0]);
-  const locationPrefix = streetName ? `${streetName}: ` : '';
+  if (!reminder.pickupDates.length) {
+    return texts.wasteCalendar.localReminderCoverageNotificationBody;
+  }
 
-  return `${locationPrefix}Am ${pickupDate} wird ${wasteTypeLabels.join(', ')} abgeholt.`;
+  const locationPrefix = streetName ? `${streetName}: ` : '';
+  const dates = reminder.pickupDatesByType
+    ? reminder.pickupDates
+    : reminder.pickupDates.slice(0, 1);
+  const pickupMessages = dates.map((date) => {
+    const wasteTypeLabels = reminder.wasteTypes
+      .filter(
+        (type) => !reminder.pickupDatesByType || reminder.pickupDatesByType[type]?.includes(date)
+      )
+      .map((type) => wasteTypesData[type]?.label ?? type);
+    return `Am ${formatPickupDateForNotification(date)} wird ${wasteTypeLabels.join(
+      ', '
+    )} abgeholt.`;
+  });
+
+  return locationPrefix + pickupMessages.join(' ');
 };
 
 const formatPickupDateForNotification = (pickupDate: string) => {

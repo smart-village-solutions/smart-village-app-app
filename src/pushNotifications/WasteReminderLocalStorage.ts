@@ -85,8 +85,11 @@ export type WasteReminderSchedulingState = {
   status: WasteReminderSchedulingStatus;
 };
 
+export type WasteReminderCoverage = Date | Record<string, Date>;
+
 export type WasteReminderLocalState = {
   localCoverageUntil?: string;
+  localCoverageUntilByType?: Record<string, string>;
   ownerKey?: string;
   reminderPlanFingerprint?: string;
   scheduledCoverageReminderNotificationIds?: string[];
@@ -126,19 +129,6 @@ export const readWasteReminderLocalState = async (): Promise<
 
 export const writeWasteReminderLocalState = async (state: WasteReminderLocalState) =>
   AsyncStorage.setItem(WASTE_REMINDER_LOCAL_STORAGE_KEY, JSON.stringify(state));
-
-export const updateWasteReminderSchedulingState = (
-  getScheduling: (state: WasteReminderLocalState) => WasteReminderSchedulingState | undefined
-) =>
-  enqueueWasteReminderStateOperation(async () => {
-    const currentState = await readWasteReminderLocalState();
-    if (!currentState) return;
-
-    const scheduling = getScheduling(currentState);
-    if (scheduling) {
-      await writeWasteReminderLocalState({ ...currentState, scheduling });
-    }
-  });
 
 export const removeWasteReminderLocalState = async () =>
   AsyncStorage.removeItem(WASTE_REMINDER_LOCAL_STORAGE_KEY);
@@ -213,7 +203,8 @@ export const removeWasteReminderServerStoreIds = (
 export const markWasteReminderServerSyncSynced = (
   serverSyncPayload: WasteReminderServerSyncPayload | undefined,
   expectedPayload: WasteReminderServerSyncPayload,
-  expectedOwnerKey: string | undefined
+  expectedOwnerKey: string | undefined,
+  expectedCoverage?: { value: WasteReminderCoverage | undefined }
 ) =>
   enqueueWasteReminderStateOperation(async () => {
     const currentState = await readWasteReminderLocalState();
@@ -221,6 +212,8 @@ export const markWasteReminderServerSyncSynced = (
     if (
       !currentState ||
       currentState.ownerKey !== expectedOwnerKey ||
+      (expectedCoverage &&
+        !_isEqual(getWasteReminderCoverage(currentState), expectedCoverage.value)) ||
       !_isEqual(currentState.serverSyncPayload, JSON.parse(JSON.stringify(expectedPayload)))
     ) {
       return;
@@ -233,8 +226,21 @@ export const markWasteReminderServerSyncSynced = (
     });
   });
 
+export const getWasteReminderCoverage = (
+  state?: Pick<WasteReminderLocalState, 'localCoverageUntil' | 'localCoverageUntilByType'>
+): WasteReminderCoverage | undefined => {
+  if (state?.localCoverageUntil) return new Date(state.localCoverageUntil);
+  if (!state?.localCoverageUntilByType || !Object.keys(state.localCoverageUntilByType).length)
+    return;
+
+  return Object.fromEntries(
+    Object.entries(state.localCoverageUntilByType).map(([type, date]) => [type, new Date(date)])
+  );
+};
+
 export const buildPendingWasteReminderState = ({
   localCoverageUntil,
+  localCoverageUntilByType,
   ownerKey,
   reminderPlanFingerprint,
   reminders,
@@ -245,6 +251,7 @@ export const buildPendingWasteReminderState = ({
   serverSyncStatus = 'pending'
 }: {
   localCoverageUntil?: Date;
+  localCoverageUntilByType?: Record<string, string>;
   ownerKey?: string;
   reminderPlanFingerprint?: string;
   reminders: WasteReminderOccurrence[];
@@ -255,6 +262,7 @@ export const buildPendingWasteReminderState = ({
   scheduling?: WasteReminderSchedulingState;
 }): WasteReminderLocalState => ({
   localCoverageUntil: localCoverageUntil?.toISOString(),
+  localCoverageUntilByType,
   ownerKey,
   reminderPlanFingerprint,
   scheduledCoverageReminderNotificationIds,

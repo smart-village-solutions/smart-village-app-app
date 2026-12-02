@@ -1,3 +1,4 @@
+import _isEqual from 'lodash/isEqual';
 import { useCallback, useContext, useEffect, useRef } from 'react';
 import { AppState, DeviceEventEmitter } from 'react-native';
 
@@ -6,6 +7,7 @@ import {
   enqueueWasteReminderStateOperation,
   migrateWasteReminderLocalStateToCurrentOwner,
   getReminderSettings,
+  getWasteReminderCoverage,
   getWasteReminderOwnerKey,
   getInAppPermission,
   markWasteReminderServerSyncSynced,
@@ -16,7 +18,6 @@ import {
   rescheduleWasteReminderNotificationsFromLocalState,
   retryPendingWasteReminderNotificationCancellations,
   syncWasteReminderSettingsWithServer,
-  updateWasteReminderSchedulingState,
   verifyWasteReminderNotificationsFromLocalState,
   WasteReminderLocalState,
   writeWasteReminderLocalState
@@ -84,16 +85,18 @@ export const useWasteReminderSync = () => {
       return;
     }
 
+    const coverage = getWasteReminderCoverage(localState);
     const { serverSyncPayload, success } = await syncWasteReminderSettingsWithServer(
       localState.serverSyncPayload,
-      localState.localCoverageUntil ? new Date(localState.localCoverageUntil) : undefined
+      coverage
     );
 
     if (success) {
       await markWasteReminderServerSyncSynced(
         serverSyncPayload,
         localState.serverSyncPayload,
-        localState.ownerKey
+        localState.ownerKey,
+        { value: coverage }
       );
       reportWasteReminderMaintenanceSync('synced');
     } else {
@@ -103,16 +106,8 @@ export const useWasteReminderSync = () => {
 
   const refreshLocalWasteReminderNotifications = useCallback(async () => {
     if (streetLoading || typesLoading || !streetData || !usedTypes) {
-      await updateWasteReminderSchedulingState((state) => {
-        if (!state.serverSyncPayload || state.scheduling?.status === 'waiting-for-data') return;
-
-        return {
-          attemptCount: 0,
-          expectedCount: state.scheduling?.expectedCount ?? 0,
-          lastAttemptAt: new Date().toISOString(),
-          reason: 'data-unavailable',
-          status: 'waiting-for-data'
-        };
+      await rescheduleWasteReminderNotificationsFromLocalState({
+        hasInAppPermission: getInAppPermission
       });
 
       return;
@@ -292,9 +287,11 @@ export const useWasteReminderSync = () => {
 
           const stateAfterAttempt = await readWasteReminderLocalState();
           if (
-            schedulingStatus === 'waiting-for-data' &&
-            stateAfterAttempt?.scheduling?.status === 'scheduled' &&
-            stateAfterAttempt.localCoverageUntil !== stateBeforeAttempt?.localCoverageUntil
+            stateAfterAttempt?.serverSyncStatus === 'pending' &&
+            !_isEqual(
+              getWasteReminderCoverage(stateAfterAttempt),
+              getWasteReminderCoverage(stateBeforeAttempt)
+            )
           ) {
             await syncPendingWasteReminderSettings();
           }

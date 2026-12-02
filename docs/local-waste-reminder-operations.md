@@ -49,9 +49,11 @@ einer Paketaktualisierung und registriert zukünftige Auslöser erneut. Beim
 App-Start und beim Ersetzen des Zeitplans gleicht die App ihren gültigen
 Zeitplan mit dem Expo-Bestand ab. Übrige lokale Abfall-Erinnerungen werden
 storniert. Fehlen Abholdaten für eine aktive Abfallart, wartet die App auf
-einen vollständigen Zeitplan. Bewusst deaktivierte Abfallarten werden aus
-bestehenden Meldungen entfernt. Für weiterhin aktive Erinnerungen meldet die
-App bestätigte lokale Abdeckung an den Server. Der angezeigte Bestand kann
+einen vollständigen Zeitplan. Ohne bestehende lokale Erinnerungen plant sie
+die bekannten Abholungen ein und meldet dafür Abdeckung je Abfallart.
+Bewusst deaktivierte Abfallarten werden aus gemeinsamen Meldungen entfernt,
+sobald der Ersatz bestätigt ist. Fällt bestätigte Abdeckung weg, kann der
+Server wieder zustellen. Der angezeigte Bestand kann
 mehrere Slots pro Abfuhr, Termine des Folgejahrs und bei begrenzter lokaler
 Abdeckung bis zu zwei Hinweise zur Aktualisierung umfassen.
 

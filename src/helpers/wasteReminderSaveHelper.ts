@@ -1,4 +1,7 @@
-import { WasteReminderServerSyncRegistration } from '../pushNotifications/WasteReminderLocalStorage';
+import {
+  WasteReminderCoverage,
+  WasteReminderServerSyncRegistration
+} from '../pushNotifications/WasteReminderLocalStorage';
 
 type WasteGlobalSettings = Record<string, unknown> & {
   waste?: Record<string, unknown>;
@@ -14,7 +17,7 @@ type SaveWasteReminderSettingsParams = {
   notificationSettings: Record<string, boolean>;
   persistGlobalSettings: (settings: WasteGlobalSettings) => Promise<unknown>;
   scheduleLocalReminderSettings: () => Promise<{
-    localCoverageUntil?: Date;
+    localCoverageUntil?: WasteReminderCoverage;
     reminderSyncRegistrations?: WasteReminderServerSyncRegistration[];
   }>;
   selectedStreetId?: number;
@@ -22,7 +25,7 @@ type SaveWasteReminderSettingsParams = {
   setGlobalSettings: (settings: WasteGlobalSettings) => void;
   streetName?: string;
   updateSettings: (
-    localCoverageUntil?: Date,
+    localCoverageUntil?: WasteReminderCoverage,
     reminderSyncRegistrations?: WasteReminderServerSyncRegistration[]
   ) => Promise<unknown>;
   waste: Record<string, unknown>;

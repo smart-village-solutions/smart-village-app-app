@@ -112,6 +112,33 @@ describe('updateWasteReminderSettings server sync', () => {
     expect(SecureStore.getItemAsync).toHaveBeenCalledWith('ACCESS_TOKEN');
   });
 
+  it('writes separate legacy coverage values and explicitly withdraws outdated coverage', async () => {
+    const payload = {
+      activeTypes: { paper: { active: true }, glass: { active: true } },
+      notificationSettings: { paper: true, glass: true },
+      reminderTime: '2000-01-01T09:00:00.000+01:00',
+      usedTypeKeys: ['paper', 'glass']
+    };
+
+    await syncWasteReminderSettingsWithServer(payload, {
+      paper: new Date('2026-10-15T07:00:00.000Z')
+    });
+    await syncWasteReminderSettingsWithServer(payload);
+
+    const sentRegistrations = jest
+      .mocked(fetch)
+      .mock.calls.map(([, options]) => JSON.parse(options?.body as string).waste_registration);
+    expect(sentRegistrations).toEqual([
+      expect.objectContaining({
+        notify_for_waste_type: 'paper',
+        local_coverage_until: '2026-10-15T07:00:00.000Z'
+      }),
+      expect.objectContaining({ notify_for_waste_type: 'glass', local_coverage_until: null }),
+      expect.objectContaining({ notify_for_waste_type: 'paper', local_coverage_until: null }),
+      expect.objectContaining({ notify_for_waste_type: 'glass', local_coverage_until: null })
+    ]);
+  });
+
   it('uses a generated push token in dev when no stored token exists', async () => {
     (getPushTokenFromStorage as jest.Mock).mockResolvedValueOnce(undefined);
 

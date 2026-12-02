@@ -16,6 +16,7 @@ export type WasteLocationTypeReminderData = {
 export type WasteReminderOccurrence = {
   id: string;
   pickupDates: string[];
+  pickupDatesByType?: Record<string, string[]>;
   reminderAt: Date;
   wasteTypes: string[];
 };
@@ -96,9 +97,8 @@ export const buildWasteReminderSchedule = ({
       .map(({ wasteType }) => wasteType)
   );
 
-  if (typesWithPickupDates.size !== Object.keys(registrationsByType).length) {
-    return emptySchedule('no-pickup-dates');
-  }
+  const pickupDataIncomplete =
+    typesWithPickupDates.size !== Object.keys(registrationsByType).length;
 
   const groupedReminders: Record<string, WasteReminderOccurrence> = {};
 
@@ -127,6 +127,7 @@ export const buildWasteReminderSchedule = ({
         const existing = groupedReminders[groupKey] ?? {
           id: '',
           pickupDates: [],
+          pickupDatesByType: {},
           reminderAt,
           wasteTypes: []
         };
@@ -136,6 +137,12 @@ export const buildWasteReminderSchedule = ({
           pickupDates: Array.from(new Set([...existing.pickupDates, pickupDate])).sort(
             compareAlphabetically
           ),
+          pickupDatesByType: {
+            ...existing.pickupDatesByType,
+            [wasteType]: Array.from(
+              new Set([...(existing.pickupDatesByType?.[wasteType] ?? []), pickupDate])
+            ).sort(compareAlphabetically)
+          },
           wasteTypes: Array.from(new Set([...existing.wasteTypes, wasteType])).sort(
             compareAlphabetically
           )
@@ -152,10 +159,18 @@ export const buildWasteReminderSchedule = ({
     id: buildWasteReminderId(reminder)
   }));
 
+  if (pickupDataIncomplete && !reminders.length) {
+    return emptySchedule('no-pickup-dates');
+  }
+
   return {
     hasMoreReminders: allReminders.length > reminders.length,
     localCoverageUntil: reminders[reminders.length - 1]?.reminderAt,
-    reason: reminders.length ? 'has-reminders' : 'no-future-reminders',
+    reason: pickupDataIncomplete
+      ? 'no-pickup-dates'
+      : reminders.length
+      ? 'has-reminders'
+      : 'no-future-reminders',
     reminders
   };
 };

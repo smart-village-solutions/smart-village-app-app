@@ -313,6 +313,134 @@ describe('scheduleWasteReminderNotifications', () => {
     }
   );
 
+  it('starts a partial native plan and reports coverage only for the available type', async () => {
+    const payload = createServerSyncPayload({
+      notificationSettings: { paper: true, glass: true },
+      usedTypeKeys: ['paper', 'glass'],
+      reminderTime: new Date('2000-01-01T09:00:00')
+    });
+    await AsyncStorage.setItem(
+      WASTE_REMINDER_LOCAL_STORAGE_KEY,
+      JSON.stringify({
+        scheduledNotificationIds: [],
+        scheduledReminderKeys: [],
+        serverSyncPayload: payload,
+        serverSyncStatus: 'synced'
+      })
+    );
+    const now = new Date('2026-06-08T00:00:00');
+    const paperReminderAt = new Date('2026-06-09T09:00:00');
+    const result = await rescheduleWasteReminderNotificationsFromLocalState({
+      now,
+      wasteLocationTypes: [
+        { wasteType: 'paper', pickUpTimes: [{ pickupDate: '2026-06-10' }] },
+        { wasteType: 'glass', pickUpTimes: [] }
+      ]
+    });
+
+    expect(result).toEqual({
+      localCoverageUntil: { paper: paperReminderAt },
+      status: 'waiting-for-data'
+    });
+    await expect(getScheduledWasteReminderNotificationCount()).resolves.toBe(1);
+    expect(await parseStoredReminderState()).toMatchObject({
+      localCoverageUntilByType: { paper: paperReminderAt.toISOString() },
+      serverSyncStatus: 'pending'
+    });
+  });
+
+  it('withdraws synced coverage if a future native notification has disappeared while data is missing', async () => {
+    const now = new Date('2026-06-08T00:00:00');
+    const reminderAt = new Date('2026-06-09T09:00:00');
+    await scheduleWasteReminderNotifications({
+      now,
+      localCoverageUntil: reminderAt,
+      reminders: [
+        createReminder({ id: `waste:${reminderAt.toISOString()}:paper:2026-06-10`, reminderAt })
+      ],
+      serverSyncPayload: createServerSyncPayload(),
+      serverSyncStatus: 'synced'
+    });
+    mockScheduledNotifications = [];
+
+    await expect(rescheduleWasteReminderNotificationsFromLocalState({ now })).resolves.toEqual({
+      status: 'waiting-for-data'
+    });
+
+    const state = await parseStoredReminderState();
+    expect(state.localCoverageUntil).toBeUndefined();
+    expect(state.serverSyncStatus).toBe('pending');
+  });
+
+  it.each(['mapped', 'legacy', 'rejected', 'unconfirmed'])(
+    'keeps the enabled reminder when replacing a %s mixed notification',
+    async (scenario) => {
+      const now = new Date('2026-06-08T00:00:00');
+      const reminderAt = new Date('2026-06-09T09:00:00');
+      const mixedKey = `waste:${reminderAt.toISOString()}:glass,paper:2026-06-10,2026-06-11`;
+      const payload = createServerSyncPayload({
+        notificationSettings: { paper: true, glass: true },
+        usedTypeKeys: ['paper', 'glass']
+      });
+      await scheduleWasteReminderNotifications({
+        now,
+        localCoverageUntil: reminderAt,
+        reminders: [
+          createReminder({
+            id: mixedKey,
+            pickupDates: ['2026-06-10', '2026-06-11'],
+            pickupDatesByType:
+              scenario === 'legacy' ? undefined : { paper: ['2026-06-11'], glass: ['2026-06-10'] },
+            reminderAt,
+            wasteTypes: ['glass', 'paper']
+          })
+        ],
+        serverSyncPayload: payload
+      });
+
+      if (scenario === 'rejected') {
+        jest.mocked(Notifications.scheduleNotificationAsync).mockRejectedValueOnce(new Error());
+      }
+      if (scenario === 'unconfirmed') {
+        jest
+          .mocked(Notifications.scheduleNotificationAsync)
+          .mockResolvedValueOnce('missing-native-id');
+      }
+
+      const save = () =>
+        scheduleWasteReminderNotifications({
+          now,
+          reminders: [],
+          scheduleReason: 'no-pickup-dates',
+          serverSyncPayload: {
+            ...payload,
+            reminderTime: new Date('2000-01-01T10:00:00'),
+            notificationSettings: { paper: true, glass: false }
+          }
+        });
+      await save();
+
+      if (scenario === 'rejected' || scenario === 'unconfirmed') {
+        expect(Notifications.cancelScheduledNotificationAsync).not.toHaveBeenCalledWith(
+          `scheduled-${mixedKey}`
+        );
+        expect((await parseStoredReminderState()).scheduledNotificationIds).toEqual([
+          `scheduled-${mixedKey}`
+        ]);
+        await rescheduleWasteReminderNotificationsFromLocalState({ now });
+      }
+
+      expect(Notifications.cancelScheduledNotificationAsync).toHaveBeenCalledWith(
+        `scheduled-${mixedKey}`
+      );
+      expect(mockScheduledNotifications).toHaveLength(1);
+      expect(mockScheduledNotifications[0].content.data).toMatchObject({
+        pickupDates: scenario === 'legacy' ? [] : ['2026-06-11'],
+        wasteTypes: ['paper']
+      });
+    }
+  );
+
   it('refreshes the saved settings when maintenance overlaps a save', async () => {
     await AsyncStorage.setItem(
       WASTE_REMINDER_LOCAL_STORAGE_KEY,
@@ -754,7 +882,7 @@ describe('scheduleWasteReminderNotifications', () => {
 
     const storedState = await parseStoredReminderState();
 
-    expect(storedState.serverSyncStatus).toBe('synced');
+    expect(storedState.serverSyncStatus).toBe('pending');
     expect(storedState.scheduledCoverageReminderNotificationIds).toHaveLength(2);
     expect(storedState.scheduledNotificationIds).toContain(
       storedState.scheduledCoverageReminderNotificationIds[0]
@@ -1247,6 +1375,21 @@ describe('scheduleWasteReminderNotifications', () => {
     const storedState = await parseStoredReminderState();
     expect(storedState.serverSyncPayload.onDayBefore).toBe(false);
     expect(storedState.serverSyncStatus).toBe('pending');
+  });
+
+  it('does not acknowledge stale server coverage for the same reminder settings', async () => {
+    const payload = createServerSyncPayload();
+    const localCoverageUntil = new Date('2026-06-09T09:00:00');
+    await scheduleWasteReminderNotifications({
+      localCoverageUntil,
+      reminders: [createReminder()],
+      serverSyncPayload: payload
+    });
+    const ownerKey = (await parseStoredReminderState()).ownerKey;
+
+    await markWasteReminderServerSyncSynced(payload, payload, ownerKey, { value: undefined });
+
+    expect((await parseStoredReminderState()).serverSyncStatus).toBe('pending');
   });
 
   it('ignores corrupt persisted local reminder state', async () => {
