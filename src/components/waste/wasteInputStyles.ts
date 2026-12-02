@@ -1,5 +1,3 @@
-import { Platform } from 'react-native';
-
 import { device, normalize } from '../../config';
 import { ThemeColorPalette } from '../../types/Theme';
 
@@ -35,30 +33,16 @@ export const createWasteInputStyles = (colors: ThemeColorPalette) => ({
 
   autoCompleteList: {
     backgroundColor: colors.background,
-    borderColor: colors.border,
+    borderWidth: 0,
+    margin: 0,
     paddingHorizontal: normalize(6),
-    position: 'relative' as const,
-    ...Platform.select({
-      ios: {
-        borderWidth: 0
-      },
-      android: {
-        borderColor: colors.border,
-        borderRadius: 0,
-        borderWidth: normalize(1),
-        maxHeight: normalize(300)
-      }
-    })
+    position: 'relative' as const
   },
 
   autoCompleteListContainer: {
     flexShrink: 1,
     backgroundColor: colors.background,
-    elevation: 2,
-    shadowColor: colors.shadow,
-    shadowOffset: { height: 5, width: 0 },
-    shadowOpacity: 0.5,
-    shadowRadius: 3
+    boxShadow: [{ offsetX: 0, offsetY: 5, blurRadius: 6, color: colors.shadowRgba }]
   },
 
   noPaddingTop: {
