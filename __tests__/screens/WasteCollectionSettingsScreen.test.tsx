@@ -175,6 +175,7 @@ jest.mock('../../src/helpers', () => ({
 }));
 
 jest.mock('../../src/pushNotifications', () => ({
+  withCurrentWasteReminderServerSync: (_snapshot, operation) => operation(),
   WASTE_REMINDER_NOTIFICATION_INVENTORY_CHANGED_EVENT: 'wasteReminderNotificationInventoryChanged',
   buildWasteReminderSchedule: jest.fn(() => ({
     hasMoreReminders: false,
@@ -761,7 +762,8 @@ describe('WasteCollectionSettingsScreen', () => {
     );
     expect(syncWasteReminderSettingsWithServer).toHaveBeenCalledWith(
       expect.objectContaining({ notificationSettings: { paper: true } }),
-      localCoverageUntil
+      localCoverageUntil,
+      undefined
     );
     act(() => tree.unmount());
   });

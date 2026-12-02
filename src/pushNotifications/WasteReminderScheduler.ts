@@ -163,14 +163,12 @@ export const buildWasteReminderSchedule = ({
     return emptySchedule('no-pickup-dates');
   }
 
+  const completeScheduleReason = reminders.length ? 'has-reminders' : 'no-future-reminders';
+
   return {
     hasMoreReminders: allReminders.length > reminders.length,
     localCoverageUntil: reminders[reminders.length - 1]?.reminderAt,
-    reason: pickupDataIncomplete
-      ? 'no-pickup-dates'
-      : reminders.length
-      ? 'has-reminders'
-      : 'no-future-reminders',
+    reason: pickupDataIncomplete ? 'no-pickup-dates' : completeScheduleReason,
     reminders
   };
 };

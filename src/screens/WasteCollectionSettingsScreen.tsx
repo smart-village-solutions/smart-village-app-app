@@ -80,7 +80,8 @@ import {
   WasteReminderRegistration,
   WasteReminderCoverage,
   WasteReminderServerSyncPayload,
-  WasteReminderServerSyncRegistration
+  WasteReminderServerSyncRegistration,
+  withCurrentWasteReminderServerSync
 } from '../pushNotifications';
 import {
   WasteReminderSettingsByType,
@@ -534,25 +535,31 @@ export const WasteCollectionSettingsScreen = () => {
         usedTypeKeys
       };
       const ownerKey = (await readWasteReminderLocalState())?.ownerKey;
-      const {
-        activeTypes: resettedActiveTypes,
-        serverSyncPayload,
-        success
-      } = await syncWasteReminderSettingsWithServer(payload, localCoverageUntil);
+      await withCurrentWasteReminderServerSync(
+        { payload, ownerKey, coverage: localCoverageUntil },
+        async (mode, currentPayload = payload) => {
+          const result = await syncWasteReminderSettingsWithServer(
+            currentPayload,
+            localCoverageUntil,
+            mode
+          );
+          const { activeTypes: resettedActiveTypes, serverSyncPayload, success } = result;
 
-      // Keep the local truth even if server fallback sync is pending due to offline/errors.
-      if (!_isEmpty(resettedActiveTypes)) {
-        dispatch({
-          type: WasteSettingsActions.resetActiveTypes,
-          payload: resettedActiveTypes
-        });
-      }
+          if (!_isEmpty(resettedActiveTypes)) {
+            dispatch({
+              type: WasteSettingsActions.resetActiveTypes,
+              payload: resettedActiveTypes
+            });
+          }
 
-      if (success) {
-        await markWasteReminderServerSyncSynced(serverSyncPayload, payload, ownerKey, {
-          value: localCoverageUntil
-        });
-      }
+          if (success) {
+            await markWasteReminderServerSyncSynced(serverSyncPayload, currentPayload, ownerKey, {
+              value: localCoverageUntil
+            });
+          }
+          return result;
+        }
+      );
     },
     [
       usedTypeKeys,
@@ -636,15 +643,13 @@ export const WasteCollectionSettingsScreen = () => {
     });
     setScheduledWasteReminderCount(await getScheduledWasteReminderNotificationCount());
 
-    return {
-      reminderSyncRegistrations,
-      localCoverageUntil:
-        scheduling?.status === 'scheduled'
-          ? schedule.localCoverageUntil
-          : scheduling?.status === 'waiting-for-data'
-          ? scheduling.localCoverageUntil
-          : undefined
-    };
+    if (scheduling?.status === 'scheduled') {
+      return { reminderSyncRegistrations, localCoverageUntil: schedule.localCoverageUntil };
+    }
+
+    const localCoverageUntil =
+      scheduling && 'localCoverageUntil' in scheduling ? scheduling.localCoverageUntil : undefined;
+    return { reminderSyncRegistrations, localCoverageUntil };
   }, [
     activeTypes,
     locationData,
@@ -731,12 +736,27 @@ export const WasteCollectionSettingsScreen = () => {
       await storeWasteReminderSettingsWithoutScheduling(payload);
       if (isInAppPushEnabled) {
         const ownerKey = (await readWasteReminderLocalState())?.ownerKey;
-        const result = await syncWasteReminderSettingsWithServer(payload);
-        if (result.success) {
-          await markWasteReminderServerSyncSynced(result.serverSyncPayload, payload, ownerKey, {
-            value: undefined
-          });
-        }
+        await withCurrentWasteReminderServerSync(
+          { payload, ownerKey },
+          async (mode, currentPayload = payload) => {
+            const result = await syncWasteReminderSettingsWithServer(
+              currentPayload,
+              undefined,
+              mode
+            );
+            if (result.success) {
+              await markWasteReminderServerSyncSynced(
+                result.serverSyncPayload,
+                currentPayload,
+                ownerKey,
+                {
+                  value: undefined
+                }
+              );
+            }
+            return result;
+          }
+        );
       }
       navigation.goBack();
     } catch (error) {

@@ -67,6 +67,7 @@ jest.mock('expo-notifications', () => ({
 }));
 
 jest.mock('../../src/pushNotifications', () => ({
+  withCurrentWasteReminderServerSync: (_snapshot, operation) => operation(),
   PUSH_NOTIFICATION_PERMISSION_CHANGED_EVENT: 'pushNotificationPermissionChanged',
   PUSH_NOTIFICATION_TOKEN_CHANGED_EVENT: 'pushNotificationTokenChanged',
   migrateWasteReminderLocalStateToCurrentOwner: jest.fn(async () => 'unchanged'),
@@ -277,7 +278,8 @@ describe('useWasteReminderSync', () => {
 
       expect(syncWasteReminderSettingsWithServer).toHaveBeenCalledWith(
         payload,
-        withdrawCoverage ? undefined : new Date(localCoverageUntil)
+        withdrawCoverage ? undefined : new Date(localCoverageUntil),
+        undefined
       );
       act(() => tree?.unmount());
     }
@@ -468,35 +470,41 @@ describe('useWasteReminderSync', () => {
     expect(callOrder).toEqual(['cleanup', 'sync', 'mark-synced', 'replan']);
   });
 
-  it('honors failed-state backoff on foreground but manual retry bypasses it', async () => {
-    (readWasteReminderLocalState as jest.Mock).mockResolvedValue({
-      nextRetryAt: undefined,
-      scheduling: {
-        attemptCount: 1,
-        expectedCount: 1,
-        lastAttemptAt: '2026-07-23T10:00:00.000Z',
-        nextRetryAt: '2999-07-23T10:01:00.000Z',
-        status: 'failed'
-      },
-      serverSyncPayload: {},
-      serverSyncStatus: 'synced'
-    });
+  it.each(['synced', 'pending'] as const)(
+    'defers native retries independently of %s server coverage',
+    async (serverSyncStatus) => {
+      (readWasteReminderLocalState as jest.Mock).mockResolvedValue({
+        nextRetryAt: undefined,
+        scheduling: {
+          attemptCount: 1,
+          expectedCount: 1,
+          lastAttemptAt: '2026-07-23T10:00:00.000Z',
+          nextRetryAt: '2999-07-23T10:01:00.000Z',
+          status: 'failed'
+        },
+        serverSyncPayload: {},
+        serverSyncStatus
+      });
 
-    await renderHook();
-    jest.clearAllMocks();
+      await renderHook();
+      jest.clearAllMocks();
 
-    await act(async () => appStateListener?.('active'));
-    expect(retryPendingWasteReminderNotificationCancellations).toHaveBeenCalledTimes(1);
-    expect(migrateWasteReminderLocalStateToCurrentOwner).toHaveBeenCalledTimes(1);
-    expect(rescheduleWasteReminderNotificationsFromLocalState).not.toHaveBeenCalled();
+      await act(async () => appStateListener?.('active'));
+      expect(retryPendingWasteReminderNotificationCancellations).toHaveBeenCalledTimes(1);
+      expect(migrateWasteReminderLocalStateToCurrentOwner).toHaveBeenCalledTimes(1);
+      expect(rescheduleWasteReminderNotificationsFromLocalState).not.toHaveBeenCalled();
+      expect(syncWasteReminderSettingsWithServer).toHaveBeenCalledTimes(
+        serverSyncStatus === 'pending' ? 1 : 0
+      );
 
-    await act(async () => {
-      manualRetryListener?.();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(rescheduleWasteReminderNotificationsFromLocalState).toHaveBeenCalledTimes(1);
-  });
+      await act(async () => {
+        manualRetryListener?.();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(rescheduleWasteReminderNotificationsFromLocalState).toHaveBeenCalledTimes(1);
+    }
+  );
 
   it('runs token-change maintenance once and bypasses failed-state backoff', async () => {
     (readWasteReminderLocalState as jest.Mock).mockResolvedValue({

@@ -13,6 +13,7 @@ import {
 export const WASTE_REMINDER_LOCAL_STORAGE_KEY = 'WASTE_REMINDER_LOCAL_STATE';
 export const WASTE_REMINDER_PENDING_CANCELLATION_STORAGE_KEY =
   'WASTE_REMINDER_PENDING_CANCELLATION_IDS';
+const WASTE_REMINDER_SERVER_DELETION_STORAGE_KEY = 'WASTE_REMINDER_PENDING_SERVER_DELETIONS';
 
 export type WasteReminderServerSyncPayload = {
   disruptionRegistrations?: {
@@ -97,6 +98,7 @@ export type WasteReminderLocalState = {
   scheduledReminderKeys: string[];
   scheduling?: WasteReminderSchedulingState;
   serverSyncPayload?: WasteReminderServerSyncPayload;
+  serverSyncMode?: 'coverage-only';
   serverSyncStatus?: 'pending' | 'synced';
 };
 
@@ -132,6 +134,34 @@ export const writeWasteReminderLocalState = async (state: WasteReminderLocalStat
 
 export const removeWasteReminderLocalState = async () =>
   AsyncStorage.removeItem(WASTE_REMINDER_LOCAL_STORAGE_KEY);
+
+const serverDeletionKey = (ownerKey: string) =>
+  `${WASTE_REMINDER_SERVER_DELETION_STORAGE_KEY}:${ownerKey}`;
+
+export const readWasteReminderPendingServerDeletions = async (
+  ownerKey: string
+): Promise<(number | string)[]> => {
+  const stored = await AsyncStorage.getItem(serverDeletionKey(ownerKey));
+  if (!stored) return [];
+
+  try {
+    const ids: unknown = JSON.parse(stored);
+    return Array.isArray(ids)
+      ? ids.filter((id): id is number | string => typeof id === 'number' || typeof id === 'string')
+      : [];
+  } catch {
+    await AsyncStorage.removeItem(serverDeletionKey(ownerKey));
+    return [];
+  }
+};
+
+export const writeWasteReminderPendingServerDeletions = (
+  ownerKey: string,
+  ids: (number | string)[]
+) =>
+  ids.length
+    ? AsyncStorage.setItem(serverDeletionKey(ownerKey), JSON.stringify([...new Set(ids)]))
+    : AsyncStorage.removeItem(serverDeletionKey(ownerKey));
 
 export const readWasteReminderPendingCancellationIds = async () => {
   const storedIds = await AsyncStorage.getItem(WASTE_REMINDER_PENDING_CANCELLATION_STORAGE_KEY);
@@ -200,21 +230,70 @@ export const removeWasteReminderServerStoreIds = (
   )
 });
 
+export const matchesWasteReminderServerSync = (
+  currentState: WasteReminderLocalState | undefined,
+  payload: WasteReminderServerSyncPayload,
+  ownerKey: string | undefined,
+  coverage?: { value: WasteReminderCoverage | undefined }
+) =>
+  currentState?.ownerKey === ownerKey &&
+  (!coverage || _isEqual(getWasteReminderCoverage(currentState), coverage.value)) &&
+  _isEqual(currentState?.serverSyncPayload, JSON.parse(JSON.stringify(payload)));
+
+export const preserveDisabledWasteReminderStoreIds = (
+  payload: WasteReminderServerSyncPayload,
+  previous?: WasteReminderServerSyncPayload
+): WasteReminderServerSyncPayload => {
+  if (!previous || !_isEqual(previous.locationData, payload.locationData)) return payload;
+
+  if (payload.activeReminderRegistrations) {
+    return {
+      ...payload,
+      activeReminderRegistrations: payload.activeReminderRegistrations.map((registration) => {
+        if (registration.active) return registration;
+        const previousRegistration = previous.activeReminderRegistrations?.find(
+          ({ typeKey, slotId }) =>
+            typeKey === registration.typeKey && slotId === registration.slotId
+        );
+        return { ...registration, storeId: previousRegistration?.storeId ?? registration.storeId };
+      })
+    };
+  }
+
+  return {
+    ...payload,
+    activeTypes: {
+      ...payload.activeTypes,
+      ...Object.fromEntries(
+        payload.usedTypeKeys.flatMap((typeKey) => {
+          const storeId = previous.activeTypes[typeKey]?.storeId;
+          if (payload.notificationSettings[typeKey] || !storeId) return [];
+
+          return [[typeKey, { ...payload.activeTypes[typeKey], active: false, storeId }]];
+        })
+      )
+    }
+  };
+};
+
 export const markWasteReminderServerSyncSynced = (
   serverSyncPayload: WasteReminderServerSyncPayload | undefined,
   expectedPayload: WasteReminderServerSyncPayload,
   expectedOwnerKey: string | undefined,
-  expectedCoverage?: { value: WasteReminderCoverage | undefined }
+  expectedCoverage?: { value: WasteReminderCoverage | undefined },
+  synced = true
 ) =>
   enqueueWasteReminderStateOperation(async () => {
     const currentState = await readWasteReminderLocalState();
 
     if (
       !currentState ||
-      currentState.ownerKey !== expectedOwnerKey ||
-      (expectedCoverage &&
-        !_isEqual(getWasteReminderCoverage(currentState), expectedCoverage.value)) ||
-      !_isEqual(currentState.serverSyncPayload, JSON.parse(JSON.stringify(expectedPayload)))
+      !matchesWasteReminderServerSync(
+        currentState,
+        expectedPayload,
+        expectedOwnerKey,
+        expectedCoverage
+      )
     ) {
       return;
     }
@@ -222,7 +301,8 @@ export const markWasteReminderServerSyncSynced = (
     await writeWasteReminderLocalState({
       ...currentState,
       serverSyncPayload: serverSyncPayload ?? currentState.serverSyncPayload,
-      serverSyncStatus: 'synced'
+      serverSyncMode: synced ? undefined : currentState.serverSyncMode,
+      serverSyncStatus: synced ? 'synced' : 'pending'
     });
   });
 

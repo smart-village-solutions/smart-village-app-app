@@ -3,10 +3,18 @@ import * as SecureStore from 'expo-secure-store';
 import {
   getReminderSettings,
   syncWasteReminderSettingsWithServer,
-  updateWasteReminderSettings
+  updateWasteReminderSettings,
+  withCurrentWasteReminderServerSync
 } from '../../src/pushNotifications/WasteReminder';
 import { getPushTokenFromStorage } from '../../src/pushNotifications/TokenHandling';
 import { ensurePushNotificationToken } from '../../src/pushNotifications/PermissionHandling';
+import {
+  getWasteReminderOwnerKey,
+  preserveDisabledWasteReminderStoreIds,
+  readWasteReminderPendingServerDeletions,
+  WasteReminderServerSyncPayload,
+  writeWasteReminderLocalState
+} from '../../src/pushNotifications/WasteReminderLocalStorage';
 
 jest.mock('expo-secure-store', () => ({
   getItemAsync: jest.fn(async () => 'access-token')
@@ -42,8 +50,114 @@ jest.mock('../../src/pushNotifications/TokenHandling', () => ({
 }));
 
 jest.mock('../../src/pushNotifications/PermissionHandling', () => ({
-  ensurePushNotificationToken: jest.fn(async () => undefined)
+  enqueuePushOperation: (operation: () => Promise<unknown>) => operation(),
+  ensurePushNotificationToken: jest.fn(async () => undefined),
+  getInAppPermission: jest.fn(async () => true)
 }));
+
+describe('registration receipts after a newer local save', () => {
+  const ownerKey = 'anonymous';
+  const makePayload = (active: boolean, flexible: boolean): WasteReminderServerSyncPayload => ({
+    ...(flexible
+      ? {
+          activeReminderRegistrations: [
+            {
+              active,
+              leadDays: 0,
+              slotId: 'morning',
+              time: '08:00',
+              typeKey: 'paper'
+            }
+          ]
+        }
+      : {}),
+    activeTypes: { paper: { active } },
+    locationData: { city: 'Berlin', street: 'Test Street', zip: '12345' },
+    notificationSettings: { paper: active },
+    reminderTime: '2000-01-01T08:00:00.000Z',
+    usedTypeKeys: ['paper']
+  });
+  const save = (serverSyncPayload: WasteReminderServerSyncPayload) =>
+    writeWasteReminderLocalState({
+      ownerKey,
+      scheduledNotificationIds: [],
+      scheduledReminderKeys: [],
+      serverSyncPayload,
+      serverSyncStatus: 'pending'
+    });
+
+  it('uses the committed legacy ID when stale screen state disables the reminder', async () => {
+    const previous = {
+      ...makePayload(true, false),
+      activeTypes: { paper: { active: true, storeId: 123 } }
+    };
+    const disabled = { ...makePayload(false, false), activeTypes: { paper: { active: true } } };
+    await save(preserveDisabledWasteReminderStoreIds(disabled, previous));
+    globalThis.fetch = jest.fn().mockResolvedValue({ ok: true, status: 204 });
+
+    await withCurrentWasteReminderServerSync({ payload: disabled, ownerKey }, (mode, payload) =>
+      syncWasteReminderSettingsWithServer(payload, undefined, mode)
+    );
+
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      'https://example.test/notification/wastes/123.json?token=push-token',
+      expect.objectContaining({ method: 'DELETE' })
+    );
+  });
+
+  it.each([false, true])(
+    'removes a newly created registration after disabling it (flexible %p)',
+    async (flexible) => {
+      const enabled = makePayload(true, flexible);
+      const disabled = makePayload(false, flexible);
+      await save(enabled);
+
+      let finishPost!: (response: unknown) => void;
+      let postStarted!: () => void;
+      const started = new Promise<void>((resolve) => {
+        postStarted = resolve;
+      });
+      const deleteResponse = { ok: true, status: 204 };
+      const fetch = jest
+        .fn()
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              finishPost = resolve;
+              postStarted();
+            })
+        )
+        .mockResolvedValueOnce({ ok: false, status: 503 })
+        .mockResolvedValueOnce(deleteResponse);
+      globalThis.fetch = fetch;
+
+      const syncing = withCurrentWasteReminderServerSync({ payload: enabled, ownerKey }, (mode) =>
+        syncWasteReminderSettingsWithServer(enabled, undefined, mode)
+      );
+      await Promise.race([
+        started,
+        syncing.then(() => {
+          if (!finishPost) throw new Error('The initial POST was skipped');
+        })
+      ]);
+      await save(disabled);
+      finishPost({ ok: true, json: async () => ({ id: 123 }) });
+      await syncing;
+
+      const currentOwner = await getWasteReminderOwnerKey();
+      expect(await readWasteReminderPendingServerDeletions(currentOwner)).toEqual([123]);
+      await withCurrentWasteReminderServerSync({ payload: disabled, ownerKey }, (mode) =>
+        syncWasteReminderSettingsWithServer(disabled, undefined, mode)
+      );
+      expect(fetch.mock.calls.map(([url, request]) => [String(url), request.method])).toEqual([
+        ['https://example.test/notification/wastes.json', 'POST'],
+        ['https://example.test/notification/wastes/123.json?token=push-token', 'DELETE'],
+        ['https://example.test/notification/wastes/123.json?token=push-token', 'DELETE']
+      ]);
+      expect(await readWasteReminderPendingServerDeletions(currentOwner)).toEqual([]);
+    }
+  );
+});
 
 describe('updateWasteReminderSettings server sync', () => {
   beforeEach(() => {
@@ -340,6 +454,44 @@ describe('updateWasteReminderSettings server sync', () => {
         typeKey: 'paper'
       }
     ]);
+  });
+
+  it('withdraws flexible coverage in place for queued server jobs', async () => {
+    jest.mocked(fetch).mockResolvedValueOnce({
+      json: async () => ({ id: 456 }),
+      ok: true,
+      status: 201
+    } as Response);
+
+    const result = await syncWasteReminderSettingsWithServer(
+      {
+        activeReminderRegistrations: [
+          {
+            active: true,
+            leadDays: 2,
+            slotId: 'first',
+            storeId: 456,
+            time: '10:15',
+            typeKey: 'paper'
+          }
+        ],
+        activeTypes: { paper: { active: true, storeId: 456 } },
+        locationData: { city: 'Berlin', street: 'Test Street', zip: '12345' },
+        notificationSettings: { paper: true },
+        reminderTime: '2000-01-01T09:00:00.000+01:00',
+        usedTypeKeys: ['paper']
+      },
+      undefined,
+      'coverage-only'
+    );
+
+    const calls = jest.mocked(fetch).mock.calls;
+    expect(calls.map(([, options]) => options?.method)).toEqual(['POST']);
+    expect(JSON.parse(calls[0][1]?.body as string).waste_registration).toMatchObject({
+      local_coverage_until: null,
+      reminder_slot_id: 'first'
+    });
+    expect(result.serverSyncPayload.activeReminderRegistrations?.[0].storeId).toBe(456);
   });
 
   it('replaces existing active flexible registrations before creating updated server fallback ids', async () => {

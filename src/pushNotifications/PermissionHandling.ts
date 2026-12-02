@@ -29,7 +29,7 @@ export const getInAppPermission = async (): Promise<boolean> => {
 // Token refreshes and user permission changes must observe the same ordering.
 let pendingPushOperation = Promise.resolve();
 
-const enqueuePushOperation = <T>(operation: () => Promise<T>): Promise<T> => {
+export const enqueuePushOperation = <T>(operation: () => Promise<T>): Promise<T> => {
   const result = pendingPushOperation.then(operation);
 
   pendingPushOperation = result.then(

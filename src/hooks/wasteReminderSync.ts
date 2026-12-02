@@ -20,6 +20,7 @@ import {
   syncWasteReminderSettingsWithServer,
   verifyWasteReminderNotificationsFromLocalState,
   WasteReminderLocalState,
+  withCurrentWasteReminderServerSync,
   writeWasteReminderLocalState
 } from '../pushNotifications';
 import { getLocationData } from '../screens';
@@ -85,23 +86,31 @@ export const useWasteReminderSync = () => {
       return;
     }
 
+    const payload = localState.serverSyncPayload;
+    const ownerKey = localState.ownerKey;
     const coverage = getWasteReminderCoverage(localState);
-    const { serverSyncPayload, success } = await syncWasteReminderSettingsWithServer(
-      localState.serverSyncPayload,
-      coverage
-    );
 
-    if (success) {
-      await markWasteReminderServerSyncSynced(
-        serverSyncPayload,
-        localState.serverSyncPayload,
-        localState.ownerKey,
-        { value: coverage }
-      );
-      reportWasteReminderMaintenanceSync('synced');
-    } else {
-      reportWasteReminderMaintenanceSync('failed-pending');
-    }
+    await withCurrentWasteReminderServerSync(
+      { payload, ownerKey, coverage },
+      async (mode, currentPayload = payload) => {
+        const result = await syncWasteReminderSettingsWithServer(currentPayload, coverage, mode);
+
+        if (result.success) {
+          await markWasteReminderServerSyncSynced(
+            result.serverSyncPayload,
+            currentPayload,
+            ownerKey,
+            {
+              value: coverage
+            }
+          );
+          reportWasteReminderMaintenanceSync('synced');
+        } else {
+          reportWasteReminderMaintenanceSync('failed-pending');
+        }
+        return result;
+      }
+    );
   }, [isConnected, isMainserverUp]);
 
   const refreshLocalWasteReminderNotifications = useCallback(async () => {
@@ -256,6 +265,8 @@ export const useWasteReminderSync = () => {
             schedulingStatus
           );
 
+          await syncPendingWasteReminderSettings();
+
           if (
             isMaintenanceRetryDeferred(
               schedulingStatus,
@@ -265,8 +276,6 @@ export const useWasteReminderSync = () => {
           ) {
             return;
           }
-
-          await syncPendingWasteReminderSettings();
 
           if (trigger === 'foreground' || trigger === 'startup') {
             const currentState = await readWasteReminderLocalState();
