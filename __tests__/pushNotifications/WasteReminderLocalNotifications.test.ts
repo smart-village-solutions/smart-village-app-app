@@ -394,6 +394,9 @@ describe('scheduleWasteReminderNotifications', () => {
     });
 
     expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(3);
+    for (const [request] of jest.mocked(Notifications.scheduleNotificationAsync).mock.calls) {
+      expect(request.trigger).toEqual(expect.objectContaining({ channelId: 'default' }));
+    }
     expect(Notifications.scheduleNotificationAsync).toHaveBeenNthCalledWith(
       2,
       expect.objectContaining({
@@ -1035,27 +1038,47 @@ describe('scheduleWasteReminderNotifications', () => {
       })
     );
 
-    await markWasteReminderServerSyncSynced({
-      activeReminderRegistrations: [
-        {
-          active: true,
-          leadDays: 1,
-          slotId: 'first',
-          storeId: 789,
-          time: '09:00',
-          typeKey: 'paper'
-        }
-      ],
-      activeTypes: { paper: { active: true, storeId: 789 } },
-      notificationSettings: { paper: true },
-      reminderTime: '2000-01-01T08:00:00.000Z',
-      usedTypeKeys: ['paper']
-    });
+    const { serverSyncPayload } = await parseStoredReminderState();
+    await markWasteReminderServerSyncSynced(
+      {
+        activeReminderRegistrations: [
+          {
+            active: true,
+            leadDays: 1,
+            slotId: 'first',
+            storeId: 789,
+            time: '09:00',
+            typeKey: 'paper'
+          }
+        ],
+        activeTypes: { paper: { active: true, storeId: 789 } },
+        notificationSettings: { paper: true },
+        reminderTime: '2000-01-01T08:00:00.000Z',
+        usedTypeKeys: ['paper']
+      },
+      serverSyncPayload,
+      undefined
+    );
 
     const storedState = await parseStoredReminderState();
 
     expect(storedState.serverSyncStatus).toBe('synced');
     expect(storedState.serverSyncPayload.activeReminderRegistrations[0].storeId).toBe(789);
+  });
+
+  it('ignores a server sync response for an older saved plan', async () => {
+    const originalPayload = createServerSyncPayload();
+    await scheduleWasteReminderNotifications({
+      reminders: [createReminder()],
+      serverSyncPayload: createServerSyncPayload({ onDayBefore: false })
+    });
+    const ownerKey = (await parseStoredReminderState()).ownerKey;
+
+    await markWasteReminderServerSyncSynced(originalPayload, originalPayload, ownerKey);
+
+    const storedState = await parseStoredReminderState();
+    expect(storedState.serverSyncPayload.onDayBefore).toBe(false);
+    expect(storedState.serverSyncStatus).toBe('pending');
   });
 
   it('ignores corrupt persisted local reminder state', async () => {
@@ -1076,6 +1099,38 @@ describe('scheduleWasteReminderNotifications', () => {
     await expect(migrateWasteReminderLocalStateToCurrentOwner()).resolves.toBe('migrated');
     expect(Notifications.cancelScheduledNotificationAsync).not.toHaveBeenCalled();
     expect(await AsyncStorage.getItem(WASTE_REMINDER_LOCAL_STORAGE_KEY)).not.toBeNull();
+  });
+
+  it('keeps new reminders when owner migration overlaps a settings save', async () => {
+    await scheduleWasteReminderNotifications({
+      reminders: [createReminder()],
+      serverSyncPayload: createServerSyncPayload()
+    });
+
+    let finishOwnerLookup!: (token: string) => void;
+    jest.mocked(SecureStore.getItemAsync).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishOwnerLookup = resolve;
+        })
+    );
+    jest.mocked(SecureStore.getItemAsync).mockResolvedValue('rotated-push-token');
+
+    const migrate = migrateWasteReminderLocalStateToCurrentOwner();
+    await new Promise((resolve) => setImmediate(resolve));
+    const save = scheduleWasteReminderNotifications({
+      reminders: [createReminder({ id: 'waste:new-plan' })],
+      serverSyncPayload: createServerSyncPayload({ onDayBefore: false })
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    finishOwnerLookup('rotated-push-token');
+    await Promise.all([migrate, save]);
+    await verifyWasteReminderNotificationsFromLocalState({ force: true });
+
+    expect((await parseStoredReminderState()).serverSyncPayload.onDayBefore).toBe(false);
+    expect(mockScheduledNotifications.map(({ identifier }) => identifier)).toEqual([
+      'scheduled-waste:new-plan'
+    ]);
   });
 
   it('preserves cancellation debt and scrubs token-bound store ids during migration', async () => {

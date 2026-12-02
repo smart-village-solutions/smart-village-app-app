@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
+import _isEqual from 'lodash/isEqual';
 
 import { PushNotificationStorageKeys } from './TokenHandling';
 import {
@@ -96,6 +97,15 @@ export type WasteReminderLocalState = {
   serverSyncStatus?: 'pending' | 'synced';
 };
 
+// Keep native scheduling and persisted plan updates in the same order.
+let wasteReminderStateQueue: Promise<unknown> = Promise.resolve();
+
+export const enqueueWasteReminderStateOperation = <T>(operation: () => Promise<T>) => {
+  const result = wasteReminderStateQueue.then(operation, operation);
+  wasteReminderStateQueue = result;
+  return result;
+};
+
 export const readWasteReminderLocalState = async (): Promise<
   WasteReminderLocalState | undefined
 > => {
@@ -117,28 +127,18 @@ export const readWasteReminderLocalState = async (): Promise<
 export const writeWasteReminderLocalState = async (state: WasteReminderLocalState) =>
   AsyncStorage.setItem(WASTE_REMINDER_LOCAL_STORAGE_KEY, JSON.stringify(state));
 
-export const updateWasteReminderSchedulingState = async (
-  scheduling: WasteReminderSchedulingState,
-  stateUpdates: Partial<WasteReminderLocalState> = {}
-) => {
-  const currentState = await readWasteReminderLocalState();
+export const updateWasteReminderSchedulingState = (
+  getScheduling: (state: WasteReminderLocalState) => WasteReminderSchedulingState | undefined
+) =>
+  enqueueWasteReminderStateOperation(async () => {
+    const currentState = await readWasteReminderLocalState();
+    if (!currentState) return;
 
-  if (!currentState && !stateUpdates.serverSyncPayload) {
-    return undefined;
-  }
-
-  const nextState = {
-    scheduledNotificationIds: [],
-    scheduledReminderKeys: [],
-    ...currentState,
-    ...stateUpdates,
-    scheduling
-  } as WasteReminderLocalState;
-
-  await writeWasteReminderLocalState(nextState);
-
-  return nextState;
-};
+    const scheduling = getScheduling(currentState);
+    if (scheduling) {
+      await writeWasteReminderLocalState({ ...currentState, scheduling });
+    }
+  });
 
 export const removeWasteReminderLocalState = async () =>
   AsyncStorage.removeItem(WASTE_REMINDER_LOCAL_STORAGE_KEY);
@@ -210,21 +210,28 @@ export const removeWasteReminderServerStoreIds = (
   )
 });
 
-export const markWasteReminderServerSyncSynced = async (
-  serverSyncPayload?: WasteReminderServerSyncPayload
-) => {
-  const currentState = await readWasteReminderLocalState();
+export const markWasteReminderServerSyncSynced = (
+  serverSyncPayload: WasteReminderServerSyncPayload | undefined,
+  expectedPayload: WasteReminderServerSyncPayload,
+  expectedOwnerKey: string | undefined
+) =>
+  enqueueWasteReminderStateOperation(async () => {
+    const currentState = await readWasteReminderLocalState();
 
-  if (!currentState) {
-    return;
-  }
+    if (
+      !currentState ||
+      currentState.ownerKey !== expectedOwnerKey ||
+      !_isEqual(currentState.serverSyncPayload, JSON.parse(JSON.stringify(expectedPayload)))
+    ) {
+      return;
+    }
 
-  await writeWasteReminderLocalState({
-    ...currentState,
-    serverSyncPayload: serverSyncPayload ?? currentState.serverSyncPayload,
-    serverSyncStatus: 'synced'
+    await writeWasteReminderLocalState({
+      ...currentState,
+      serverSyncPayload: serverSyncPayload ?? currentState.serverSyncPayload,
+      serverSyncStatus: 'synced'
+    });
   });
-};
 
 export const buildPendingWasteReminderState = ({
   localCoverageUntil,

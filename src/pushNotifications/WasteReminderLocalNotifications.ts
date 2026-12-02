@@ -6,6 +6,7 @@ import { WasteTypeData } from '../types';
 
 import {
   buildPendingWasteReminderState,
+  enqueueWasteReminderStateOperation,
   getWasteReminderOwnerKey,
   readWasteReminderLocalState,
   readWasteReminderPendingCancellationIds,
@@ -33,6 +34,7 @@ import {
 export const WASTE_REMINDER_NOTIFICATION_INVENTORY_CHANGED_EVENT =
   'wasteReminderNotificationInventoryChanged';
 
+const WASTE_REMINDER_CHANNEL_ID = 'default';
 const WASTE_REMINDER_COVERAGE_ONE_MONTH_KEY = 'waste-sync:one-month-before';
 const WASTE_REMINDER_COVERAGE_ONE_WEEK_KEY = 'waste-sync:one-week-before';
 
@@ -104,18 +106,9 @@ const scheduleWasteReminderBatch = async ({
   }
 };
 
-// Keep native inventory and local state changes ordered during reconciliation.
-let wasteReminderScheduleQueue: Promise<unknown> = Promise.resolve();
-
-const enqueueWasteReminderScheduleOperation = <T>(operation: () => Promise<T>) => {
-  const result = wasteReminderScheduleQueue.then(operation, operation);
-  wasteReminderScheduleQueue = result;
-  return result;
-};
-
 export const scheduleWasteReminderNotifications = (
   params: ScheduleWasteReminderNotificationsParams
-) => enqueueWasteReminderScheduleOperation(() => replaceWasteReminderSchedule(params));
+) => enqueueWasteReminderStateOperation(() => replaceWasteReminderSchedule(params));
 
 const replaceWasteReminderSchedule = async ({
   hasMoreReminders = false,
@@ -314,7 +307,7 @@ const getSchedulingAvailability = async (): Promise<
   }
 
   if (Platform.OS === 'android') {
-    const channel = await Notifications.getNotificationChannelAsync('default');
+    const channel = await Notifications.getNotificationChannelAsync(WASTE_REMINDER_CHANNEL_ID);
 
     if (!channel || channel.importance === Notifications.AndroidImportance.NONE) {
       return {
@@ -453,7 +446,7 @@ const reportSchedulingTransition = (
 };
 
 export const clearWasteReminderLocalNotifications = () =>
-  enqueueWasteReminderScheduleOperation(clearLocalWasteReminderSchedule);
+  enqueueWasteReminderStateOperation(clearLocalWasteReminderSchedule);
 
 const clearLocalWasteReminderSchedule = async () => {
   const localState = await readWasteReminderLocalState();
@@ -488,7 +481,7 @@ export const storeWasteReminderSettingsWithoutScheduling = (
   serverSyncPayload: WasteReminderServerSyncPayload,
   serverSyncStatus: NonNullable<WasteReminderLocalState['serverSyncStatus']> = 'pending'
 ) =>
-  enqueueWasteReminderScheduleOperation(async () => {
+  enqueueWasteReminderStateOperation(async () => {
     await clearLocalWasteReminderSchedule();
 
     const ownerKey = await getWasteReminderOwnerKey();
@@ -511,8 +504,8 @@ export const storeWasteReminderSettingsWithoutScheduling = (
 
 export type WasteReminderOwnerMigrationResult = 'unchanged' | 'migrated' | 'deferred-no-token';
 
-export const migrateWasteReminderLocalStateToCurrentOwner =
-  async (): Promise<WasteReminderOwnerMigrationResult> => {
+export const migrateWasteReminderLocalStateToCurrentOwner = () =>
+  enqueueWasteReminderStateOperation(async (): Promise<WasteReminderOwnerMigrationResult> => {
     const localState = await readWasteReminderLocalState();
 
     if (!localState) {
@@ -543,7 +536,7 @@ export const migrateWasteReminderLocalStateToCurrentOwner =
     reportWasteReminderOwnerMigration('migrated');
 
     return 'migrated' as const;
-  };
+  });
 
 type RescheduleWasteReminderParams = {
   hasInAppPermission?: () => Promise<boolean>;
@@ -556,7 +549,7 @@ type RescheduleWasteReminderParams = {
 
 export const rescheduleWasteReminderNotificationsFromLocalState = (
   params: RescheduleWasteReminderParams
-) => enqueueWasteReminderScheduleOperation(() => rescheduleCurrentWasteReminderSchedule(params));
+) => enqueueWasteReminderStateOperation(() => rescheduleCurrentWasteReminderSchedule(params));
 
 const rescheduleCurrentWasteReminderSchedule = async ({
   hasInAppPermission,
@@ -631,7 +624,7 @@ const WASTE_REMINDER_FOREGROUND_VERIFICATION_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
 export const verifyWasteReminderNotificationsFromLocalState = (
   options: { force?: boolean; now?: Date } = {}
-) => enqueueWasteReminderScheduleOperation(() => verifyLocalWasteReminderSchedule(options));
+) => enqueueWasteReminderStateOperation(() => verifyLocalWasteReminderSchedule(options));
 
 const verifyLocalWasteReminderSchedule = async ({
   force = false,
@@ -742,7 +735,6 @@ const scheduleWasteReminderNotification = ({
   Notifications.scheduleNotificationAsync({
     content: {
       body: buildReminderBody({ reminder, streetName, wasteTypesData }),
-      channelId: 'default',
       data: {
         pickupDates: reminder.pickupDates,
         query_type: 'WasteAddresses',
@@ -752,6 +744,7 @@ const scheduleWasteReminderNotification = ({
       title: texts.wasteCalendar.localReminderNotificationTitle
     },
     trigger: {
+      channelId: WASTE_REMINDER_CHANNEL_ID,
       date: reminderAt as Date,
       type: Notifications.SchedulableTriggerInputTypes.DATE
     }
@@ -769,7 +762,6 @@ const scheduleWasteReminderCoverageNotification = ({
   Notifications.scheduleNotificationAsync({
     content: {
       body: texts.wasteCalendar.localReminderCoverageNotificationBody,
-      channelId: 'default',
       data: {
         query_type: 'WasteAddresses',
         reminderKey: id
@@ -777,6 +769,7 @@ const scheduleWasteReminderCoverageNotification = ({
       title: texts.wasteCalendar.localReminderCoverageNotificationTitle
     },
     trigger: {
+      channelId: WASTE_REMINDER_CHANNEL_ID,
       date: reminderAt,
       type: Notifications.SchedulableTriggerInputTypes.DATE
     }

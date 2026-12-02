@@ -3,6 +3,7 @@ import { AppState, DeviceEventEmitter } from 'react-native';
 
 import { NetworkContext } from '../NetworkProvider';
 import {
+  enqueueWasteReminderStateOperation,
   migrateWasteReminderLocalStateToCurrentOwner,
   getReminderSettings,
   getWasteReminderOwnerKey,
@@ -17,6 +18,7 @@ import {
   syncWasteReminderSettingsWithServer,
   updateWasteReminderSchedulingState,
   verifyWasteReminderNotificationsFromLocalState,
+  WasteReminderLocalState,
   writeWasteReminderLocalState
 } from '../pushNotifications';
 import { getLocationData } from '../screens';
@@ -88,7 +90,11 @@ export const useWasteReminderSync = () => {
     );
 
     if (success) {
-      await markWasteReminderServerSyncSynced(serverSyncPayload);
+      await markWasteReminderServerSyncSynced(
+        serverSyncPayload,
+        localState.serverSyncPayload,
+        localState.ownerKey
+      );
       reportWasteReminderMaintenanceSync('synced');
     } else {
       reportWasteReminderMaintenanceSync('failed-pending');
@@ -97,17 +103,17 @@ export const useWasteReminderSync = () => {
 
   const refreshLocalWasteReminderNotifications = useCallback(async () => {
     if (streetLoading || typesLoading || !streetData || !usedTypes) {
-      const localState = await readWasteReminderLocalState();
+      await updateWasteReminderSchedulingState((state) => {
+        if (!state.serverSyncPayload || state.scheduling?.status === 'waiting-for-data') return;
 
-      if (localState?.serverSyncPayload && localState.scheduling?.status !== 'waiting-for-data') {
-        await updateWasteReminderSchedulingState({
+        return {
           attemptCount: 0,
-          expectedCount: localState.scheduling?.expectedCount ?? 0,
+          expectedCount: state.scheduling?.expectedCount ?? 0,
           lastAttemptAt: new Date().toISOString(),
           reason: 'data-unavailable',
           status: 'waiting-for-data'
-        });
-      }
+        };
+      });
 
       return;
     }
@@ -129,12 +135,26 @@ export const useWasteReminderSync = () => {
       return false;
     }
 
+    const ownerKey = await getWasteReminderOwnerKey();
+    const saveReconstructedState = (state: WasteReminderLocalState) =>
+      enqueueWasteReminderStateOperation(async () => {
+        const currentState = await readWasteReminderLocalState();
+        if (
+          currentState?.serverSyncPayload ||
+          currentState?.scheduling?.status !== 'waiting-for-data' ||
+          (currentState.ownerKey && currentState.ownerKey !== ownerKey)
+        ) {
+          return false;
+        }
+        await writeWasteReminderLocalState({ ...state, ownerKey });
+        return true;
+      });
+
     const fetchResult = await getReminderSettings();
     const locationData = getLocationData(streetData);
 
     if (fetchResult.status !== 'ok' || !locationData) {
-      await writeWasteReminderLocalState({
-        ownerKey: await getWasteReminderOwnerKey(),
+      await saveReconstructedState({
         scheduledNotificationIds: [],
         scheduledReminderKeys: [],
         scheduling: {
@@ -180,8 +200,7 @@ export const useWasteReminderSync = () => {
       })
     );
 
-    await writeWasteReminderLocalState({
-      ownerKey: await getWasteReminderOwnerKey(),
+    return saveReconstructedState({
       scheduledNotificationIds: [],
       scheduledReminderKeys: [],
       scheduling: {
@@ -200,8 +219,6 @@ export const useWasteReminderSync = () => {
       },
       serverSyncStatus: 'synced'
     });
-
-    return true;
   }, [streetData, streetLoading, typesLoading, usedTypes]);
 
   // The branches mirror the persisted maintenance state machine and stay centralized so every

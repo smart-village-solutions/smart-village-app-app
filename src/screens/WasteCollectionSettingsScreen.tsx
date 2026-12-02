@@ -522,23 +522,22 @@ export const WasteCollectionSettingsScreen = () => {
         return;
       }
 
+      const payload = {
+        activeReminderRegistrations: reminderSyncRegistrations,
+        activeTypes,
+        disruptionRegistrations: disruptionRegistrationsForSync,
+        locationData,
+        notificationSettings: pushReminderNotificationSettings,
+        onDayBefore,
+        reminderTime,
+        usedTypeKeys
+      };
+      const ownerKey = (await readWasteReminderLocalState())?.ownerKey;
       const {
         activeTypes: resettedActiveTypes,
         serverSyncPayload,
         success
-      } = await syncWasteReminderSettingsWithServer(
-        {
-          activeReminderRegistrations: reminderSyncRegistrations,
-          activeTypes,
-          disruptionRegistrations: disruptionRegistrationsForSync,
-          locationData,
-          notificationSettings: pushReminderNotificationSettings,
-          onDayBefore,
-          reminderTime,
-          usedTypeKeys
-        },
-        localCoverageUntil
-      );
+      } = await syncWasteReminderSettingsWithServer(payload, localCoverageUntil);
 
       // Keep the local truth even if server fallback sync is pending due to offline/errors.
       if (!_isEmpty(resettedActiveTypes)) {
@@ -549,7 +548,7 @@ export const WasteCollectionSettingsScreen = () => {
       }
 
       if (success) {
-        await markWasteReminderServerSyncSynced(serverSyncPayload);
+        await markWasteReminderServerSyncSynced(serverSyncPayload, payload, ownerKey);
       }
     },
     [
@@ -722,8 +721,11 @@ export const WasteCollectionSettingsScreen = () => {
       setGlobalSettings(nextGlobalSettings);
       await storeWasteReminderSettingsWithoutScheduling(payload);
       if (isInAppPushEnabled) {
+        const ownerKey = (await readWasteReminderLocalState())?.ownerKey;
         const result = await syncWasteReminderSettingsWithServer(payload);
-        if (result.success) await markWasteReminderServerSyncSynced(result.serverSyncPayload);
+        if (result.success) {
+          await markWasteReminderServerSyncSynced(result.serverSyncPayload, payload, ownerKey);
+        }
       }
       navigation.goBack();
     } catch (error) {
