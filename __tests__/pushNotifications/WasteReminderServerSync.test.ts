@@ -10,7 +10,9 @@ import { getPushTokenFromStorage } from '../../src/pushNotifications/TokenHandli
 import { ensurePushNotificationToken } from '../../src/pushNotifications/PermissionHandling';
 import {
   getWasteReminderOwnerKey,
+  markWasteReminderServerSyncSynced,
   preserveDisabledWasteReminderStoreIds,
+  readWasteReminderLocalState,
   readWasteReminderPendingServerDeletions,
   WasteReminderServerSyncPayload,
   writeWasteReminderLocalState,
@@ -125,6 +127,76 @@ describe('registration receipts after a newer local save', () => {
       expect.objectContaining({ method: 'DELETE' })
     );
   });
+
+  it('keeps the active legacy ID after a failed POST so a later save can delete it', async () => {
+    const active = {
+      ...makePayload(true, false),
+      activeTypes: { paper: { active: true, storeId: 123 } }
+    };
+    await save(active);
+    const fetch = jest
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 503, json: async () => ({ id: 999 }) })
+      .mockResolvedValueOnce({ ok: true, status: 204 });
+    globalThis.fetch = fetch;
+
+    await withCurrentWasteReminderServerSync({ payload: active, ownerKey }, (mode, payload) =>
+      syncWasteReminderSettingsWithServer(payload, undefined, mode)
+    );
+
+    const state = await readWasteReminderLocalState();
+    expect(state).toMatchObject({ serverSyncPayload: active, serverSyncStatus: 'pending' });
+    const disabled = makePayload(false, false);
+    await save(preserveDisabledWasteReminderStoreIds(disabled, state?.serverSyncPayload));
+    await withCurrentWasteReminderServerSync({ payload: disabled, ownerKey }, (mode, payload) =>
+      syncWasteReminderSettingsWithServer(payload, undefined, mode)
+    );
+    expect(fetch).toHaveBeenLastCalledWith(
+      'https://example.test/notification/wastes/123.json?token=push-token',
+      expect.objectContaining({ method: 'DELETE' })
+    );
+  });
+
+  it.each([false, true])(
+    'drops a failed deletion after the same ID is re-enabled (flexible %p)',
+    async (flexible) => {
+      const active = makePayload(true, flexible);
+      await save(active);
+      const currentOwner = await getWasteReminderOwnerKey();
+      await writeWasteReminderPendingServerDeletions(currentOwner, ['123', 999]);
+      const fetch = jest
+        .fn()
+        .mockImplementation(async (_url, request) =>
+          request.method === 'POST'
+            ? { ok: true, json: async () => ({ id: 123 }) }
+            : { ok: false, status: 503 }
+        );
+      globalThis.fetch = fetch;
+
+      await withCurrentWasteReminderServerSync(
+        { payload: active, ownerKey },
+        async (mode, payload) => {
+          const result = await syncWasteReminderSettingsWithServer(payload, undefined, mode);
+          await markWasteReminderServerSyncSynced(result.serverSyncPayload, payload, ownerKey);
+          return result;
+        }
+      );
+
+      expect(await readWasteReminderPendingServerDeletions(currentOwner)).toEqual([999]);
+      const state = await readWasteReminderLocalState();
+      fetch.mockResolvedValue({ ok: true, status: 204 });
+      fetch.mockClear();
+      const sync = jest.fn();
+      await withCurrentWasteReminderServerSync(
+        { payload: state!.serverSyncPayload!, ownerKey },
+        sync
+      );
+      expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+        'https://example.test/notification/wastes/999.json?token=push-token'
+      ]);
+      expect(sync).not.toHaveBeenCalled();
+    }
+  );
 
   it.each([false, true])(
     'removes a newly created registration after disabling it (flexible %p)',

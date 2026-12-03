@@ -206,6 +206,10 @@ const updateReminderSettings = async ({
 
     try {
       const response = await fetch(requestPath, fetchObj);
+      if (!response.ok) {
+        serverConnectionAlert(false);
+        return;
+      }
       const json = await response.json();
 
       return json?.id as number | undefined;
@@ -326,6 +330,39 @@ type WasteReminderServerSyncResult = Awaited<
   ReturnType<typeof syncWasteReminderSettingsWithServer>
 >;
 
+const reconcileWasteReminderServerDeletions = async (
+  currentOwner: string,
+  remainingDeletions: (string | number)[],
+  result: WasteReminderServerSyncResult
+) => {
+  const latest = activeServerRegistrations(
+    (await readWasteReminderLocalState())?.serverSyncPayload
+  );
+  const desired = new Set(latest.map(({ identity }) => identity));
+  const protectedIds = new Set(latest.map(({ storeId }) => String(storeId)));
+  for (const { identity, storeId } of result.acknowledgedActiveRegistrations) {
+    if (desired.has(identity)) {
+      protectedIds.add(String(storeId));
+    }
+  }
+  const idsToDelete = activeServerRegistrations(result.serverSyncPayload).flatMap(
+    ({ identity, storeId }) =>
+      storeId && !desired.has(identity) && !protectedIds.has(String(storeId)) ? [storeId] : []
+  );
+
+  const owner = await getWasteReminderOwnerKey();
+  const deferred =
+    owner === currentOwner
+      ? remainingDeletions.filter((id) => !protectedIds.has(String(id)))
+      : await readWasteReminderPendingServerDeletions(owner);
+  if (idsToDelete.length) {
+    await writeWasteReminderPendingServerDeletions(owner, [...deferred, ...idsToDelete]);
+    await retryWasteReminderServerDeletions(owner, idsToDelete, deferred);
+  } else if (owner === currentOwner && deferred.length !== remainingDeletions.length) {
+    await writeWasteReminderPendingServerDeletions(owner, deferred);
+  }
+};
+
 export const withCurrentWasteReminderServerSync = (
   {
     payload,
@@ -348,8 +385,17 @@ export const withCurrentWasteReminderServerSync = (
     if (ownerKey?.startsWith('push:') && currentOwner !== ownerKey) return;
 
     const pendingDeletions = await readWasteReminderPendingServerDeletions(currentOwner);
+    const stateBeforeDeletions = await readWasteReminderLocalState();
+    const activeIds = new Set(
+      activeServerRegistrations(stateBeforeDeletions?.serverSyncPayload).map(({ storeId }) =>
+        String(storeId)
+      )
+    );
     const remainingDeletions = pendingDeletions.length
-      ? await retryWasteReminderServerDeletions(currentOwner, pendingDeletions)
+      ? await retryWasteReminderServerDeletions(
+          currentOwner,
+          pendingDeletions.filter((id) => !activeIds.has(String(id)))
+        )
       : [];
 
     const currentState = await readWasteReminderLocalState();
@@ -379,18 +425,7 @@ export const withCurrentWasteReminderServerSync = (
       );
     }
 
-    const latest = (await readWasteReminderLocalState())?.serverSyncPayload;
-    const desired = new Set(activeServerRegistrations(latest).map(({ identity }) => identity));
-    const obsoleteIds = activeServerRegistrations(result.serverSyncPayload).flatMap(
-      ({ identity, storeId }) => (storeId && !desired.has(identity) ? [storeId] : [])
-    );
-    if (obsoleteIds.length) {
-      const owner = await getWasteReminderOwnerKey();
-      const deferred = owner === currentOwner ? remainingDeletions : [];
-      await writeWasteReminderPendingServerDeletions(owner, [...deferred, ...obsoleteIds]);
-      await retryWasteReminderServerDeletions(owner, obsoleteIds, deferred);
-    }
-
+    await reconcileWasteReminderServerDeletions(currentOwner, remainingDeletions, result);
     return result;
   });
 
@@ -410,6 +445,11 @@ export const syncWasteReminderSettingsWithServer = async (
 
   let errorOccurred = false;
   const resettedActiveTypes: SyncActiveTypes = {};
+  const acknowledgedIds = new Set<string | number>();
+  const acknowledgedActiveRegistrations = (resultPayload: WasteReminderServerSyncPayload) =>
+    activeServerRegistrations(resultPayload).flatMap(({ identity, storeId }) =>
+      storeId && acknowledgedIds.has(storeId) ? [{ identity, storeId }] : []
+    );
   const legacyReminderTime =
     payload.reminderTime instanceof Date ? payload.reminderTime : new Date(payload.reminderTime);
 
@@ -426,6 +466,11 @@ export const syncWasteReminderSettingsWithServer = async (
     );
     const activeReminderRegistrations = syncResults.map(({ registration }) => registration);
     errorOccurred = syncResults.some((result) => result.errorOccurred);
+    for (const { errorOccurred, registration } of syncResults) {
+      if (!errorOccurred && registration.active && registration.storeId) {
+        acknowledgedIds.add(registration.storeId);
+      }
+    }
 
     activeReminderRegistrations.forEach((registration) => {
       const currentTypeState = resettedActiveTypes[registration.typeKey];
@@ -444,12 +489,11 @@ export const syncWasteReminderSettingsWithServer = async (
       }
     });
 
+    const serverSyncPayload = { ...payload, activeReminderRegistrations };
     return {
       activeTypes: resettedActiveTypes,
-      serverSyncPayload: {
-        ...payload,
-        activeReminderRegistrations
-      },
+      acknowledgedActiveRegistrations: acknowledgedActiveRegistrations(serverSyncPayload),
+      serverSyncPayload,
       success: !errorOccurred
     };
   }
@@ -471,10 +515,13 @@ export const syncWasteReminderSettingsWithServer = async (
       resettedActiveTypes[typeKey] = { active: isActive };
 
       if (isActive && newIdToStore) {
-        resettedActiveTypes[typeKey].storeId = newIdToStore as string | number;
+        const acknowledgedId = newIdToStore as string | number;
+        resettedActiveTypes[typeKey].storeId = acknowledgedId;
+        acknowledgedIds.add(acknowledgedId);
       }
 
       if (isActive && !newIdToStore) {
+        resettedActiveTypes[typeKey].storeId = storeId;
         errorOccurred = true;
       }
 
@@ -485,12 +532,11 @@ export const syncWasteReminderSettingsWithServer = async (
     })
   );
 
+  const serverSyncPayload = { ...payload, activeTypes: resettedActiveTypes };
   return {
     activeTypes: resettedActiveTypes,
-    serverSyncPayload: {
-      ...payload,
-      activeTypes: resettedActiveTypes
-    },
+    acknowledgedActiveRegistrations: acknowledgedActiveRegistrations(serverSyncPayload),
+    serverSyncPayload,
     success: !errorOccurred
   };
 };

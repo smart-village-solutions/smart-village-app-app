@@ -624,6 +624,7 @@ export const WasteCollectionSettingsScreen = () => {
     });
 
     const scheduling = await scheduleWasteReminderNotifications({
+      hasInAppPermission: getInAppPermission,
       hasMoreReminders: schedule.hasMoreReminders,
       localCoverageUntil: schedule.localCoverageUntil,
       reminders: schedule.reminders,
