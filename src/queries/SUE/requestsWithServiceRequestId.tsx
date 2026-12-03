@@ -11,7 +11,7 @@ export const requestsWithServiceRequestId = async (serviceRequestId: number) => 
   const result = await fetch(sueRequestsUrlWithServiceId, sueFetchObj);
 
   if (!result.ok || result.status === 204) {
-    return { status: result.status };
+    throw new Error(`SUE report lookup failed with HTTP ${result.status}`);
   }
 
   const response = await result.json();

@@ -3,6 +3,7 @@ import { File } from 'expo-file-system';
 import { SUE_STATUS_SOURCE } from '../../../src/config';
 import { addToStore, fetchSueEndpoints, readFromStore } from '../../../src/helpers';
 import { myRequests, postRequests } from '../../../src/queries/SUE/requests';
+import { requestsWithServiceRequestId } from '../../../src/queries/SUE/requestsWithServiceRequestId';
 
 jest.mock('../../../src/helpers', () => ({
   ...jest.requireActual('../../../src/helpers/sueHelper'),
@@ -19,6 +20,19 @@ const storedReport = (overrides = {}) => ({
 });
 
 const persistedReports = () => JSON.parse((addToStore as jest.Mock).mock.calls.at(-1)[1] as string);
+
+it.each([204, 503])('rejects a report detail lookup with HTTP %s', async (status) => {
+  (fetchSueEndpoints as jest.Mock).mockResolvedValue({
+    sueRequestsUrlWithServiceId: 'https://example.test/sue/requests/123'
+  });
+  const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue(new Response(null, { status }));
+
+  try {
+    await expect(requestsWithServiceRequestId(123)).rejects.toThrow(`HTTP ${status}`);
+  } finally {
+    fetchSpy.mockRestore();
+  }
+});
 
 describe('SUE myRequests status handling', () => {
   let fetchSpy: jest.SpyInstance;
