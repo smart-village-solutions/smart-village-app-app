@@ -474,6 +474,71 @@ describe('scheduleWasteReminderNotifications', () => {
     });
   });
 
+  it('keeps saved types and coverage consistent when a later mixed replacement cannot be stored', async () => {
+    const now = new Date('2026-06-08T00:00:00');
+    const firstAt = new Date('2026-06-09T09:00:00');
+    const secondAt = new Date('2026-06-10T09:00:00');
+    const mixed = (reminderAt: Date, pickupDate: string) =>
+      createReminder({
+        id: `waste:${reminderAt.toISOString()}:glass,paper:${pickupDate}`,
+        pickupDates: [pickupDate],
+        reminderAt,
+        wasteTypes: ['glass', 'paper']
+      });
+    const first = mixed(firstAt, '2026-06-10');
+    const second = mixed(secondAt, '2026-06-11');
+    const payload = createServerSyncPayload({
+      notificationSettings: { paper: true, glass: true },
+      usedTypeKeys: ['paper', 'glass']
+    });
+    await scheduleWasteReminderNotifications({
+      now,
+      localCoverageUntil: secondAt,
+      reminders: [first, second],
+      serverSyncPayload: payload,
+      serverSyncStatus: 'synced'
+    });
+    const originalId = `scheduled-${first.id}`;
+    const cancel = jest.mocked(Notifications.cancelScheduledNotificationAsync);
+    const originalCancel = cancel.getMockImplementation()!;
+    cancel.mockImplementation(async (id) => {
+      if (id === originalId) {
+        jest.mocked(AsyncStorage.setItem).mockRejectedValueOnce(new Error('Storage unavailable'));
+      }
+      return originalCancel(id);
+    });
+
+    try {
+      await expect(
+        scheduleWasteReminderNotifications({
+          now,
+          reminders: [],
+          scheduleReason: 'no-pickup-dates',
+          serverSyncPayload: { ...payload, notificationSettings: { paper: true, glass: false } }
+        })
+      ).rejects.toThrow('Storage unavailable');
+    } finally {
+      cancel.mockImplementation(originalCancel);
+    }
+
+    const replacementKey = `waste:${firstAt.toISOString()}:paper:2026-06-10`;
+    expect(await parseStoredReminderState()).toMatchObject({
+      localCoverageUntil: secondAt.toISOString(),
+      scheduledNotificationIds: [`scheduled-${second.id}`, `scheduled-${replacementKey}`],
+      scheduledReminderKeys: [second.id, replacementKey],
+      scheduling: { status: 'waiting-for-data' },
+      serverSyncPayload: { notificationSettings: { paper: true, glass: false } },
+      serverSyncStatus: 'pending'
+    });
+    expect(cancel).toHaveBeenCalledWith(originalId);
+    expect(cancel).not.toHaveBeenCalledWith(`scheduled-${second.id}`);
+    await rescheduleWasteReminderNotificationsFromLocalState({ now });
+    expect(mockScheduledNotifications.map(({ content }) => content.data.wasteTypes)).toEqual([
+      ['paper'],
+      ['paper']
+    ]);
+  });
+
   it('withdraws synced coverage if a future native notification has disappeared while data is missing', async () => {
     const now = new Date('2026-06-08T00:00:00');
     const reminderAt = new Date('2026-06-09T09:00:00');

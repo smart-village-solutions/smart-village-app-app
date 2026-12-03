@@ -11,7 +11,7 @@ import { ensurePushNotificationToken } from '../../src/pushNotifications/Permiss
 import {
   getWasteReminderOwnerKey,
   markWasteReminderServerSyncSynced,
-  preserveDisabledWasteReminderStoreIds,
+  preserveWasteReminderStoreIds,
   readWasteReminderLocalState,
   readWasteReminderPendingServerDeletions,
   WasteReminderServerSyncPayload,
@@ -115,7 +115,7 @@ describe('registration receipts after a newer local save', () => {
       activeTypes: { paper: { active: true, storeId: 123 } }
     };
     const disabled = { ...makePayload(false, false), activeTypes: { paper: { active: true } } };
-    await save(preserveDisabledWasteReminderStoreIds(disabled, previous));
+    await save(preserveWasteReminderStoreIds(disabled, previous));
     globalThis.fetch = jest.fn().mockResolvedValue({ ok: true, status: 204 });
 
     await withCurrentWasteReminderServerSync({ payload: disabled, ownerKey }, (mode, payload) =>
@@ -147,7 +147,7 @@ describe('registration receipts after a newer local save', () => {
     const state = await readWasteReminderLocalState();
     expect(state).toMatchObject({ serverSyncPayload: active, serverSyncStatus: 'pending' });
     const disabled = makePayload(false, false);
-    await save(preserveDisabledWasteReminderStoreIds(disabled, state?.serverSyncPayload));
+    await save(preserveWasteReminderStoreIds(disabled, state?.serverSyncPayload));
     await withCurrentWasteReminderServerSync({ payload: disabled, ownerKey }, (mode, payload) =>
       syncWasteReminderSettingsWithServer(payload, undefined, mode)
     );
@@ -195,6 +195,99 @@ describe('registration receipts after a newer local save', () => {
         'https://example.test/notification/wastes/999.json?token=push-token'
       ]);
       expect(sync).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([false, true])(
+    'keeps a successful registration ID when newer coverage supersedes its POST (flexible %p)',
+    async (flexible) => {
+      const active = makePayload(true, flexible);
+      await save(active);
+
+      let finishPost!: (response: unknown) => void;
+      let postStarted!: () => void;
+      const started = new Promise<void>((resolve) => {
+        postStarted = resolve;
+      });
+      const fetch = jest
+        .fn()
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              finishPost = resolve;
+              postStarted();
+            })
+        )
+        .mockResolvedValueOnce({ ok: false, status: 503 })
+        .mockResolvedValueOnce({ ok: true, status: 204 });
+      globalThis.fetch = fetch;
+
+      const syncing = withCurrentWasteReminderServerSync(
+        { payload: active, ownerKey },
+        async (mode, payload) => {
+          const result = await syncWasteReminderSettingsWithServer(payload, undefined, mode);
+          await markWasteReminderServerSyncSynced(result.serverSyncPayload, payload, ownerKey, {
+            value: undefined
+          });
+          return result;
+        }
+      );
+      await Promise.race([
+        started,
+        syncing.then(() => {
+          if (!finishPost) throw new Error('The initial POST was skipped');
+        })
+      ]);
+      const coverage = new Date('2026-07-01T08:00:00Z');
+      const priorState = (await readWasteReminderLocalState())!;
+      await writeWasteReminderLocalState({
+        ...priorState,
+        localCoverageUntil: coverage.toISOString(),
+        scheduledNotificationIds: ['new-native-alarm'],
+        serverSyncMode: 'coverage-only'
+      });
+      finishPost({ ok: true, json: async () => ({ id: 123 }) });
+      await syncing;
+
+      const state = await readWasteReminderLocalState();
+      expect(state).toMatchObject({
+        localCoverageUntil: coverage.toISOString(),
+        scheduledNotificationIds: ['new-native-alarm'],
+        serverSyncMode: 'coverage-only',
+        serverSyncStatus: 'pending',
+        serverSyncPayload: flexible
+          ? { activeReminderRegistrations: [{ storeId: 123, active: true }] }
+          : { activeTypes: { paper: { storeId: 123, active: true } } }
+      });
+      expect(
+        await readWasteReminderPendingServerDeletions(await getWasteReminderOwnerKey())
+      ).toEqual([]);
+      await withCurrentWasteReminderServerSync(
+        { payload: active, ownerKey, coverage },
+        (mode, payload) => syncWasteReminderSettingsWithServer(payload, coverage, mode)
+      );
+
+      const disabled = makePayload(false, flexible);
+      await save(
+        preserveWasteReminderStoreIds(
+          disabled,
+          (
+            await readWasteReminderLocalState()
+          )?.serverSyncPayload
+        )
+      );
+      await withCurrentWasteReminderServerSync({ payload: disabled, ownerKey }, (mode, payload) =>
+        syncWasteReminderSettingsWithServer(payload, undefined, mode)
+      );
+      expect(fetch.mock.calls.map(([, request]) => request.method)).toEqual([
+        'POST',
+        'POST',
+        'DELETE'
+      ]);
+      expect(fetch).toHaveBeenLastCalledWith(
+        'https://example.test/notification/wastes/123.json?token=push-token',
+        expect.objectContaining({ method: 'DELETE' })
+      );
     }
   );
 

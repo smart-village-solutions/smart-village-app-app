@@ -240,7 +240,7 @@ export const matchesWasteReminderServerSync = (
   (!coverage || _isEqual(getWasteReminderCoverage(currentState), coverage.value)) &&
   _isEqual(currentState?.serverSyncPayload, JSON.parse(JSON.stringify(payload)));
 
-export const preserveDisabledWasteReminderStoreIds = (
+export const preserveWasteReminderStoreIds = (
   payload: WasteReminderServerSyncPayload,
   previous?: WasteReminderServerSyncPayload
 ): WasteReminderServerSyncPayload => {
@@ -250,7 +250,6 @@ export const preserveDisabledWasteReminderStoreIds = (
     return {
       ...payload,
       activeReminderRegistrations: payload.activeReminderRegistrations.map((registration) => {
-        if (registration.active) return registration;
         const previousRegistration = previous.activeReminderRegistrations?.find(
           ({ typeKey, slotId }) =>
             typeKey === registration.typeKey && slotId === registration.slotId
@@ -267,9 +266,9 @@ export const preserveDisabledWasteReminderStoreIds = (
       ...Object.fromEntries(
         payload.usedTypeKeys.flatMap((typeKey) => {
           const storeId = previous.activeTypes[typeKey]?.storeId;
-          if (payload.notificationSettings[typeKey] || !storeId) return [];
+          if (!storeId) return [];
 
-          return [[typeKey, { ...payload.activeTypes[typeKey], active: false, storeId }]];
+          return [[typeKey, { active: !!payload.notificationSettings[typeKey], storeId }]];
         })
       )
     }

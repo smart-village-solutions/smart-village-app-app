@@ -54,8 +54,13 @@ Erinnerungen der bisherigen Adresse. Sind nach der Bereinigung keine lokalen
 Abholerinnerungen mehr vorhanden, plant die App die bekannten Abholungen ein
 und meldet dafür Abdeckung je Abfallart.
 Bewusst deaktivierte Abfallarten werden aus gemeinsamen Meldungen entfernt,
-sobald der Ersatz bestätigt und gespeichert ist. Fällt bestätigte Abdeckung
-weg, kann der Server wieder zustellen. Der angezeigte Bestand kann
+sobald der Ersatz bestätigt ist und die App die neue Alarm-ID zusammen mit
+den Einstellungen und der dazugehörigen Abdeckung gespeichert hat. Ändert
+sich die Abdeckung während der Server-Synchronisierung, speichert die App
+die bestätigte Registrierungs-ID für weiterhin aktive Einträge und
+synchronisiert die aktuelle Abdeckung beim nächsten Versuch. Fällt
+bestätigte Abdeckung weg, kann der Server wieder zustellen. Der angezeigte
+Bestand kann
 mehrere Slots pro Abfuhr, Termine des Folgejahrs und bei begrenzter lokaler
 Abdeckung bis zu zwei Hinweise zur Aktualisierung umfassen.
 
