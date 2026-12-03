@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { DeviceEventEmitter } from 'react-native';
 
@@ -8,6 +9,8 @@ import {
   updatePushToken
 } from '../../src/pushNotifications/PermissionHandling';
 import { handleIncomingToken } from '../../src/pushNotifications/TokenHandling';
+import { withCurrentWasteReminderServerSync } from '../../src/pushNotifications/WasteReminder';
+import { writeWasteReminderLocalState } from '../../src/pushNotifications/WasteReminderLocalStorage';
 import { clearWasteReminderLocalNotifications } from '../../src/pushNotifications/WasteReminderLocalNotifications';
 
 jest.mock('expo-constants', () => ({
@@ -79,7 +82,7 @@ describe('setInAppPermission', () => {
     jest.clearAllMocks();
   });
 
-  it('clears local waste reminder notifications before storing a successful push opt-out', async () => {
+  it('stores a successful push opt-out before clearing local waste reminders', async () => {
     (readFromStore as jest.Mock).mockResolvedValue(true);
     (handleIncomingToken as jest.Mock).mockResolvedValue(true);
 
@@ -88,6 +91,19 @@ describe('setInAppPermission', () => {
     expect(handleIncomingToken).toHaveBeenCalledWith(undefined);
     expect(clearWasteReminderLocalNotifications).toHaveBeenCalledTimes(1);
     expect(addToStore).toHaveBeenCalledWith('IN_APP_PERMISSION', false);
+    expect(jest.mocked(addToStore).mock.invocationCallOrder[0]).toBeLessThan(
+      jest.mocked(clearWasteReminderLocalNotifications).mock.invocationCallOrder[0]
+    );
+  });
+
+  it('clears local reminders when storing a successful opt-out fails', async () => {
+    const error = new Error('storage failed');
+    jest.mocked(readFromStore).mockResolvedValue(true);
+    jest.mocked(handleIncomingToken).mockResolvedValue(true);
+    jest.mocked(addToStore).mockRejectedValueOnce(error);
+
+    await expect(setInAppPermission(false)).rejects.toThrow(error);
+    expect(clearWasteReminderLocalNotifications).toHaveBeenCalledTimes(1);
   });
 
   it('keeps local waste reminders when server token removal fails and opt-out is reverted', async () => {
@@ -321,5 +337,126 @@ describe('push token refresh and opt-out ordering', () => {
     await expect(updatePushToken({ data: 'native', type: 'ios' })).rejects.toThrow('offline');
     await expect(setInAppPermission(false)).resolves.toBe(true);
     expect(handleIncomingToken).toHaveBeenCalledWith(undefined);
+  });
+});
+
+describe('waste reminder sync ordering', () => {
+  const payload = {
+    activeTypes: { paper: { active: true } },
+    notificationSettings: { paper: true },
+    reminderTime: '2000-01-01T08:00:00.000Z',
+    usedTypeKeys: ['paper']
+  };
+  const ownerKey = 'anonymous';
+  const saveCoverage = (date: Date) =>
+    writeWasteReminderLocalState({
+      localCoverageUntil: date.toISOString(),
+      ownerKey,
+      scheduledNotificationIds: [],
+      scheduledReminderKeys: [],
+      serverSyncPayload: payload,
+      serverSyncStatus: 'pending'
+    });
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    jest.mocked(readFromStore).mockResolvedValue(true);
+    const stored = new Map<string, string>();
+    jest.mocked(AsyncStorage.getItem).mockImplementation(async (key) => stored.get(key) ?? null);
+    jest.mocked(AsyncStorage.setItem).mockImplementation(async (key, value) => {
+      stored.set(key, value);
+    });
+    jest.mocked(AsyncStorage.removeItem).mockImplementation(async (key) => {
+      stored.delete(key);
+    });
+  });
+
+  it('sends the newest cutoff last and skips a stale queued request', async () => {
+    const first = new Date('2026-06-09T07:00:00.000Z');
+    const latest = new Date('2026-07-09T07:00:00.000Z');
+    await saveCoverage(first);
+    let finishFirst!: () => void;
+    let signalStart!: () => void;
+    const started = new Promise<void>((resolve) => {
+      signalStart = resolve;
+    });
+    const firstWrite = withCurrentWasteReminderServerSync(
+      { payload, ownerKey, coverage: first },
+      async () => {
+        await new Promise<void>((resolve) => {
+          finishFirst = resolve;
+          signalStart();
+        });
+      }
+    );
+    await Promise.race([
+      started,
+      firstWrite.then(() => {
+        if (!finishFirst) throw new Error('The first write was skipped');
+      })
+    ]);
+
+    await saveCoverage(latest);
+    const latestWrite = jest.fn(async () => undefined);
+    const staleWrite = jest.fn(async () => undefined);
+    const writingLatest = withCurrentWasteReminderServerSync(
+      { payload, ownerKey, coverage: latest },
+      latestWrite
+    );
+    const writingStale = withCurrentWasteReminderServerSync(
+      { payload, ownerKey, coverage: first },
+      staleWrite
+    );
+    expect(latestWrite).not.toHaveBeenCalled();
+    finishFirst();
+
+    await Promise.all([firstWrite, writingLatest, writingStale]);
+    expect(latestWrite).toHaveBeenCalledTimes(1);
+    expect(staleWrite).not.toHaveBeenCalled();
+  });
+
+  it('finishes an in-flight write before opt-out and skips any write queued behind opt-out', async () => {
+    const coverage = new Date('2026-06-09T07:00:00.000Z');
+    await saveCoverage(coverage);
+    let allowed = true;
+    const operations: string[] = [];
+    jest.mocked(readFromStore).mockImplementation(async () => allowed);
+    jest.mocked(addToStore).mockImplementation(async (_key, value) => {
+      allowed = value;
+    });
+    jest.mocked(handleIncomingToken).mockImplementation(async () => {
+      operations.push('opt-out');
+      return true;
+    });
+
+    let finishWrite!: () => void;
+    let signalStart!: () => void;
+    const started = new Promise<void>((resolve) => {
+      signalStart = resolve;
+    });
+    const snapshot = { payload, ownerKey, coverage };
+    const firstWrite = withCurrentWasteReminderServerSync(snapshot, async () => {
+      await new Promise<void>((resolve) => {
+        finishWrite = resolve;
+        signalStart();
+      });
+      operations.push('finished write');
+    });
+    await Promise.race([
+      started,
+      firstWrite.then(() => {
+        if (!finishWrite) throw new Error('The first write was skipped');
+      })
+    ]);
+
+    const disable = setInAppPermission(false);
+    const queuedWrite = jest.fn(async () => undefined);
+    const later = withCurrentWasteReminderServerSync(snapshot, queuedWrite);
+    expect(operations).toEqual([]);
+
+    finishWrite();
+    await Promise.all([firstWrite, disable, later]);
+    expect(operations).toEqual(['finished write', 'opt-out']);
+    expect(queuedWrite).not.toHaveBeenCalled();
   });
 });
