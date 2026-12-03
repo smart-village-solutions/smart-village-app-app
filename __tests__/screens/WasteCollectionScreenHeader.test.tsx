@@ -25,6 +25,10 @@ jest.mock('expo-router/react-navigation', () => ({
   useFocusEffect: jest.fn()
 }));
 
+jest.mock('../../src/NetworkProvider', () => ({
+  NetworkContext: jest.requireActual('react').createContext({})
+}));
+
 jest.mock('../../src/helpers/calendarHelper', () => ({
   setupLocales: jest.fn()
 }));

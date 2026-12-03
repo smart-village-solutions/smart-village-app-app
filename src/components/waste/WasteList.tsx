@@ -1,5 +1,5 @@
 import React, { useContext } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { RefreshControlProps, StyleSheet, View } from 'react-native';
 
 import { SettingsContext } from '../../SettingsProvider';
 import { normalize } from '../../config';
@@ -10,10 +10,17 @@ type WasteListProps = {
   data: any[];
   ListHeaderComponent: JSX.Element;
   query: string;
+  refreshControl?: React.ReactElement<RefreshControlProps>;
   selectedTypes: Record<string, any>;
 };
 
-export const WasteList = ({ data, ListHeaderComponent, query, selectedTypes }: WasteListProps) => {
+export const WasteList = ({
+  data,
+  ListHeaderComponent,
+  query,
+  refreshControl,
+  selectedTypes
+}: WasteListProps) => {
   const { globalSettings } = useContext(SettingsContext);
   const { settings = {} } = globalSettings;
   const { feedbackFooter, wasteAddresses = {} } = settings;
@@ -39,6 +46,7 @@ export const WasteList = ({ data, ListHeaderComponent, query, selectedTypes }: W
       ListFooterComponent={ListFooterComponent}
       ListHeaderComponent={ListHeaderComponent}
       query={query}
+      refreshControl={refreshControl}
       queryVariables={{ usedTypes: selectedTypes, groupKey: 'listDate' }}
       sectionByDate
     />
