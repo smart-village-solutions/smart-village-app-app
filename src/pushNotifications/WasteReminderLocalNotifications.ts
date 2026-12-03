@@ -1411,20 +1411,19 @@ const applyDisabledWasteReminderTypes = async ({
     await cancelNotificationsBestEffort(ids).catch(() => undefined);
   };
 
-  for (const {
+  const reconcileReminder = async ({
     content: { data },
     identifier
-  } of candidates) {
+  }: Notifications.NotificationRequest) => {
     const types = getStringValues(data?.wasteTypes);
-    if (!types.some((type) => disabledTypes.has(type))) continue;
+    if (!types.some((type) => disabledTypes.has(type))) return;
 
     const retainedTypes = types.filter((type) => !disabledTypes.has(type));
     if (!retainedTypes.length) {
       fullyDisabledIds.push(identifier);
-      continue;
+      return;
     }
 
-    // Keep at most one extra native alarm while replacing mixed reminders.
     const replaced = await retainMixedWasteReminder({
       data,
       now,
@@ -1441,10 +1440,14 @@ const applyDisabledWasteReminderTypes = async ({
       streetName,
       wasteTypesData
     });
-    if (!replaced) continue;
+    if (replaced) await retireReminders([identifier]);
+  };
 
-    await retireReminders([identifier]);
-  }
+  // Finish each replacement before scheduling the next to limit extra native alarms.
+  await candidates.reduce(
+    (previous, reminder) => previous.then(() => reconcileReminder(reminder)),
+    Promise.resolve()
+  );
 
   if (fullyDisabledIds.length) await retireReminders(fullyDisabledIds);
   return retainedState;
