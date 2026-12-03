@@ -92,22 +92,21 @@ export const myRequests = async ({
         (!item.lastStatusCheck || now - item.lastStatusCheck > STATUS_TTL_MS);
 
       if (shouldRefreshStatus) {
-        try {
-          const onlineReport = await requestsWithServiceRequestId(item.serviceRequestId);
-          const isSuccessfulLookup =
-            !!onlineReport &&
-            typeof onlineReport === 'object' &&
-            typeof onlineReport.status !== 'number';
+        // A failed background lookup leaves the saved status available for the next refresh.
+        const onlineReport = await requestsWithServiceRequestId(item.serviceRequestId).catch(
+          () => undefined
+        );
+        const isSuccessfulLookup =
+          !!onlineReport &&
+          typeof onlineReport === 'object' &&
+          typeof onlineReport.status !== 'number';
 
-          if (isSuccessfulLookup) {
-            if (typeof onlineReport.status === 'string' && onlineReport.status.trim()) {
-              item.statusSource = SUE_STATUS_SOURCE.API;
-              item.status = onlineReport.status;
-            }
-            item.lastStatusCheck = now;
+        if (isSuccessfulLookup) {
+          if (typeof onlineReport.status === 'string' && onlineReport.status.trim()) {
+            item.statusSource = SUE_STATUS_SOURCE.API;
+            item.status = onlineReport.status;
           }
-        } catch (e) {
-          console.error(`Error fetching status for ${item.serviceRequestId}`, e);
+          item.lastStatusCheck = now;
         }
       }
 

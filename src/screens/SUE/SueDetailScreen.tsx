@@ -14,6 +14,7 @@ import { useReadAloudScrollContentContainerStyle } from '../../ReadAloudAvailabi
 import {
   BoldText,
   Button,
+  EmptyMessage,
   HtmlView,
   ImageSection,
   LoadingContainer,
@@ -88,6 +89,11 @@ export const SueDetailScreen = ({ navigation, route }: StackScreenProps<any>) =>
 
   const details =
     query === QUERY_TYPES.SUE.REQUESTS_WITH_SERVICE_REQUEST_ID ? data : route.params?.details;
+
+  if (!details) {
+    return <EmptyMessage title={texts.empty.content} />;
+  }
+
   const {
     address,
     description,

@@ -8,7 +8,13 @@ export const requestsWithServiceRequestId = async (serviceRequestId: number) => 
     serviceRequestId
   );
 
-  const response = await (await fetch(`${sueRequestsUrlWithServiceId}`, sueFetchObj)).json();
+  const result = await fetch(sueRequestsUrlWithServiceId, sueFetchObj);
+
+  if (!result.ok || result.status === 204) {
+    throw new Error(`SUE report lookup failed with HTTP ${result.status}`);
+  }
+
+  const response = await result.json();
 
   // convert media_url to JSON, as it is returned as a string by the API
   if (response?.media_url) {

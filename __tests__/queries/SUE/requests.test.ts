@@ -12,10 +12,6 @@ jest.mock('../../../src/helpers', () => ({
   readFromStore: jest.fn()
 }));
 
-jest.mock('../../../src/queries/SUE/requestsWithServiceRequestId', () => ({
-  requestsWithServiceRequestId: jest.fn()
-}));
-
 const storedReport = (overrides = {}) => ({
   serviceRequestId: 123,
   status: 'Unbearbeitet',
@@ -25,11 +21,29 @@ const storedReport = (overrides = {}) => ({
 
 const persistedReports = () => JSON.parse((addToStore as jest.Mock).mock.calls.at(-1)[1] as string);
 
+it.each([204, 503])('rejects a report detail lookup with HTTP %s', async (status) => {
+  (fetchSueEndpoints as jest.Mock).mockResolvedValue({
+    sueRequestsUrlWithServiceId: 'https://example.test/sue/requests/123'
+  });
+  const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue(new Response(null, { status }));
+
+  try {
+    await expect(requestsWithServiceRequestId(123)).rejects.toThrow(`HTTP ${status}`);
+  } finally {
+    fetchSpy.mockRestore();
+  }
+});
+
 describe('SUE myRequests status handling', () => {
+  let fetchSpy: jest.SpyInstance;
+
   beforeEach(() => {
     jest.clearAllMocks();
     jest.spyOn(Date, 'now').mockReturnValue(1_000_000);
-    (requestsWithServiceRequestId as jest.Mock).mockResolvedValue({});
+    (fetchSueEndpoints as jest.Mock).mockResolvedValue({
+      sueRequestsUrlWithServiceId: 'https://example.test/sue/requests/123'
+    });
+    fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue(new Response('{}'));
   });
 
   afterEach(() => {
@@ -60,9 +74,7 @@ describe('SUE myRequests status handling', () => {
 
   it('always exposes and persists a status supplied by the API', async () => {
     (readFromStore as jest.Mock).mockResolvedValue(JSON.stringify([storedReport()]));
-    (requestsWithServiceRequestId as jest.Mock).mockResolvedValue({
-      status: 'TICKET_STATUS_IN_PROCESS'
-    });
+    fetchSpy.mockResolvedValue(new Response('{"status":"TICKET_STATUS_IN_PROCESS"}'));
 
     const [report] = await myRequests({ showInternalPendingStatus: false });
 
@@ -75,7 +87,7 @@ describe('SUE myRequests status handling', () => {
 
   it('promotes a same-text API status to API provenance', async () => {
     (readFromStore as jest.Mock).mockResolvedValue(JSON.stringify([storedReport()]));
-    (requestsWithServiceRequestId as jest.Mock).mockResolvedValue({ status: 'Unbearbeitet' });
+    fetchSpy.mockResolvedValue(new Response('{"status":"Unbearbeitet"}'));
 
     const [report] = await myRequests({ showInternalPendingStatus: false });
 
@@ -85,12 +97,41 @@ describe('SUE myRequests status handling', () => {
 
   it('does not treat numeric API errors as workflow statuses or successful checks', async () => {
     (readFromStore as jest.Mock).mockResolvedValue(JSON.stringify([storedReport()]));
-    (requestsWithServiceRequestId as jest.Mock).mockResolvedValue({ status: 404 });
+    fetchSpy.mockResolvedValue(new Response('{"status":404}'));
 
     await myRequests({ showInternalPendingStatus: false });
 
     expect(persistedReports()[0]).not.toHaveProperty('lastStatusCheck');
     expect(persistedReports()[0].status).toBe('Unbearbeitet');
+  });
+
+  it.each([
+    { label: 'an empty response', body: '', status: 200 },
+    { label: 'no content', body: null, status: 204 },
+    { label: 'an empty HTTP error', body: '', status: 404 },
+    { label: 'truncated JSON', body: '{"status":', status: 200 },
+    { label: 'an HTTP error with a status payload', body: '{"status":"new"}', status: 503 }
+  ])('keeps the previous status without a console error on $label', async ({ body, status }) => {
+    (readFromStore as jest.Mock).mockResolvedValue(
+      JSON.stringify([
+        storedReport({ status: 'TICKET_STATUS_IN_PROCESS', statusSource: SUE_STATUS_SOURCE.API }),
+        storedReport({ serviceRequestId: 456 })
+      ])
+    );
+    fetchSpy
+      .mockResolvedValueOnce(new Response(body, { status }))
+      .mockResolvedValueOnce(new Response('{"status":"TICKET_STATUS_IN_PROCESS"}'));
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    const reports = await myRequests();
+
+    expect(reports.map((report) => report.status)).toEqual([
+      'TICKET_STATUS_IN_PROCESS',
+      'TICKET_STATUS_IN_PROCESS'
+    ]);
+    expect(persistedReports()[0]).not.toHaveProperty('lastStatusCheck');
+    expect(persistedReports()[1].lastStatusCheck).toBe(1_000_000);
+    expect(consoleError).not.toHaveBeenCalled();
   });
 });
 
