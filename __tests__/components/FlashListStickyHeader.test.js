@@ -42,4 +42,11 @@ it('pins a date only when its row reaches the top of a list below other content'
   scrollTo(150);
   expect(screen.getByTestId('pinned-date')).toHaveTextContent('10.11.');
   expect(screen.getAllByText('11.11.')).toHaveLength(1);
+
+  scrollTo(-40);
+  expect(screen.queryByTestId('pinned-date')).toBeNull();
+  expect(screen.getByText('Event A')).toBeVisible();
+
+  scrollTo(0);
+  expect(screen.getByText('Event A')).toBeVisible();
 });
