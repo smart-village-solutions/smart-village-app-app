@@ -301,7 +301,7 @@ export const MapLibre = ({
   // Build a MapLibre `case` expression for label halo color:
   // active pins (iconName contains 'Active') get labelBackgroundActiveColor, others get labelBackgroundColor.
   const markerLabelHaloColor = useMemo(() => {
-    if (!showMarkerLabels) return undefined;
+    if (!showMarkerLabels || !labelStyles) return undefined;
 
     const { labelBackgroundColor: bg, labelBackgroundActiveColor: bgActive } = labelStyles as {
       labelBackgroundColor?: string;
