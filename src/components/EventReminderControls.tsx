@@ -56,6 +56,7 @@ import {
   getEventReminderPermission,
   pauseEventCategorySubscription,
   pauseEventReminder,
+  pauseEventRemindersForEvent,
   readEventReminderSettings,
   saveEventCategorySubscription,
   saveEventReminder,
@@ -94,21 +95,37 @@ const formatDate = (date: string) => date.split('-').reverse().join('.');
 const formatOccurrence = ({ date, time }: EventOccurrence) =>
   `${formatDate(date)}, ${time ?? copy.noTime}`;
 
-const describeReminder = ({ occurrence, rule, status }: SingleEventReminder) =>
-  status === 'scheduled'
-    ? copy.scheduled(formatTime(getReminderTimestamp(occurrence, rule)))
-    : copy[status];
-
 const defaultRule = defaultEventReminderRule;
 const maxEventLeadDays = 14;
 
-const presetRule = (occurrence: EventOccurrence, leadDays: number): EventReminderRule => {
+const presetRule = (occurrence: EventOccurrence, leadDays: number): RelativeEventReminderRule => {
   if (leadDays !== 0 || !occurrence.time) return { kind: 'relative', leadDays };
   const start = eventLocalTimestamp(occurrence.date, occurrence.time);
   const midnight = eventLocalTimestamp(occurrence.date, '00:00');
   const { time } = getEventLocalDateTime(Math.max(midnight, start - 60 * 60 * 1000));
   return { kind: 'relative', leadDays, time };
 };
+
+const initialSingleRule = (occurrence?: EventOccurrence, reminder?: SingleEventReminder) => {
+  if (reminder) return reminder.rule;
+  if (
+    occurrence &&
+    !isValidReminderTimestamp(occurrence, getReminderTimestamp(occurrence, defaultRule))
+  ) {
+    return presetRule(occurrence, 0);
+  }
+  return defaultRule;
+};
+
+const getSingleLeadDays = (occurrence: EventOccurrence, rule: EventReminderRule) => {
+  if (rule.kind === 'relative') return rule.leadDays;
+  const { date } = getEventLocalDateTime(rule.timestamp);
+  const days = (Date.parse(occurrence.date) - Date.parse(date)) / 86_400_000;
+  return days >= 0 ? days : undefined;
+};
+
+const isActiveSingle = (reminder?: SingleEventReminder) =>
+  !!reminder && reminder.status !== 'elapsed' && reminder.status !== 'paused';
 
 type ListNavigation = React.ComponentProps<typeof TextListItem>['navigation'];
 const emptySingles: EventReminderSettingsState['singles'] = {};
@@ -141,6 +158,7 @@ const useEventReminders = ({ singleEnabled, categoryEnabled }: EventReminderMode
   }, []);
   return {
     settings: categoryEnabled ? settings : undefined,
+    loaded: !!settings,
     reminders: (singleEnabled ? settings?.singles : undefined) ?? emptySingles,
     readFailed,
     now
@@ -218,12 +236,14 @@ const notifyPermissionMissing = (permission: MissingPermission, navigation: List
 };
 
 type BookmarkEditor = {
-  isNew: boolean;
   occurrences: EventOccurrence[];
   reminders: EventReminderSettingsState['singles'];
   listsWithoutArrows?: boolean;
   readFailed: boolean;
-  remove: () => void;
+  loaded: boolean;
+  remove: () => Promise<void>;
+  removeLabel: string;
+  removeConfirmation: string;
 };
 
 type EditorProps = {
@@ -236,7 +256,6 @@ type EditorProps = {
   settings?: EventReminderSettingsState;
   navigation: ListNavigation;
   close: () => void;
-  presentation?: 'modal' | 'category';
   bookmark?: BookmarkEditor;
   notificationsAllowed?: boolean;
 };
@@ -254,11 +273,11 @@ const useOccurrenceSelection = ({
   const occurrence = bookmark ? bookmarkOccurrence : initialOccurrence;
   const reminder =
     bookmark && occurrence ? bookmark.reminders[eventOccurrenceKey(occurrence)] : initialReminder;
-  const [rule, setRule] = useState(reminder?.rule ?? defaultRule);
+  const [rule, setRule] = useState(() => initialSingleRule(occurrence, reminder));
 
   const chooseOccurrence = (next: EventOccurrence) => {
     setBookmarkOccurrence(next);
-    setRule(bookmark?.reminders[eventOccurrenceKey(next)]?.rule ?? defaultRule);
+    setRule(initialSingleRule(next, bookmark?.reminders[eventOccurrenceKey(next)]));
     setChoosingOccurrence(false);
   };
 
@@ -317,68 +336,60 @@ const useCategorySelection = ({
 
 type ReminderSelection = ReturnType<typeof useOccurrenceSelection> &
   ReturnType<typeof useCategorySelection>;
-type PickerMode = 'date' | 'time';
-
 const useReminderTiming = (
   selection: ReminderSelection,
-  presentation: NonNullable<EditorProps['presentation']>,
+  presentation: 'modal' | 'category',
   clearMessage: () => void
 ) => {
   const { occurrence, categoryMode, categoryTime, rule, setCategoryTime, setRule } = selection;
-  const [{ now, picker }, setTiming] = useState<{ now: number; picker?: PickerMode }>(() => ({
-    now: Date.now()
-  }));
-  const closePicker = () =>
-    setTiming((current) => (current.picker ? { ...current, picker: undefined } : current));
+  const [now] = useState(Date.now);
+  const [picker, setPicker] = useState(false);
+  const closePicker = () => setPicker(false);
   const when =
     occurrence && !categoryMode
       ? getReminderTimestamp(occurrence, rule)
       : categoryTimeReference(now, categoryTime);
   const local = getEventLocalDateTime(when);
-  const fields = [
-    { mode: 'date', title: copy.date, label: copy.changeDate, value: formatDate(local.date) },
-    { mode: 'time', title: copy.time, label: copy.changeTime, value: local.time }
-  ] as const;
-  const visibleFields = categoryMode
-    ? fields.filter(({ mode }) => mode === 'time' && !!categoryTime)
-    : fields;
+  const showTime = presentation === 'modal' || !categoryMode || !!categoryTime;
+  const time = categoryMode && !categoryTime ? copy.categoryAutomaticTime : local.time;
 
-  const changePickedValue = (mode: PickerMode, value: Date) => {
+  const changePickedValue = (value: Date) => {
     clearMessage();
+    const { time } = getEventLocalDateTime(value.getTime());
     if (categoryMode) {
-      setCategoryTime(getEventLocalDateTime(value.getTime()).time);
-    } else if (mode === 'time' && rule.kind === 'relative') {
-      setRule({ ...rule, time: getEventLocalDateTime(value.getTime()).time });
-    } else {
-      setRule({ kind: 'absolute', timestamp: Math.floor(value.getTime() / 60000) * 60000 });
+      setCategoryTime(time);
+    } else if (occurrence) {
+      setRule({ kind: 'relative', leadDays: getSingleLeadDays(occurrence, rule) ?? 0, time });
     }
   };
 
-  const openAndroidPicker = (mode: PickerMode) => {
+  const openAndroidPicker = () => {
     DateTimePickerAndroid.open({
-      mode,
-      value: new Date(Math.max(now, when)),
+      mode: 'time',
+      value: new Date(when),
       timeZoneName: EVENT_REMINDER_TIME_ZONE,
       onDismiss: closePicker,
       onValueChange: (_, value) => {
-        changePickedValue(mode, value);
+        changePickedValue(value);
         closePicker();
       }
     });
   };
 
-  const toggleInlinePicker = (mode: PickerMode) =>
-    setTiming((current) => ({ ...current, picker: current.picker === mode ? undefined : mode }));
   const togglePicker =
     Platform.OS === 'android' && presentation === 'category'
       ? openAndroidPicker
-      : toggleInlinePicker;
+      : () => setPicker((visible) => !visible);
 
   const selectPreset = (days: number) => {
     closePicker();
     clearMessage();
     if (categoryMode) selection.setLeadDays(days);
-    else if (occurrence) setRule(presetRule(occurrence, days));
+    else if (occurrence) {
+      // Keep the chosen clock time when changing the calendar day.
+      const time = rule.kind === 'relative' ? rule.time : local.time;
+      setRule(time ? { kind: 'relative', leadDays: days, time } : presetRule(occurrence, days));
+    }
   };
 
   return {
@@ -386,7 +397,8 @@ const useReminderTiming = (
     picker,
     closePicker,
     when,
-    visibleFields,
+    showTime,
+    time,
     changePickedValue,
     openAndroidPicker,
     togglePicker,
@@ -407,13 +419,11 @@ const useReminderActions = ({
   selection,
   modes,
   details,
-  categoryPage,
   isBookmarkEditor,
   navigation,
   close
 }: Pick<EditorProps, 'modes' | 'details' | 'navigation' | 'close'> & {
   selection: ReminderSelection;
-  categoryPage: boolean;
   isBookmarkEditor: boolean;
 }) => {
   const [saving, setSaving] = useState(false);
@@ -426,22 +436,19 @@ const useReminderActions = ({
     try {
       await change();
       if (closeOnSuccess) close();
+      return true;
     } catch {
       setMessage(copy.failed);
+      return false;
     } finally {
       setSaving(false);
     }
   };
 
-  const removeLabel = categoryMode ? copy.categoryRemove : copy.remove;
-  const remove = () => {
+  const deactivate = () => {
     if (categoryMode && selectedCategory) {
-      confirmReminderChange(removeLabel, copy.categoryConfirmRemove, () =>
-        runChange(() => pauseEventCategorySubscription(selectedCategory.id, modes), !categoryPage)
-      );
-    } else if (occurrence) {
-      confirmReminderChange(removeLabel, copy.confirmRemove, () =>
-        runChange(() => pauseEventReminder(occurrence, modes))
+      confirmReminderChange(copy.categoryRemove, copy.categoryConfirmRemove, () =>
+        runChange(() => pauseEventCategorySubscription(selectedCategory.id, modes), false)
       );
     }
   };
@@ -478,7 +485,7 @@ const useReminderActions = ({
     try {
       const status = await persist(categoryRule, snapshot);
       if (status === 'permission') await explainPermission();
-      else if (status === 'scheduled' || status === 'capacity' || status === 'saved') {
+      else if (status === 'scheduled' || status === 'saved') {
         if (!keepOpen) close();
       } else setMessage(copy[status]);
     } catch {
@@ -493,9 +500,10 @@ const useReminderActions = ({
     message,
     setMessage,
     missingPermission,
+    setMissingPermission,
     save,
-    remove,
-    removeLabel,
+    deactivate,
+    runChange,
     toggleExclusion
   };
 };
@@ -656,27 +664,13 @@ const getEditorFields = ({
   const valid = categoryMode
     ? !!selection.selectedCategory
     : !!occurrence && isValidReminderTimestamp(occurrence, when, now);
-  const ruleLeadDays = rule.kind === 'relative' ? rule.leadDays : undefined;
+  const ruleLeadDays = occurrence && getSingleLeadDays(occurrence, rule);
   const invalidMessage = !choosingOccurrence && !categoryMode && !valid ? copy.invalid : undefined;
 
   return {
     valid,
     feedback: message ?? invalidMessage,
     selectedLeadDays: categoryMode ? leadDays : ruleLeadDays
-  };
-};
-
-const getEditorButtonLabels = (
-  { categoryMode, reminder }: ReminderSelection,
-  categoryActive: boolean,
-  bookmark?: BookmarkEditor
-) => {
-  const currentReminder = reminder && reminder.status !== 'elapsed';
-  const hasReminder = categoryMode ? categoryActive : !!currentReminder;
-  return {
-    saveLabel: !categoryMode && reminder?.status === 'paused' ? copy.resume : copy.save,
-    cancelLabel:
-      bookmark && (bookmark.isNew || !hasReminder) ? copy.bookmarkReminderOnly : copy.cancel
   };
 };
 
@@ -709,146 +703,72 @@ const renderPermissionNotice = (
   );
 };
 
-const renderPlanningDetails = (
-  categoryDetails: string,
-  expanded: boolean,
-  toggle: () => void,
-  { colors }: EditorTheme
-) => {
-  const DetailsIcon = expanded ? Icon.ArrowUp : Icon.ArrowDown;
+const renderReminderFooter = ({
+  actions,
+  categoryStatus,
+  categoryDetails,
+  feedback,
+  showSave,
+  valid,
+  save,
+  cancelLabel,
+  navigation,
+  close
+}: {
+  actions: ReminderActions;
+  categoryStatus?: string;
+  categoryDetails?: string;
+  feedback?: string;
+  showSave: boolean;
+  valid: boolean;
+  save: () => void;
+  cancelLabel?: string;
+  navigation: ListNavigation;
+  close: () => void;
+}) => {
+  const { saving, missingPermission } = actions;
   return (
-    <View>
-      <ListItem
-        accessibilityLabel={copy.categoryDetails}
-        accessibilityRole="button"
-        accessibilityState={{ expanded }}
-        containerStyle={[styles.field, { backgroundColor: colors.transparent }]}
-        onPress={toggle}
-        underlayColor={colors.background}
-      >
-        <WrapperRow itemsCenter style={styles.fieldContents}>
-          <ListItem.Content>
-            <RegularText small>{copy.categoryDetails}</RegularText>
-          </ListItem.Content>
-          <DetailsIcon color={colors.text} size={normalize(18)} />
-        </WrapperRow>
-      </ListItem>
-      {expanded && (
+    <WrapperHorizontal style={styles.footer}>
+      {!!categoryStatus && (
+        <RegularText small lighter accessibilityLiveRegion="polite">
+          {categoryStatus}
+        </RegularText>
+      )}
+      {!!categoryDetails && (
         <RegularText small lighter>
           {categoryDetails}
         </RegularText>
       )}
-    </View>
-  );
-};
-
-const renderReminderPreview = (categoryMode: boolean, categoryStatus: string, when: number) => {
-  if (!categoryMode) {
-    return (
-      <BoldText small accessibilityLiveRegion="polite">
-        {copy.preview(formatTime(when))}
-      </BoldText>
-    );
-  }
-  if (!categoryStatus) return null;
-  return (
-    <RegularText small lighter accessibilityLiveRegion="polite">
-      {categoryStatus}
-    </RegularText>
-  );
-};
-
-const renderReminderFooter = ({
-  selection,
-  actions,
-  theme,
-  categoryStatus,
-  categoryDetails,
-  feedback,
-  when,
-  categoryPage,
-  showRuleControls,
-  showCategoryDetails,
-  togglePlanningDetails,
-  valid,
-  save,
-  saveLabel,
-  cancelLabel,
-  navigation,
-  bookmark,
-  close
-}: {
-  selection: ReminderSelection;
-  actions: ReminderActions;
-  theme: EditorTheme;
-  categoryStatus: string;
-  categoryDetails: string;
-  feedback?: string;
-  when: number;
-  categoryPage: boolean;
-  showRuleControls: boolean;
-  showCategoryDetails: boolean;
-  togglePlanningDetails: () => void;
-  valid: boolean;
-  save: () => void;
-  saveLabel: string;
-  cancelLabel: string;
-  navigation: ListNavigation;
-  bookmark?: BookmarkEditor;
-  close: () => void;
-}) => {
-  const { categoryMode, choosingOccurrence } = selection;
-  const { saving, missingPermission } = actions;
-  return (
-    <WrapperHorizontal style={styles.footer}>
-      {!choosingOccurrence && (
-        <>
-          {renderReminderPreview(categoryMode, categoryStatus, when)}
-          {categoryPage &&
-            showRuleControls &&
-            renderPlanningDetails(
-              categoryDetails,
-              showCategoryDetails,
-              togglePlanningDetails,
-              theme
-            )}
-          {!!feedback && (
-            <RegularText small error accessibilityLiveRegion="assertive" accessibilityRole="alert">
-              {feedback}
-            </RegularText>
-          )}
-          {renderPermissionNotice(missingPermission, navigation, close)}
-          {showRuleControls && (
-            <Button
-              accessibilityHint={undefined}
-              accessibilityLabel={saveLabel}
-              disabled={saving || !valid}
-              onPress={save}
-              small={false}
-              smallest={false}
-              title={saveLabel}
-            />
-          )}
-        </>
+      {!!feedback && (
+        <RegularText small error accessibilityLiveRegion="assertive" accessibilityRole="alert">
+          {feedback}
+        </RegularText>
       )}
-      {showRuleControls && (
+      {renderPermissionNotice(missingPermission, navigation, close)}
+      {showSave && (
+        <Button
+          accessibilityHint={undefined}
+          accessibilityLabel={copy.save}
+          disabled={saving || !valid}
+          onPress={save}
+          small={false}
+          smallest={false}
+          title={copy.save}
+        />
+      )}
+      {!!cancelLabel && (
         <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel={cancelLabel}
           accessibilityState={{ disabled: saving }}
           disabled={saving}
           onPress={close}
-          style={[styles.footerLink, choosingOccurrence && styles.occurrenceFooterLink]}
+          style={[styles.footerLink, showSave && styles.footerLinkAfterSave]}
         >
           <BoldText small primary underline>
             {cancelLabel}
           </BoldText>
         </TouchableOpacity>
-      )}
-      {bookmark && !bookmark.isNew && (
-        <WrapperRow center>
-          {renderRemoveAction(copy.bookmarkRemove, bookmark.remove, saving)}
-        </WrapperRow>
       )}
     </WrapperHorizontal>
   );
@@ -861,15 +781,15 @@ const renderInlinePicker = (
   picker &&
   Platform.OS !== 'android' && (
     <DateTimePicker
-      key={picker}
-      mode={picker}
-      accessibilityLabel={picker === 'date' ? copy.changeDate : copy.changeTime}
+      mode="time"
+      accessibilityLabel={copy.changeTime}
       display="spinner"
+      style={styles.inlinePicker}
       textColor={colors.text}
       themeVariant={isDark ? 'dark' : 'light'}
       value={new Date(when)}
       timeZoneName={EVENT_REMINDER_TIME_ZONE}
-      onValueChange={(_, value) => changePickedValue(picker, value)}
+      onValueChange={(_, value) => changePickedValue(value)}
     />
   );
 
@@ -889,6 +809,7 @@ const renderScopeOptions = ({
   chooseCategory: (category: EventReminderCategory) => void;
 }) => {
   const { categoryMode, selectedCategory } = selection;
+  if (!categoryMode && !(modes.categoryEnabled && categories.length)) return null;
   return (
     <WrapperHorizontal style={styles.presets}>
       {!category && modes.singleEnabled && modes.categoryEnabled && !!categories.length && (
@@ -931,9 +852,6 @@ const renderScopeOptions = ({
               ))}
             </View>
           )}
-          <RegularText small lighter>
-            {copy.categoryUpdateHint}
-          </RegularText>
         </>
       )}
     </WrapperHorizontal>
@@ -969,13 +887,12 @@ const renderCategoryTimeOptions = (
 };
 
 const renderOccurrenceActions = (
-  { saving, removeLabel, remove, toggleExclusion }: ReminderActions,
-  { canPause, canExclude, excluded }: ReturnType<typeof getOccurrenceActions>
+  { saving, toggleExclusion }: ReminderActions,
+  { canExclude, excluded }: ReturnType<typeof getOccurrenceExclusion>
 ) => {
   const exclusionLabel = excluded ? copy.categoryIncludeAgain : copy.categoryExclude;
   return (
     <>
-      {canPause && renderRemoveAction(removeLabel, remove, saving)}
       {canExclude && (
         <TouchableOpacity
           accessibilityRole="button"
@@ -1000,6 +917,7 @@ const renderReminderFields = ({
   theme,
   saving,
   selectedLeadDays,
+  categoryPage = false,
   canChooseOccurrence,
   showOccurrences,
   scopeOptions,
@@ -1010,13 +928,14 @@ const renderReminderFields = ({
   theme: EditorTheme;
   saving: boolean;
   selectedLeadDays?: number;
-  canChooseOccurrence: boolean;
-  showOccurrences: () => void;
-  scopeOptions: React.ReactNode;
-  occurrenceActions: React.ReactNode;
+  categoryPage?: boolean;
+  canChooseOccurrence?: boolean;
+  showOccurrences?: () => void;
+  scopeOptions?: React.ReactNode;
+  occurrenceActions?: React.ReactNode;
 }) => {
-  const { occurrence, categoryMode, selectedCategory, reminder } = selection;
-  const { picker, togglePicker, selectPreset, visibleFields } = timing;
+  const { occurrence, categoryMode, selectedCategory } = selection;
+  const { picker, togglePicker, selectPreset, showTime, time } = timing;
   const { colors } = theme;
   return (
     <>
@@ -1043,13 +962,6 @@ const renderReminderFields = ({
         </WrapperHorizontal>
       )}
       {scopeOptions}
-      {!categoryMode && !!reminder && (
-        <WrapperHorizontal style={styles.eventContext}>
-          <RegularText small lighter accessibilityLiveRegion="polite">
-            {describeReminder(reminder)}
-          </RegularText>
-        </WrapperHorizontal>
-      )}
       <WrapperHorizontal>
         <ListItem
           bottomDivider
@@ -1057,7 +969,7 @@ const renderReminderFields = ({
         >
           <WrapperRow itemsCenter style={styles.fieldContents}>
             <ListItem.Content>
-              <BoldText small>{categoryMode ? copy.categoryLeadTime : copy.leadTime}</BoldText>
+              <BoldText small>{categoryPage ? copy.categoryLeadTime : copy.leadTime}</BoldText>
             </ListItem.Content>
             <ReminderLeadDaysPicker
               isDisabled={saving || (categoryMode && !selectedCategory)}
@@ -1074,31 +986,30 @@ const renderReminderFields = ({
           </WrapperRow>
         </ListItem>
       </WrapperHorizontal>
-      {categoryMode && renderCategoryTimeOptions(selection, timing.closePicker, saving)}
+      {categoryPage && renderCategoryTimeOptions(selection, timing.closePicker, saving)}
       <WrapperHorizontal>
-        {visibleFields.map(({ mode, title, label, value }) => (
+        {showTime && (
           <ListItem
-            key={mode}
-            accessibilityLabel={`${label}, ${value}`}
+            accessibilityLabel={`${copy.changeTime}, ${time}`}
             accessibilityRole="button"
-            accessibilityState={{ disabled: saving, expanded: picker === mode }}
+            accessibilityState={{ disabled: saving, expanded: picker }}
             bottomDivider
             containerStyle={[styles.field, { backgroundColor: colors.transparent }]}
             disabled={saving}
-            onPress={() => togglePicker(mode)}
+            onPress={togglePicker}
             underlayColor={colors.background}
           >
             <WrapperRow itemsCenter style={styles.fieldContents}>
               <ListItem.Content>
-                <BoldText small>{title}</BoldText>
+                <BoldText small>{copy.time}</BoldText>
               </ListItem.Content>
               <RegularText small primary>
-                {value}
+                {time}
               </RegularText>
               <Icon.ArrowRight color={colors.text} size={normalize(18)} />
             </WrapperRow>
           </ListItem>
-        ))}
+        )}
         {renderInlinePicker(timing, theme)}
         {occurrenceActions}
       </WrapperHorizontal>
@@ -1132,20 +1043,6 @@ const renderOccurrencePicker = (
     ))}
   </WrapperHorizontal>
 );
-
-const getOccurrenceActions = (
-  selection: ReminderSelection,
-  modes: EventReminderModes,
-  categoryPage: boolean,
-  categories: EventReminderCategory[],
-  settings?: EventReminderSettingsState
-) => {
-  const { categoryMode, reminder, subscription } = selection;
-  const activeSingle = reminder && reminder.status !== 'elapsed' && reminder.status !== 'paused';
-  const activeCategory = getActiveSubscription(subscription);
-  const canPause = categoryMode ? !!activeCategory && !categoryPage : !!activeSingle;
-  return { canPause, ...getOccurrenceExclusion(selection, modes, categories, settings) };
-};
 
 const getOccurrenceExclusion = (
   { categoryMode, occurrence }: ReminderSelection,
@@ -1217,6 +1114,7 @@ const ReminderEditorModal = ({
   bookmark,
   navigation,
   saving,
+  showOccurrencePicker,
   chooseOccurrence,
   close
 }: {
@@ -1228,14 +1126,14 @@ const ReminderEditorModal = ({
   bookmark?: BookmarkEditor;
   navigation: ListNavigation;
   saving: boolean;
+  showOccurrencePicker: boolean;
   chooseOccurrence: (occurrence: EventOccurrence) => void;
   close: () => void;
 }) => {
   const scrollView = useRef<ScrollView>(null);
   const { picker, openAndroidPicker } = timing;
-  const { choosingOccurrence, categoryMode, subscription, reminder } = selection;
-  const onModalHide =
-    Platform.OS === 'android' && picker ? () => openAndroidPicker(picker) : undefined;
+  const { categoryMode, subscription, reminder } = selection;
+  const onModalHide = Platform.OS === 'android' && picker ? openAndroidPicker : undefined;
   return (
     <Modal
       contentStyle={[styles.dialog, { maxHeight: maxHeight }]}
@@ -1248,7 +1146,7 @@ const ReminderEditorModal = ({
       closeButton={footer}
     >
       <SectionHeader
-        title={getEditorTitle(choosingOccurrence, categoryMode, subscription, reminder)}
+        title={getEditorTitle(showOccurrencePicker, categoryMode, subscription, reminder)}
       />
       <ScrollView
         ref={scrollView}
@@ -1267,158 +1165,212 @@ const ReminderEditorModal = ({
             </RegularText>
           </WrapperHorizontal>
         )}
-        {bookmark && choosingOccurrence
-          ? renderOccurrencePicker(bookmark, navigation, chooseOccurrence)
-          : editor}
+        {editor}
+        {bookmark &&
+          showOccurrencePicker &&
+          renderOccurrencePicker(bookmark, navigation, chooseOccurrence)}
       </ScrollView>
       <Divider />
     </Modal>
   );
 };
 
+const EventCategoryReminderEditor = (props: EditorProps) => {
+  const { category, settings, navigation, close, notificationsAllowed = false } = props;
+  const theme = useTheme();
+  const selection = {
+    ...useOccurrenceSelection(props),
+    ...useCategorySelection({
+      ...props,
+      categories: []
+    })
+  };
+  const actions = useReminderActions({ ...props, selection, isBookmarkEditor: false });
+  const timing = useReminderTiming(selection, 'category', () => actions.setMessage(undefined));
+  const planning = useCategoryPlanning(selection, true, notificationsAllowed, timing.now, settings);
+  const { categoryActive, showRuleControls, savedRule, draftRule, snapshot, status, details } =
+    planning;
+  const activateCategory = (revert: () => void) => {
+    revert();
+    selection.setLeadDays(savedRule.leadDays);
+    selection.setCategoryTime(savedRule.time);
+    timing.closePicker();
+    void actions.save(savedRule, snapshot, true);
+  };
+
+  return renderCategoryPage({
+    editor: renderReminderFields({
+      selection,
+      timing,
+      theme,
+      saving: actions.saving,
+      categoryPage: true,
+      selectedLeadDays: selection.leadDays
+    }),
+    footer: renderReminderFooter({
+      actions,
+      categoryStatus: status,
+      categoryDetails: showRuleControls ? details : undefined,
+      feedback: actions.message,
+      showSave: showRuleControls,
+      valid: !!category,
+      save: () => void actions.save(draftRule, snapshot),
+      cancelLabel: showRuleControls ? copy.cancel : undefined,
+      navigation,
+      close
+    }),
+    showRuleControls,
+    categoryStatus: status,
+    feedback: actions.message,
+    categoryActive,
+    notificationsAllowed,
+    activateCategory,
+    remove: actions.deactivate,
+    disabled: actions.saving || !settings
+  });
+};
+
+const useModalReminder = (
+  { bookmark, modes }: EditorProps,
+  selection: ReminderSelection,
+  actions: ReminderActions,
+  closePicker: () => void
+) => {
+  const [draftEnabled, setDraftEnabled] = useState(false);
+  const active = selection.categoryMode
+    ? !!getActiveSubscription(selection.subscription)
+    : isActiveSingle(selection.reminder);
+  const enabled = active || draftEnabled;
+  const canConfigure = !bookmark || !!bookmark.occurrences.length;
+  const showOccurrencePicker = !selection.categoryMode && enabled && selection.choosingOccurrence;
+
+  const deactivate = (revert: () => void) => {
+    actions.setMessage(undefined);
+    actions.setMissingPermission(undefined);
+    closePicker();
+    setDraftEnabled(false);
+    if (!active) return;
+    revert();
+    if (selection.categoryMode) actions.deactivate();
+    else if (selection.occurrence) {
+      const occurrence = selection.occurrence;
+      void actions.runChange(() => pauseEventReminder(occurrence, modes), !bookmark);
+    }
+  };
+
+  const toggle = {
+    topDivider: !!bookmark,
+    bottomDivider: true,
+    isDisabled: actions.saving || (!!bookmark && (!bookmark.loaded || bookmark.readFailed)),
+    title: copy.pushToggle,
+    value: enabled,
+    onActivate: () => setDraftEnabled(true),
+    onDeactivate: deactivate
+  };
+  return {
+    toggle,
+    canConfigure,
+    showOccurrencePicker,
+    showRuleControls: canConfigure && enabled && !showOccurrencePicker,
+    setDraftEnabled
+  };
+};
+
 const EventReminderEditor = (props: EditorProps) => {
-  const {
-    category,
-    categories = [],
-    settings,
-    modes,
-    navigation,
-    close,
-    presentation = 'modal',
-    bookmark,
-    notificationsAllowed = false
-  } = props;
+  const { categories = [], settings, modes, navigation, close, bookmark } = props;
   const theme = useTheme();
   const { height } = useWindowDimensions();
   const { bottom, top } = useSafeAreaInsets();
-  const [showCategoryDetails, setShowCategoryDetails] = useState(false);
-  const categoryPage = presentation === 'category';
   const occurrenceSelection = useOccurrenceSelection(props);
   const categorySelection = useCategorySelection({ ...props, categories });
   const selection = { ...occurrenceSelection, ...categorySelection };
-  const { categoryMode } = selection;
-  const actions = useReminderActions({
-    ...props,
-    selection,
-    categoryPage,
-    isBookmarkEditor: !!bookmark
-  });
-  const { saving, message, setMessage, remove } = actions;
+  const actions = useReminderActions({ ...props, selection, isBookmarkEditor: !!bookmark });
+  const { saving, message, setMessage } = actions;
   const clearMessage = () => setMessage(undefined);
-  const timing = useReminderTiming(selection, presentation, clearMessage);
+  const timing = useReminderTiming(selection, 'modal', clearMessage);
   const { now, closePicker, when } = timing;
-
-  const planning = useCategoryPlanning(
-    selection,
-    categoryPage,
-    notificationsAllowed,
-    now,
-    settings
-  );
-  const { categoryActive, showRuleControls, savedRule, draftRule, snapshot } = planning;
+  const { draftRule, snapshot } = useCategoryPlanning(selection, false, false, now, settings);
+  const { toggle, canConfigure, showOccurrencePicker, showRuleControls, setDraftEnabled } =
+    useModalReminder(props, selection, actions, closePicker);
+  const { valid, feedback, selectedLeadDays } = getEditorFields({ selection, when, now, message });
 
   const chooseOccurrence = (next: EventOccurrence) => {
     selection.chooseOccurrence(next);
     closePicker();
     clearMessage();
   };
-  const changeScope = (nextIsCategory: boolean) => {
-    selection.setSelectedCategoryMode(nextIsCategory);
-    closePicker();
-    clearMessage();
-  };
-  const chooseCategory = (nextCategory: EventReminderCategory) => {
-    selection.chooseCategory(nextCategory);
-    clearMessage();
-  };
-  const activateCategory = (revert: () => void) => {
-    revert();
-    selection.setLeadDays(savedRule.leadDays);
-    selection.setCategoryTime(savedRule.time);
-    closePicker();
-    setShowCategoryDetails(false);
-    void actions.save(savedRule, snapshot, true);
-  };
-  const showOccurrences = () => {
-    closePicker();
-    selection.setChoosingOccurrence(true);
-  };
-
-  const { valid, feedback, selectedLeadDays } = getEditorFields({ selection, when, now, message });
-  const { saveLabel, cancelLabel } = getEditorButtonLabels(selection, categoryActive, bookmark);
-  const scopeOptions =
-    !categoryPage && (categoryMode || !!categories.length)
-      ? renderScopeOptions({
-          category,
-          categories,
-          modes,
-          selection,
-          saving,
-          changeScope,
-          chooseCategory
-        })
-      : null;
-  const editor = renderReminderFields({
-    selection,
-    timing,
-    theme,
-    saving,
-    selectedLeadDays,
-    canChooseOccurrence: !!bookmark && bookmark.occurrences.length > 1,
-    showOccurrences,
-    scopeOptions,
-    occurrenceActions: renderOccurrenceActions(
-      actions,
-      getOccurrenceActions(selection, modes, categoryPage, categories, settings)
-    )
-  });
-
+  const editor =
+    showRuleControls &&
+    renderReminderFields({
+      selection,
+      timing,
+      theme,
+      saving,
+      selectedLeadDays,
+      canChooseOccurrence: !!bookmark && bookmark.occurrences.length > 1,
+      showOccurrences: () => {
+        closePicker();
+        selection.setChoosingOccurrence(true);
+      },
+      scopeOptions: renderScopeOptions({
+        categories,
+        modes,
+        selection,
+        saving,
+        changeScope: (nextIsCategory) => {
+          selection.setSelectedCategoryMode(nextIsCategory);
+          setDraftEnabled(true);
+          closePicker();
+          clearMessage();
+        },
+        chooseCategory: (next) => {
+          selection.chooseCategory(next);
+          clearMessage();
+        }
+      }),
+      occurrenceActions: renderOccurrenceActions(
+        actions,
+        getOccurrenceExclusion(selection, modes, categories, settings)
+      )
+    });
   const footer = renderReminderFooter({
-    selection,
     actions,
-    theme,
-    categoryStatus: planning.status,
-    categoryDetails: planning.details,
-    feedback,
-    when,
-    categoryPage,
-    showRuleControls,
-    showCategoryDetails,
-    togglePlanningDetails: () => setShowCategoryDetails((value) => !value),
+    feedback: showRuleControls ? feedback : message,
+    showSave: showRuleControls,
     valid,
     save: () => void actions.save(draftRule, snapshot),
-    saveLabel,
-    cancelLabel,
+    cancelLabel: showRuleControls ? copy.cancel : copy.close,
     navigation,
-    bookmark,
     close
   });
-
-  if (categoryPage) {
-    return renderCategoryPage({
-      editor,
-      footer,
-      showRuleControls,
-      categoryStatus: planning.status,
-      feedback,
-      categoryActive,
-      notificationsAllowed,
-      activateCategory,
-      remove,
-      disabled: saving || !settings
-    });
-  }
 
   return (
     <ReminderEditorModal
       selection={selection}
       timing={timing}
-      editor={editor}
+      editor={
+        <>
+          <WrapperHorizontal>
+            {bookmark &&
+              renderRemoveAction(
+                bookmark.removeLabel,
+                () =>
+                  confirmReminderChange(bookmark.removeLabel, bookmark.removeConfirmation, () =>
+                    actions.runChange(bookmark.remove)
+                  ),
+                saving
+              )}
+            {canConfigure && <SettingsToggle needsConnection={false} item={toggle} />}
+          </WrapperHorizontal>
+          {editor}
+        </>
+      }
       footer={footer}
       maxHeight={height - top - bottom - normalize(32)}
       bookmark={bookmark}
       navigation={navigation}
       saving={saving}
+      showOccurrencePicker={showOccurrencePicker}
       chooseOccurrence={chooseOccurrence}
       close={close}
     />
@@ -1428,6 +1380,7 @@ const EventReminderEditor = (props: EditorProps) => {
 export const EventBookmarkReminder = ({
   categories,
   details,
+  eventId,
   modes,
   listsWithoutArrows,
   navigation,
@@ -1438,6 +1391,7 @@ export const EventBookmarkReminder = ({
 }: {
   categories: EventReminderCategory[];
   details?: EventReminderListDetails;
+  eventId: string;
   modes: EventReminderModes;
   listsWithoutArrows?: boolean;
   navigation: ListNavigation;
@@ -1446,8 +1400,18 @@ export const EventBookmarkReminder = ({
   notificationOccurrenceId?: string;
   renderActions: (onBookmarkPress?: BookmarkPress) => React.ReactNode;
 }) => {
-  const { settings, reminders, readFailed, now } = useEventReminders(modes);
-  const [editor, setEditor] = useState<Pick<BookmarkEditor, 'isNew' | 'remove'>>();
+  const { globalSettings } = useContext(SettingsContext);
+  const instanceSettings = globalSettings.settings as
+    | {
+        personalizedPush?: {
+          eventReminders?: { bookmarkRemoveLabel?: string; bookmarkRemoveConfirmation?: string };
+        };
+      }
+    | undefined;
+  const configuration = instanceSettings?.personalizedPush?.eventReminders;
+  const { settings, loaded, reminders, readFailed, now } = useEventReminders(modes);
+  const [editor, setEditor] = useState<Pick<BookmarkEditor, 'remove'>>();
+  const [opening, setOpening] = useState(false);
   const future = occurrences.filter(
     (occurrence) =>
       (modes.singleEnabled || !!categories.length) && occurrenceEndForReminders(occurrence) > now
@@ -1456,22 +1420,34 @@ export const EventBookmarkReminder = ({
   const preferredId = notificationOccurrenceId ?? selectedOccurrenceId;
   const selected =
     future.find(({ occurrenceId }) => occurrenceId === String(preferredId)) ??
+    future.find((occurrence) => isActiveSingle(reminders[eventOccurrenceKey(occurrence)])) ??
     (future.length === 1 ? future[0] : undefined);
 
   const onBookmarkPress: BookmarkPress = (isBookmarked, toggleBookmark) => {
-    if (!isBookmarked) toggleBookmark(false);
-    setEditor({
-      isNew: !isBookmarked,
-      remove: () => {
-        setEditor(undefined);
-        toggleBookmark();
+    if (opening || editor) return;
+    const open = async () => {
+      setOpening(true);
+      try {
+        if (!isBookmarked) await toggleBookmark(false);
+        if (!isBookmarked && !future.length) return;
+        setEditor({
+          remove: async () => {
+            await pauseEventRemindersForEvent(eventId, modes);
+            await toggleBookmark();
+          }
+        });
+      } catch {
+        Alert.alert(copy.title, copy.failed);
+      } finally {
+        setOpening(false);
       }
-    });
+    };
+    void open();
   };
 
   return (
     <>
-      {renderActions(future.length ? onBookmarkPress : undefined)}
+      {renderActions(onBookmarkPress)}
       {!!notificationOccurrenceId && (
         <WrapperHorizontal>
           <RegularText small lighter style={styles.detailNote}>
@@ -1487,7 +1463,17 @@ export const EventBookmarkReminder = ({
           modes={modes}
           settings={settings}
           navigation={navigation}
-          bookmark={{ ...editor, occurrences: future, reminders, listsWithoutArrows, readFailed }}
+          bookmark={{
+            ...editor,
+            occurrences: future,
+            reminders,
+            listsWithoutArrows,
+            loaded,
+            readFailed,
+            removeLabel: configuration?.bookmarkRemoveLabel || copy.bookmarkRemove,
+            removeConfirmation:
+              configuration?.bookmarkRemoveConfirmation || copy.bookmarkRemoveConfirmation
+          }}
           close={() => setEditor(undefined)}
         />
       )}
@@ -1569,11 +1555,11 @@ const EventCategoryReminderList = ({
   const renderCategory = ({ category, title }: (typeof categories)[number]) => {
     const { id } = category;
     const subscription = settings?.subscriptions[id];
-    const status = subscription && !subscription.paused ? copy.categoryOn : copy.categoryOff;
+    const status = subscription && !subscription.paused ? copy.categoryOn : undefined;
     return (
       <TextListItem
         key={id}
-        accessibilityLabel={`${title}, ${status} ${consts.a11yLabel.button}`}
+        accessibilityLabel={`${title}${status ? `, ${status}` : ''} ${consts.a11yLabel.button}`}
         item={{
           id,
           isHeadlineTitle: false,
@@ -1582,11 +1568,11 @@ const EventCategoryReminderList = ({
             title,
             eventCategory: category
           },
-          rightIcon: (
+          rightIcon: status ? (
             <RegularText small lighter>
               {status}
             </RegularText>
-          ),
+          ) : undefined,
           routeName: ScreenName.Settings,
           title
         }}
@@ -1657,13 +1643,12 @@ export const EventCategoryReminderSettings = ({
   if (!settings) return null;
 
   return (
-    <EventReminderEditor
+    <EventCategoryReminderEditor
       category={category}
       close={() => navigation.goBack()}
       modes={modes}
       navigation={navigation}
       notificationsAllowed={notificationsAllowed}
-      presentation="category"
       settings={settings}
     />
   );
@@ -1708,7 +1693,6 @@ const EventReminderList = ({
 
   return (
     <>
-      <SectionHeader title={copy.singles} />
       <ReminderListView
         query={QUERY_TYPES.EVENT_RECORDS}
         data={listItems}
@@ -1760,10 +1744,11 @@ const styles = StyleSheet.create({
   footerLink: {
     alignSelf: 'center',
     justifyContent: 'center',
-    marginTop: normalize(-16),
     minHeight: normalize(44)
   },
-  occurrenceFooterLink: { marginTop: 0 },
+  // Offset the shared Button's bottom margin when the cancel action follows it.
+  footerLinkAfterSave: { marginTop: normalize(-16) },
+  inlinePicker: { alignSelf: 'center' },
   overlay: { maxWidth: normalize(520), padding: 0, width: '92%' },
   presets: { gap: normalize(6), paddingBottom: normalize(8), paddingTop: normalize(12) },
   radio: { minHeight: normalize(44) },

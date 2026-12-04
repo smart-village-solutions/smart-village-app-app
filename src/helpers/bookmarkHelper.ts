@@ -47,7 +47,7 @@ export const toggleBookmark = async (itemType: string, id: string, suffix?: numb
   // if there is no entry yet, create one
   if (!bookmarks) {
     newBookmarkList = { [key]: [id] };
-    addToStore(BOOKMARKS_STORE_KEY, newBookmarkList);
+    await addToStore(BOOKMARKS_STORE_KEY, newBookmarkList);
     return newBookmarkList;
   }
 
@@ -67,6 +67,6 @@ export const toggleBookmark = async (itemType: string, id: string, suffix?: numb
     newBookmarkList[key] = newCategory;
   }
 
-  addToStore(BOOKMARKS_STORE_KEY, newBookmarkList);
+  await addToStore(BOOKMARKS_STORE_KEY, newBookmarkList);
   return newBookmarkList;
 };

@@ -15,7 +15,7 @@ import { ConfiguredBookmarkIcon } from './BookmarkIcon';
 
 export type BookmarkPress = (
   isBookmarked: boolean,
-  toggle: (syncPushAssignment?: boolean) => void
+  toggle: (syncPushAssignment?: boolean) => Promise<void>
 ) => void;
 
 type Props = {
@@ -63,8 +63,8 @@ export const BookmarkHeader = ({
   const isBookmarked = useBookmarkedStatus(query, id, suffix);
 
   const toggle = useCallback(
-    (syncPushAssignment = true) => {
-      toggleBookmark(query, id, suffix);
+    async (syncPushAssignment = true) => {
+      await toggleBookmark(query, id, suffix);
       if (syncPushAssignment) {
         void togglePushDeviceAssignment(
           id,
@@ -78,7 +78,7 @@ export const BookmarkHeader = ({
 
   const onPress = () => {
     if (onBookmarkPress) onBookmarkPress(isBookmarked, toggle);
-    else toggle();
+    else void toggle();
   };
 
   if (!(bookmarkable && query && id)) {

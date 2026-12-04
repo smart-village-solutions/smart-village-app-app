@@ -567,16 +567,30 @@ export const saveEventReminder = (
     return state.singles[key]?.status ?? 'elapsed';
   });
 
-export const pauseEventReminder = (occurrence: EventOccurrence, modes = allEventReminderModes) =>
+const pauseSingleEventReminders = (
+  matches: (reminder: SingleEventReminder) => boolean,
+  modes: EventReminderModes
+) =>
   runLocalNotificationUpdate(async () => {
     if (!modes.singleEnabled) return;
     const state = await readEventReminderSettings();
-    const reminder = state.singles[eventOccurrenceKey(occurrence)];
-    if (!reminder || reminder.completedAt != null || reminder.status === 'paused') return;
-    reminder.status = 'paused';
+    const reminders = Object.values(state.singles).filter(matches);
+    if (!reminders.length) return;
+    for (const reminder of reminders) {
+      if (reminder.completedAt == null && reminder.status !== 'elapsed') reminder.status = 'paused';
+    }
     await writeEventReminders(state);
     await updateEventReminders(state, modes);
   });
+
+export const pauseEventReminder = (occurrence: EventOccurrence, modes = allEventReminderModes) =>
+  pauseSingleEventReminders(
+    (reminder) => eventOccurrenceKey(reminder.occurrence) === eventOccurrenceKey(occurrence),
+    modes
+  );
+
+export const pauseEventRemindersForEvent = (eventId: string, modes: EventReminderModes) =>
+  pauseSingleEventReminders(({ occurrence }) => occurrence.eventId === eventId, modes);
 
 const mergeCategorySnapshot = (
   subscription: CategorySubscription,

@@ -180,6 +180,21 @@ it('shows the event footer without remote categories and leaves remote preferenc
   expect(addExcludeNotificationConfigurationOnServer).not.toHaveBeenCalled();
 });
 
+it('places individual event reminders after the news rows and event categories', async () => {
+  const categories = <View testID="event-categories" />;
+  const reminders = <View testID="individual-reminders" />;
+  await mount(withTags('news_item', 'event_record'), {
+    footer: () => categories,
+    children: reminders
+  });
+
+  const { data, ListFooterComponent } = tree.root.findByType(FlatList).props;
+  expect(data).toHaveLength(1);
+  const [eventSection, reminderSection] = ListFooterComponent.props.children;
+  expect(eventSection).toBe(categories);
+  expect(reminderSection.props.children).toBe(reminders);
+});
+
 it('refreshes system permission on return and only enables category controls after both opt-ins', async () => {
   const footer = jest.fn(() => <View />);
   const listen = jest.mocked(AppState.addEventListener);

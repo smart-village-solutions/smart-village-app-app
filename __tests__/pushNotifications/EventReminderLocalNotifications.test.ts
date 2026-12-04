@@ -10,6 +10,7 @@ import {
   getEventRemindersEnabled,
   pauseEventCategorySubscription,
   pauseEventReminder,
+  pauseEventRemindersForEvent,
   recordEventReminderDelivery,
   readEventReminders,
   readEventReminderSettings,
@@ -184,6 +185,30 @@ describe('event reminders scheduling', () => {
     ],
     coverageThrough: '2027-01-30',
     syncedAt: Date.now()
+  });
+
+  it('pauses every single reminder for the unfavorited event and verifies native cancellation on retry', async () => {
+    const otherDate = { ...venue, occurrenceId: 'd2' };
+    const otherEvent = { ...venue, eventId: 'e2' };
+    const both = { singleEnabled: true, categoryEnabled: true };
+    await saveEventReminder(venue, rule);
+    await saveEventReminder(otherDate, rule);
+    await saveEventReminder(otherEvent, rule);
+    await saveEventCategorySubscription(categories[0], rule, eventSnapshot());
+    jest.mocked(Notifications.cancelScheduledNotificationAsync).mockRejectedValueOnce(new Error());
+
+    await expect(pauseEventRemindersForEvent(venue.eventId, both)).rejects.toThrow();
+    await pauseEventRemindersForEvent(venue.eventId, both);
+
+    const { singles, subscriptions } = await readEventReminderSettings();
+    expect(singles['e1:d1']).toMatchObject({ status: 'paused', rule });
+    expect(singles['e1:d2']).toMatchObject({ status: 'paused', rule });
+    expect(singles['e2:d1'].status).toBe('scheduled');
+    expect(subscriptions.a.paused).toBe(false);
+    expect([...native.values()].map(({ content }) => content.data.reminderScope)).toEqual(
+      expect.arrayContaining(['single', 'category'])
+    );
+    expect(native.size).toBe(2);
   });
 
   it('keeps paused rules and subscriptions available for reactivation', async () => {

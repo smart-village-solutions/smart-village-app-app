@@ -49,6 +49,16 @@ type ExcludeMap = Record<string, Record<string, unknown>>;
 
 const keyExtractor = ({ key }: { key: string }) => key;
 
+const renderPushFooter = (categories: React.ReactElement | undefined, children: ReactNode) =>
+  children ? (
+    <>
+      {categories}
+      <WrapperHorizontal>{children}</WrapperHorizontal>
+    </>
+  ) : (
+    categories
+  );
+
 const tagListArray = (tag: unknown): string[] => {
   return Array.isArray(tag)
     ? tag
@@ -442,14 +452,11 @@ export const PersonalizedPushSettings = ({
 
   return (
     <>
-      <WrapperHorizontal>
-        {renderRemoteToggle()}
-        {children}
-      </WrapperHorizontal>
+      <WrapperHorizontal>{renderRemoteToggle()}</WrapperHorizontal>
       <FlatList
         data={listItems}
         keyExtractor={keyExtractor}
-        ListFooterComponent={footer?.(notificationsAllowed)}
+        ListFooterComponent={renderPushFooter(footer?.(notificationsAllowed), children)}
         ListHeaderComponent={renderCategoryHeading()}
         renderItem={({ item: row }) => (
           <WrapperHorizontal>

@@ -23,9 +23,9 @@ Configure `settings.personalizedPush` in a municipality's `globalSettings`.
 **Push-Benachrichtigungen** contains one event category list. Tagged event
 categories start off. A category enabled from an event detail is added in
 alphabetical order even if the category has no `event_record` tag. Switching
-off cancels pending notifications and retains the rule for reactivation. The
-list shows each saved subscription's **An/Aus** status before its navigation
-arrow. Tapping the row opens category settings with a switch. The lead time,
+off cancels pending notifications and retains the rule for reactivation. Active
+categories show **An** before the navigation arrow. Tapping the row opens
+category settings with a switch. The lead time,
 time-of-day rule and planning details are visible while the category is enabled
 and notification permissions are granted. The switch restores the last saved
 lead time and time-of-day rule when reactivated. Category names display decoded
@@ -33,23 +33,29 @@ HTML character references as plain text.
 Set `categories.eventSectionTitle` to override the default event category
 heading. `categories.sectionTitle` configures the news category heading.
 
-**Veranstaltungserinnerungen** shows active individual reminders using the
-standard event list layout. Tapping a row opens the reminder settings. Use
-**Erinnerung deaktivieren** to remove the single reminder from the list and
-keep its saved rule. From the event detail, open **Merken** and choose
-**Erinnerung aktivieren** to apply the rule again while the reminder time is
-still in the future. Completed reminders also drop out of the list. The app
+**Veranstaltungserinnerungen** is at the end of **Push-Benachrichtigungen**.
+It shows active individual reminders using the standard event list layout.
+Tapping a row opens the reminder settings. Switching push off removes the
+single reminder from the list and retains its rule. From the event detail,
+turn the switch back on and save to reactivate the rule while the selected
+time is still in the future. Completed reminders also drop out of the list. The app
 observes incoming deliveries while open and reconciles past scheduled reminders
 against the pending OS inventory when activated.
 
-On an eligible event, **Merken** saves the bookmark and opens the reminder
-modal. **Nur merken** closes it without scheduling a reminder. Tapping a saved
-bookmark reopens the modal with a remove action in the fixed footer. For events
-with multiple dates the user can pick the occurrence in the same modal.
-The editor shares the waste calendar's lead-day picker. New
-relative rules can be set from the day of the event to 14 days beforehand.
-Previously saved rules with a longer lead time remain available, and a single
-reminder can still use a specific date and time.
+On an eligible event, **Merken** saves the bookmark and opens the overlay.
+Turning on **Push-Benachrichtigungen** reveals the setup. The user picks the
+occurrence for multi-date events, sets **Tag(e) vor Veranstaltung** and
+**Uhrzeit**, then saves to activate the reminder. The editor shares the waste
+calendar's lead-day picker and supports up to 14 days in advance. Existing
+absolute rules and longer lead times are preserved until the timing is edited.
+
+The remove action is at the top of the overlay. Its confirmation explains that
+removing the bookmark pauses every single reminder for that event across all
+occurrences. Category subscriptions continue to apply independently. Instances
+can customize the action and confirmation with
+`settings.personalizedPush.eventReminders.bookmarkRemoveLabel` and
+`settings.personalizedPush.eventReminders.bookmarkRemoveConfirmation`, for
+example `Aus Favoriten entfernen` for the action.
 
 Local rules use device storage. Activation and scheduling require both the
 in-app push switch and the operating system's notification permission. Turning
@@ -87,8 +93,8 @@ has a connection on launch or foreground. Subscriptions use their own
 paginated Main-Server query and match the selected category ID. They consider
 reminders due over the next 90 calendar days. Category settings show a summary
 of confirmed reminders for a saved rule and a preview while editing the rule.
-The **Planungsdetails** row reveals the last successful fetch and the scheduling
-coverage confirmed from the native notification inventory. A failed fetch
+The same page displays the last successful fetch and the scheduling coverage
+confirmed from the native notification inventory. A failed fetch
 preserves the prior schedule.
 
 The app queries records by event ID. Relative rules follow a confirmed move

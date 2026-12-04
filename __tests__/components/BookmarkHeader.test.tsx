@@ -128,7 +128,7 @@ const renderFavoritesHeader = (
   );
 
 describe('BookmarkHeader icon configuration', () => {
-  it('keeps the usual bookmark assignment unless the press handler saves locally', () => {
+  it('keeps the usual bookmark assignment unless the press handler saves locally', async () => {
     jest.mocked(togglePushDeviceAssignment).mockClear();
     const toggleBookmark = jest.fn();
     const tree = renderWithIcon(
@@ -142,7 +142,7 @@ describe('BookmarkHeader icon configuration', () => {
     expect(togglePushDeviceAssignment).not.toHaveBeenCalled();
 
     const usualBookmark = renderBookmark();
-    renderer.act(() => usualBookmark.root.findByType(HeaderIconButton).props.onPress());
+    await renderer.act(async () => usualBookmark.root.findByType(HeaderIconButton).props.onPress());
     expect(togglePushDeviceAssignment).toHaveBeenCalledWith('42', 'NewsItem', 'POST');
   });
 

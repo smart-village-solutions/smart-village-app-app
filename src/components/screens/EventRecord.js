@@ -161,12 +161,13 @@ export const EventRecord = ({ data, navigation, readAloudControls, refetch, rout
   const reminderOccurrenceId = route.params?.eventReminderOccurrenceId;
   let detailActions = readAloudControls;
   if (typeof readAloudControls === 'function') {
-    if (eventRemindersEnabled && (reminderOccurrenceId || reminderOccurrences.length)) {
+    if (eventRemindersEnabled) {
       detailActions = (
         <EventBookmarkReminder
           key={data.id}
           categories={reminderCategories}
           details={getEventReminderListDetails(data)}
+          eventId={String(data.id)}
           modes={reminderModes}
           listsWithoutArrows={settings.listsWithoutArrows}
           navigation={navigation}

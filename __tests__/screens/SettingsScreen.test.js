@@ -1,13 +1,6 @@
 /* eslint-disable @typescript-eslint/no-var-requires, react/prop-types */
 import React from 'react';
-import {
-  Alert,
-  DeviceEventEmitter,
-  Linking,
-  ScrollView,
-  SectionList,
-  TouchableOpacity
-} from 'react-native';
+import { Alert, DeviceEventEmitter, Linking, SectionList, TouchableOpacity } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { useQuery } from 'react-query';
 import { ListItem } from 'react-native-elements';
@@ -269,7 +262,7 @@ describe('SettingsScreen', () => {
         tree.update(screen({ setting: SETTINGS_SCREENS.EVENT_REMINDERS }));
       });
       const groups = tree.root.findAllByType(SectionHeader).map(({ props }) => props.title);
-      expect(groups.includes('Einzelne Erinnerungen')).toBe(singleEnabled);
+      expect(groups).not.toContain('Einzelne Erinnerungen');
       expect(tree.root.findAllByType(SettingsToggle)).toHaveLength(0);
       await act(async () => tree.unmount());
     }
@@ -352,8 +345,10 @@ describe('SettingsScreen', () => {
     const [paused, available, subscribed] = tree.root
       .findAllByType(TextListItem)
       .map(({ props }) => props);
-    expect(available.accessibilityLabel).toContain('Kultur / Musik, Aus');
-    expect(paused.accessibilityLabel).toContain('Ärger & Spaß, Aus');
+    expect(available.accessibilityLabel).toBe('Kultur / Musik (Taste)');
+    expect(available.item.rightIcon).toBeUndefined();
+    expect(paused.accessibilityLabel).toBe('Ärger & Spaß (Taste)');
+    expect(paused.item.rightIcon).toBeUndefined();
     expect(subscribed.accessibilityLabel).toContain('Sport / Spiel, An');
     expect(paused.item.params).toMatchObject({
       setting: SETTINGS_SCREENS.EVENT_REMINDER_CATEGORY,
@@ -418,15 +413,9 @@ describe('SettingsScreen', () => {
     expectNoDeleteAction();
     expect(containsText('Derzeit keine Erinnerungen geplant.')).toBe(true);
     expect(containsText('Keine passenden Termine in der Vorschau.')).toBe(false);
-    expect(containsText('Letzter erfolgreicher Abgleich')).toBe(false);
-    expect(containsText('Datenabgleich derzeit nicht möglich')).toBe(true);
-    const detailToggle = () =>
-      tree.root
-        .findAllByType(ListItem)
-        .find(({ props }) => props.accessibilityLabel === 'Planungsdetails');
-    expect(detailToggle().props.accessibilityState.expanded).toBe(false);
-    act(() => detailToggle().props.onPress());
     expect(containsText('Letzter erfolgreicher Abgleich')).toBe(true);
+    expect(containsText('Datenabgleich derzeit nicht möglich')).toBe(true);
+    expect(containsText('Planungsdetails')).toBe(false);
     expect(containsText('Derzeit keine bestätigte Planungsabdeckung.')).toBe(false);
     local.categoryPlan = {
       first: { categoryId: '3', status: 'scheduled', when: Date.UTC(2099, 5, 1, 10) },
@@ -480,6 +469,7 @@ describe('SettingsScreen', () => {
       tree.update(
         screen(
           <EventBookmarkReminder
+            eventId="1"
             modes={modes}
             categories={[paused.item.params.eventCategory]}
             occurrences={[{ eventId: '1', occurrenceId: '1', title: 'Test', date: '2099-06-15' }]}
@@ -491,7 +481,10 @@ describe('SettingsScreen', () => {
     );
     act(() => renderActions.mock.lastCall[0](true, jest.fn()));
     expect(tree.root.findByType(Modal)).toBeTruthy();
-    expect(containsText('Kategorie-Abo deaktivieren')).toBe(true);
+    const bookmarkToggle = toggle('Push-Benachrichtigungen');
+    expect(bookmarkToggle.value).toBe(true);
+    act(() => bookmarkToggle.onDeactivate(jest.fn()));
+    expect(alert.mock.lastCall[0]).toBe('Kategorie-Abo deaktivieren');
     expectNoDeleteAction();
     await act(async () => tree.unmount());
     alert.mockRestore();
@@ -501,11 +494,12 @@ describe('SettingsScreen', () => {
     read.mockRestore();
   });
 
-  it('opens the same modal for bookmark-only and multi-date reminders', async () => {
+  it('keeps saving a multi-date bookmark separate from enabling and removing reminders', async () => {
     const permission = jest
       .spyOn(eventReminders, 'getEventReminderPermission')
       .mockResolvedValue('allowed');
     const save = jest.spyOn(eventReminders, 'saveEventReminder').mockResolvedValue('scheduled');
+    const pause = jest.spyOn(eventReminders, 'pauseEventRemindersForEvent').mockResolvedValue();
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     const renderActions = jest.fn(() => null);
     const toggleBookmark = jest.fn();
@@ -518,32 +512,35 @@ describe('SettingsScreen', () => {
       time: '20:00'
     };
     const later = { ...occurrence, occurrenceId: '2', date: '2099-06-16' };
+    const event = (
+      <EventBookmarkReminder
+        eventId="1"
+        modes={modes}
+        categories={[]}
+        occurrences={[occurrence, later]}
+        navigation={navigation}
+        renderActions={renderActions}
+      />
+    );
     let tree;
     await act(async () => {
-      tree = renderer.create(
-        <EventBookmarkReminder
-          modes={modes}
-          categories={[]}
-          occurrences={[occurrence, later]}
-          navigation={navigation}
-          renderActions={renderActions}
-        />
-      );
+      tree = renderer.create(event);
     });
     const modal = () => tree.root.findByType(Modal);
     const modalAction = (label) =>
       modal()
         .findAllByType(TouchableOpacity)
         .find(({ props }) => props.accessibilityLabel === label);
+    const pushToggle = () => modal().findByType(SettingsToggle).props.item;
     expect(tree.root.findAllByType(Modal)).toHaveLength(0);
-    expect(tree.root.findAllByType(TextListItem)).toHaveLength(0);
-    act(() => renderActions.mock.lastCall[0](false, toggleBookmark));
+    await act(async () => renderActions.mock.lastCall[0](false, toggleBookmark));
     expect(toggleBookmark).toHaveBeenCalledWith(false);
     expect(alert).not.toHaveBeenCalled();
-    expect(modal().findAllByType(TextListItem)).toHaveLength(2);
+    expect(pushToggle()).toMatchObject({ value: false, isDisabled: false });
+    expect(modal().findAllByType(TextListItem)).toHaveLength(0);
     expect(modal().findAllByType(Button)).toHaveLength(0);
-    expect(modalAction('Aus Merkliste entfernen')).toBeUndefined();
-    act(() => modalAction('Nur merken').props.onPress());
+    expect(modalAction('Aus Merkliste entfernen')).toBeDefined();
+    act(() => modalAction('Schließen').props.onPress());
     expect(permission).not.toHaveBeenCalled();
     expect(save).not.toHaveBeenCalled();
     expect(tree.root.findAllByType(Modal)).toHaveLength(0);
@@ -551,23 +548,77 @@ describe('SettingsScreen', () => {
     act(() => renderActions.mock.lastCall[0](true, toggleBookmark));
     expect(toggleBookmark).toHaveBeenCalledTimes(1);
     const openedModal = modal();
+    act(() => pushToggle().onActivate());
+    expect(pushToggle().value).toBe(true);
+    expect(save).not.toHaveBeenCalled();
     act(() => openedModal.findAllByType(TextListItem)[1].props.item.onPress());
     expect(modal()).toBe(openedModal);
-    expect(modalAction('Nur merken')).toBeTruthy();
+    expect(modal().findAllByProps({ children: 'Tag(e) vor Veranstaltung' }).length).toBeGreaterThan(
+      0
+    );
+    expect(
+      modal()
+        .findAllByType(ListItem)
+        .filter(({ props }) => props.accessibilityRole === 'button')
+        .map(({ props }) => props.accessibilityLabel)
+    ).toEqual(['Uhrzeit ändern, 20:00']);
+    expect(
+      modal().findAll(
+        ({ props }) =>
+          typeof props.children === 'string' && props.children.startsWith('Erinnerung am')
+      )
+    ).toHaveLength(0);
     act(() => modal().findByType(ReminderLeadDaysPicker).props.onSelectLeadDays(14));
     await act(async () => modal().findByType(Button).props.onPress());
     expect(save).toHaveBeenCalledWith(later, { kind: 'relative', leadDays: 14 }, modes, undefined);
     expect(tree.root.findAllByType(Modal)).toHaveLength(0);
 
+    const removeText = {
+      bookmarkRemoveLabel: 'Aus Favoriten entfernen',
+      bookmarkRemoveConfirmation: 'Einzelne Erinnerungen für diesen Favoriten werden deaktiviert.'
+    };
+    await act(async () =>
+      tree.update(
+        <SettingsContext.Provider
+          value={{
+            ...initialContext,
+            globalSettings: { settings: { personalizedPush: { eventReminders: removeText } } }
+          }}
+        >
+          {event}
+        </SettingsContext.Provider>
+      )
+    );
     act(() => renderActions.mock.lastCall[0](true, toggleBookmark));
-    const removalLabel = 'Aus Merkliste entfernen';
-    expect(
-      modal().findByType(ScrollView).findAllByProps({ accessibilityLabel: removalLabel })
-    ).toHaveLength(0);
-    act(() => modalAction(removalLabel).props.onPress());
+    const removal = modalAction(removeText.bookmarkRemoveLabel);
+    const modalControls = modal().findAll(
+      (node) => node === removal || node.type === SettingsToggle
+    );
+    expect(modalControls[0]).toBe(removal);
+    act(() => removal.props.onPress());
+    expect(alert.mock.lastCall.slice(0, 2)).toEqual([
+      removeText.bookmarkRemoveLabel,
+      removeText.bookmarkRemoveConfirmation
+    ]);
+    expect(pause).not.toHaveBeenCalled();
+    expect(toggleBookmark).toHaveBeenCalledTimes(1);
+    const [cancel, confirm] = alert.mock.lastCall[2];
+    expect(cancel.style).toBe('cancel');
+    pause.mockRejectedValueOnce(new Error('Native cancellation failed'));
+    await act(async () => confirm.onPress());
+    expect(toggleBookmark).toHaveBeenCalledTimes(1);
+    expect(modalAction(removeText.bookmarkRemoveLabel)).toBeDefined();
+    act(() => modalAction(removeText.bookmarkRemoveLabel).props.onPress());
+    await act(async () => alert.mock.lastCall[2][1].onPress());
+    expect(pause).toHaveBeenLastCalledWith('1', modes);
     expect(toggleBookmark).toHaveBeenLastCalledWith();
+    expect(pause.mock.invocationCallOrder[1]).toBeLessThan(
+      toggleBookmark.mock.invocationCallOrder[1]
+    );
     expect(tree.root.findAllByType(Modal)).toHaveLength(0);
     await act(async () => tree.unmount());
+    alert.mockRestore();
+    pause.mockRestore();
     permission.mockRestore();
     save.mockRestore();
   });
@@ -603,7 +654,6 @@ describe('SettingsScreen', () => {
         DeviceEventEmitter.emit(eventReminders.EVENT_REMINDERS_CHANGED);
         return 'scheduled';
       });
-    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     const reminderSettings = (
       <SettingsContext.Provider
         value={{
@@ -635,10 +685,10 @@ describe('SettingsScreen', () => {
         .find(({ props }) => props.accessibilityLabel === label);
     act(() => list.data[0].onPress());
     expect(action('Einzelerinnerung löschen')).toBeUndefined();
-    act(() => action('Erinnerung deaktivieren').props.onPress());
-    await act(async () => {
-      await alert.mock.lastCall[2].find(({ style }) => style === 'destructive').onPress();
-    });
+    const toggle = () => tree.root.findByType(Modal).findByType(SettingsToggle).props.item;
+    expect(toggle().value).toBe(true);
+    expect(action('Erinnerung deaktivieren')).toBeUndefined();
+    await act(async () => toggle().onDeactivate(jest.fn()));
     const modes = { singleEnabled: true, categoryEnabled: false };
     const { occurrence } = local.singles['1:1'];
     expect(pauseReminder).toHaveBeenCalledWith(occurrence, modes);
@@ -649,6 +699,7 @@ describe('SettingsScreen', () => {
     await act(async () => {
       tree.update(
         <EventBookmarkReminder
+          eventId="1"
           categories={[]}
           modes={modes}
           navigation={navigation}
@@ -660,14 +711,16 @@ describe('SettingsScreen', () => {
     act(() => renderActions.mock.lastCall[0](true, jest.fn()));
     expect(action('Einzelerinnerung löschen')).toBeUndefined();
     expect(action('Erinnerung deaktivieren')).toBeUndefined();
-    const activate = tree.root.findByType(Button);
-    expect(activate.props.title).toBe('Erinnerung aktivieren');
-    await act(async () => activate.props.onPress());
+    expect(toggle().value).toBe(false);
+    expect(tree.root.findAllByType(Button)).toHaveLength(0);
+    act(() => toggle().onActivate());
+    const save = tree.root.findByType(Button);
+    expect(save.props.title).toBe('Speichern');
+    await act(async () => save.props.onPress());
     expect(saveReminder).toHaveBeenCalledWith(occurrence, savedRule, modes, undefined);
     await act(async () => tree.update(reminderSettings));
     expect(tree.root.findByType(ListComponent).props.data.map(({ id }) => id)).toEqual(['1:1']);
     await act(async () => tree.unmount());
-    alert.mockRestore();
     pauseReminder.mockRestore();
     saveReminder.mockRestore();
     read.mockRestore();
@@ -697,6 +750,7 @@ describe('SettingsScreen', () => {
       await act(async () => {
         tree = renderer.create(
           <EventBookmarkReminder
+            eventId="1"
             modes={{ singleEnabled: true, categoryEnabled: false }}
             categories={[]}
             occurrences={[occurrence]}
@@ -706,12 +760,13 @@ describe('SettingsScreen', () => {
         );
       });
       const toggle = jest.fn();
-      act(() => renderActions.mock.lastCall[0](false, toggle));
+      await act(async () => renderActions.mock.lastCall[0](false, toggle));
       const modal = tree.root.findByType(Modal);
       expect(toggle).toHaveBeenCalledWith(false);
       expect(checkPermission).not.toHaveBeenCalled();
       expect(save).not.toHaveBeenCalled();
       expect(alert).not.toHaveBeenCalled();
+      act(() => modal.findByType(SettingsToggle).props.item.onActivate());
       await act(async () => modal.findByType(Button).props.onPress());
       expect(save).toHaveBeenCalledTimes(1);
       expect(tree.root.findAllByType(Modal)).toHaveLength(1);
