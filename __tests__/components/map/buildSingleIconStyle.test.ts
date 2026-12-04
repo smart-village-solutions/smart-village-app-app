@@ -1,10 +1,9 @@
 import { buildSingleIconStyle } from '../../../src/components/map/buildSingleIconStyle';
 
 describe('buildSingleIconStyle', () => {
-  it('adds white marker label text when labels are enabled', () => {
+  it('uses default marker label text when label styles are unavailable', () => {
     expect(
       buildSingleIconStyle({
-        labelStyles: {},
         ownLocationPin: 'ownLocationPin',
         selectedMarker: '2',
         showMarkerLabels: true,
