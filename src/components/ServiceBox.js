@@ -20,8 +20,13 @@ const flexBasis = (props) => {
 
 export const ServiceBox = styled.View`
   margin: ${normalize(16)}px 0;
-  aspect-ratio: 1;
   overflow: hidden;
+
+  ${(props) =>
+    !props.$fitContent &&
+    css`
+      aspect-ratio: 1;
+    `};
 
   ${(props) =>
     props.gridWidth !== undefined && (props.bigTile || props.hasTileStyle)

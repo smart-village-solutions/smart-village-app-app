@@ -22,7 +22,7 @@ jest.mock('../../src/OrientationProvider', () => ({
 jest.mock('../../src/config', () => ({
   consts: { a11yLabel: { button: 'button' } },
   normalize: (value: number) => value,
-  Icon: { NamedIcon: () => null }
+  Icon: { NamedIcon: () => null, Visible: () => null }
 }));
 jest.mock('../../src/helpers', () => ({
   ...jest.requireActual('../../src/helpers/serviceTileStyle'),
@@ -36,7 +36,9 @@ jest.mock('../../src/components/profile', () => ({ Badge: () => null }));
 jest.mock('../../src/components/Text', () => ({ BoldText: () => null }));
 
 import { Image } from '../../src/components/Image';
+import { ServiceBox } from '../../src/components/ServiceBox';
 import { ServiceTile } from '../../src/components/screens/ServiceTile';
+import { BoldText } from '../../src/components/Text';
 
 const tile = (tileSizeFactor = 1, tileStyle = { backgroundColor: '#63C3EF', borderRadius: 8 }) => (
   <ServiceTile
@@ -57,6 +59,24 @@ const layout = (tree: ReturnType<typeof render>, width: number) =>
   });
 
 describe('image tile sizing', () => {
+  it('allows titled artwork cells to grow in viewing mode', () => {
+    const element = tile();
+    const labelledTile = React.cloneElement(element, {
+      item: { ...element.props.item, title: 'Buten un Binnen', style: { numberOfLines: 2 } }
+    });
+    const tree = render(labelledTile);
+    layout(tree, 120);
+
+    expect(tree.UNSAFE_getByType(ServiceBox).props.$fitContent).toBe(true);
+    expect(tree.UNSAFE_getByType(TouchableOpacity).props.style).toBeFalsy();
+    expect(imageSize(tree).height).toBe(118);
+    expect(imageSize(tree).marginBottom).toBe(7);
+    expect(tree.UNSAFE_getByType(BoldText).props.numberOfLines).toBe(2);
+
+    tree.rerender(React.cloneElement(labelledTile, { isEditMode: true }));
+    expect(tree.UNSAFE_getByType(ServiceBox).props.$fitContent).toBe(false);
+  });
+
   it('keeps the same inset in full and incomplete rows and after resizing', () => {
     const tree = render(tile());
 

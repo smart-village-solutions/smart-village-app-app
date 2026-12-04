@@ -1315,6 +1315,11 @@ passing it to the camera. This new override is explicitly wired only to the two 
 embedded maps continue to use their own props and the single/multiple-marker fallbacks. Test both
 an omitted value and the configured value instead of assuming every map surface changes together.
 
+#### Service tiles with artwork
+
+In service grids, tiles with `tile` artwork and a separate `title` grow to fit both the image
+and the configured title lines. The drag-to-reorder view keeps square cells.
+
 #### Image-carousel pagination
 
 Set `globalSettings.settings.sliderSettings.showPagination` to `true` to opt image carousels into a

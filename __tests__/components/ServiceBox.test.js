@@ -2,6 +2,8 @@ import React from 'react';
 import renderer from 'react-test-renderer';
 import { StyleSheet } from 'react-native';
 
+jest.mock('../../src/config', () => jest.requireActual('../../src/config/normalize'));
+
 import { ServiceBox } from '../../src/components/ServiceBox';
 
 const renderSnapshot = (component) => {
@@ -34,6 +36,14 @@ describe('ServiceBox', () => {
   it('renders styled tile with orientation-specific factor', () => {
     const tree = renderSnapshot(<ServiceBox columns={4} hasTileStyle orientation="landscape" />);
     expect(tree).toMatchSnapshot();
+  });
+
+  it('lets a titled artwork cell grow without changing its grid width', () => {
+    const tree = renderSnapshot(<ServiceBox $fitContent bigTile gridWidth={360} gridGap={6} />);
+    const style = StyleSheet.flatten(tree.props.style);
+
+    expect(style.aspectRatio).toBeUndefined();
+    expect(style.width).toBe(116);
   });
 
   it.each([2, 3, 4])('uses the same horizontal and vertical gap with %s columns', (columns) => {
