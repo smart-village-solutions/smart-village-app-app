@@ -14,7 +14,7 @@ import {
   View,
   useWindowDimensions
 } from 'react-native';
-import { Divider, ListItem } from 'react-native-elements';
+import { ListItem } from 'react-native-elements';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from 'react-query';
 
@@ -870,7 +870,7 @@ const renderCategoryTimeOptions = (
       <SettingsToggle
         needsConnection={false}
         item={{
-          bottomDivider: true,
+          bottomDivider: !!categoryTime,
           description,
           isDisabled: saving,
           title: copy.categoryFixedTime,
@@ -964,7 +964,7 @@ const renderReminderFields = ({
       {scopeOptions}
       <WrapperHorizontal>
         <ListItem
-          bottomDivider
+          bottomDivider={categoryPage || showTime}
           containerStyle={[styles.field, { backgroundColor: colors.transparent }]}
         >
           <WrapperRow itemsCenter style={styles.fieldContents}>
@@ -993,7 +993,6 @@ const renderReminderFields = ({
             accessibilityLabel={`${copy.changeTime}, ${time}`}
             accessibilityRole="button"
             accessibilityState={{ disabled: saving, expanded: picker }}
-            bottomDivider
             containerStyle={[styles.field, { backgroundColor: colors.transparent }]}
             disabled={saving}
             onPress={togglePicker}
@@ -1023,13 +1022,14 @@ const renderOccurrencePicker = (
   chooseOccurrence: (occurrence: EventOccurrence) => void
 ) => (
   <WrapperHorizontal>
-    <RegularText small lighter>
+    <RegularText small lighter style={styles.occurrenceHint}>
       {copy.selectOccurrence}
     </RegularText>
-    {bookmark.occurrences.map((date) => (
+    {bookmark.occurrences.map((date, index) => (
       <TextListItem
         key={date.occurrenceId}
         item={{
+          bottomDivider: index < bookmark.occurrences.length - 1,
           id: date.occurrenceId,
           routeName: ScreenName.Detail,
           params: {},
@@ -1088,7 +1088,7 @@ const renderCategoryPage = ({
       <SettingsToggle
         needsConnection={false}
         item={{
-          bottomDivider: true,
+          bottomDivider: showRuleControls,
           isDisabled: disabled || (!notificationsAllowed && !categoryActive),
           title: copy.categoryNotifications,
           value: categoryActive,
@@ -1151,7 +1151,6 @@ const ReminderEditorModal = ({
       <ScrollView
         ref={scrollView}
         style={styles.editorScroll}
-        contentContainerStyle={styles.editorContent}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         onContentSizeChange={() => {
@@ -1170,7 +1169,6 @@ const ReminderEditorModal = ({
           showOccurrencePicker &&
           renderOccurrencePicker(bookmark, navigation, chooseOccurrence)}
       </ScrollView>
-      <Divider />
     </Modal>
   );
 };
@@ -1259,8 +1257,7 @@ const useModalReminder = (
   };
 
   const toggle = {
-    topDivider: !!bookmark,
-    bottomDivider: true,
+    bottomDivider: enabled,
     isDisabled: actions.saving || (!!bookmark && (!bookmark.loaded || bookmark.readFailed)),
     title: copy.pushToggle,
     value: enabled,
@@ -1552,7 +1549,7 @@ const EventCategoryReminderList = ({
     settings?.subscriptions
   );
 
-  const renderCategory = ({ category, title }: (typeof categories)[number]) => {
+  const renderCategory = ({ category, title }: (typeof categories)[number], index: number) => {
     const { id } = category;
     const subscription = settings?.subscriptions[id];
     const status = subscription && !subscription.paused ? copy.categoryOn : undefined;
@@ -1561,6 +1558,7 @@ const EventCategoryReminderList = ({
         key={id}
         accessibilityLabel={`${title}${status ? `, ${status}` : ''} ${consts.a11yLabel.button}`}
         item={{
+          bottomDivider: index < categories.length - 1,
           id,
           isHeadlineTitle: false,
           params: {
@@ -1737,10 +1735,10 @@ const styles = StyleSheet.create({
   detailNote: { paddingBottom: normalize(8), paddingTop: normalize(8) },
   editorContent: { paddingBottom: normalize(8) },
   editorScroll: { flexShrink: 1 },
-  eventContext: { gap: normalize(4), paddingBottom: normalize(12), paddingTop: normalize(8) },
+  eventContext: { gap: normalize(4), paddingBottom: normalize(4), paddingTop: normalize(8) },
   field: { minHeight: normalize(48), paddingHorizontal: 0, paddingVertical: normalize(10) },
   fieldContents: { flex: 1, gap: normalize(12) },
-  footer: { gap: normalize(8), paddingBottom: normalize(8), paddingTop: normalize(12) },
+  footer: { gap: normalize(8), paddingBottom: normalize(8), paddingTop: normalize(8) },
   footerLink: {
     alignSelf: 'center',
     justifyContent: 'center',
@@ -1749,9 +1747,10 @@ const styles = StyleSheet.create({
   // Offset the shared Button's bottom margin when the cancel action follows it.
   footerLinkAfterSave: { marginTop: normalize(-16) },
   inlinePicker: { alignSelf: 'center' },
+  occurrenceHint: { paddingTop: normalize(8) },
   overlay: { maxWidth: normalize(520), padding: 0, width: '92%' },
-  presets: { gap: normalize(6), paddingBottom: normalize(8), paddingTop: normalize(12) },
+  presets: { gap: normalize(6), paddingBottom: normalize(4), paddingTop: normalize(8) },
   radio: { minHeight: normalize(44) },
   removeLink: { justifyContent: 'center', minHeight: normalize(44) },
-  settingsList: { paddingBottom: normalize(16) }
+  settingsList: { paddingBottom: normalize(8) }
 });

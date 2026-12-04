@@ -350,6 +350,8 @@ describe('SettingsScreen', () => {
     expect(paused.accessibilityLabel).toBe('Ärger & Spaß (Taste)');
     expect(paused.item.rightIcon).toBeUndefined();
     expect(subscribed.accessibilityLabel).toContain('Sport / Spiel, An');
+    expect(available.item.bottomDivider).toBe(true);
+    expect(subscribed.item.bottomDivider).toBe(false);
     expect(paused.item.params).toMatchObject({
       setting: SETTINGS_SCREENS.EVENT_REMINDER_CATEGORY,
       eventCategory: { id: '3' },
@@ -379,7 +381,7 @@ describe('SettingsScreen', () => {
       expect(containsText('Planungsdetails')).toBe(false);
     };
     const modes = { singleEnabled: false, categoryEnabled: true };
-    expect(toggle().value).toBe(false);
+    expect(toggle()).toMatchObject({ value: false, bottomDivider: false });
     expectRuleControlsHidden();
     expectNoDeleteAction();
     await act(async () => toggle().onActivate(jest.fn()));
@@ -390,14 +392,15 @@ describe('SettingsScreen', () => {
       modes,
       { paused: false }
     );
-    expect(toggle().value).toBe(true);
+    expect(toggle()).toMatchObject({ value: true, bottomDivider: true });
     expect(picker()).toMatchObject({ selectedLeadDays: 1, maxLeadDays: 14 });
     expect(containsText('Keine passenden Termine')).toBe(false);
     expect(containsText('Derzeit keine Erinnerungen geplant.')).toBe(true);
     act(() => picker().onSelectLeadDays(0));
     expect(toggle('Feste Uhrzeit').description).toContain('Eine Stunde vor Veranstaltungsbeginn');
+    expect(toggle('Feste Uhrzeit').bottomDivider).toBe(false);
     act(() => toggle('Feste Uhrzeit').onActivate());
-    expect(toggle('Feste Uhrzeit').value).toBe(true);
+    expect(toggle('Feste Uhrzeit')).toMatchObject({ value: true, bottomDivider: true });
     act(() => picker().onSelectLeadDays(14));
     expect(containsText('Keine passenden Termine in der Vorschau.')).toBe(true);
     await act(async () => tree.root.findByType(Button).props.onPress());
@@ -536,7 +539,7 @@ describe('SettingsScreen', () => {
     await act(async () => renderActions.mock.lastCall[0](false, toggleBookmark));
     expect(toggleBookmark).toHaveBeenCalledWith(false);
     expect(alert).not.toHaveBeenCalled();
-    expect(pushToggle()).toMatchObject({ value: false, isDisabled: false });
+    expect(pushToggle()).toMatchObject({ value: false, isDisabled: false, bottomDivider: false });
     expect(modal().findAllByType(TextListItem)).toHaveLength(0);
     expect(modal().findAllByType(Button)).toHaveLength(0);
     expect(modalAction('Aus Merkliste entfernen')).toBeDefined();
@@ -549,7 +552,7 @@ describe('SettingsScreen', () => {
     expect(toggleBookmark).toHaveBeenCalledTimes(1);
     const openedModal = modal();
     act(() => pushToggle().onActivate());
-    expect(pushToggle().value).toBe(true);
+    expect(pushToggle()).toMatchObject({ value: true, bottomDivider: true });
     expect(save).not.toHaveBeenCalled();
     act(() => openedModal.findAllByType(TextListItem)[1].props.item.onPress());
     expect(modal()).toBe(openedModal);
