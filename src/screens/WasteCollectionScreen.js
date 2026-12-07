@@ -167,17 +167,11 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
 
     const parsedListItem = parseListItemsFromQuery(query, markedDates);
 
-    // sort by listDate and filter out all entries in the past and that have no dots
-    return _sortBy(parsedListItem, 'listDate').filter((item) => {
-      if (!item.dots?.length) return false;
-
-      const dotsColors = item.dots.map((dot) => dot.color);
-      const hasMatchesForItem = Object.keys(selectedTypes).some(
-        (typeKey) => selectedTypes[typeKey] && dotsColors?.includes(selectedTypes[typeKey].color)
-      );
-
-      return item.listDate >= today && hasMatchesForItem;
-    });
+    return _sortBy(parsedListItem, 'listDate').filter(
+      (item) =>
+        item.listDate >= today &&
+        Object.keys(item.notesByType).some((typeKey) => selectedTypes[typeKey])
+    );
   }, [markedDates, query, selectedTypes]);
 
   useEffect(() => {
