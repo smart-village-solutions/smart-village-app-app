@@ -2,7 +2,7 @@ import { useNavigation } from 'expo-router/react-navigation';
 import React from 'react';
 import { render } from '@testing-library/react-native';
 import { useQuery } from 'react-apollo';
-import { TouchableOpacity, View } from 'react-native';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
 
 import { CustomWidget } from '../../src/components/widgets/CustomWidget';
 import { DefaultWidget } from '../../src/components/widgets/DefaultWidget';
@@ -167,6 +167,27 @@ describe('Widget accessibility labels', () => {
     });
     expect(queryByTestId('widget-svg')).toBeNull();
     expect(queryByTestId('default-widget-icon')).toBeNull();
+  });
+
+  it('applies the configured tint only to the custom widget image', () => {
+    const widget = (tintColor?: string) => (
+      <CustomWidget
+        additionalProps={{
+          image: { uri: 'https://example.com/widget.png', tintColor },
+          routeName: 'Web'
+        }}
+        text="Schwarzes Brett"
+      />
+    );
+    const tree = render(widget('#1F90BC'));
+
+    expect(StyleSheet.flatten(tree.getByTestId('widget-image').props.style).tintColor).toBe(
+      '#1F90BC'
+    );
+    tree.rerender(widget());
+    expect(
+      StyleSheet.flatten(tree.getByTestId('widget-image').props.style).tintColor
+    ).toBeUndefined();
   });
 
   it('describes external web widgets with their target host', () => {
