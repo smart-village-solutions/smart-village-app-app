@@ -234,6 +234,43 @@ describe('OpeningTimesCard', () => {
     expect(getDividerCount(component)).toBe(0);
   });
 
+  it('sorts a season by weekday and groups split hours across input and page boundaries', () => {
+    const summer = { dateFrom: '2026-04-01', dateTo: '2026-09-30' };
+    const winter = { dateFrom: '2026-10-01', dateTo: '2027-03-31' };
+    const specialOpening = { dateFrom: '2026-12-24', dateTo: '2026-12-24' };
+    const component = render(
+      <OpeningTimesCard
+        groupRecurringWeekdays
+        MAX_INITIAL_NUM_TO_RENDER={3}
+        openingHours={[
+          { ...tuesdayMorning, ...summer, id: 'summer-sunday', weekday: '6' },
+          { ...mondayMorning, ...winter, id: 'winter-monday' },
+          { ...mondayAfternoon, ...summer, ...specialOpening, id: 'special' },
+          { ...mondayMorning, ...summer, weekday: 0 },
+          { ...tuesdayMorning, ...summer },
+          { ...mondayAfternoon, ...summer, weekday: '0' }
+        ]}
+      />
+    );
+
+    expect(getHeaderTexts(component)).toEqual(['Montag', 'Dienstag']);
+    expect(component.getByText('08:00')).toBeTruthy();
+    expect(component.getByText('13:00')).toBeTruthy();
+    expect(component.getAllByText('01.04.2026')).toHaveLength(2);
+
+    fireEvent.press(component.getByText('Weitere Termine'));
+
+    expect(getHeaderTexts(component)).toEqual([
+      'Montag',
+      'Dienstag',
+      'Sonntag',
+      'Montag',
+      'Montag'
+    ]);
+    expect(component.getByText('01.10.2026')).toBeTruthy();
+    expect(component.getByText('24.12.2026')).toBeTruthy();
+  });
+
   it('keeps different weekdays visually separated', () => {
     const component = render(
       <OpeningTimesCard

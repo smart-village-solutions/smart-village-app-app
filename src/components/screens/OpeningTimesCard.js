@@ -88,39 +88,70 @@ const formatInlineDateTime = ({ dateFrom, datePrefix, dateTo, timeFrom, timeTo, 
   return [startDateTime, endDateTime].filter(Boolean).join(' bis ');
 };
 
-const isGroupableRecurringOpeningHour = ({ dateFrom, dateTo, open, timeFrom, timeTo, weekday }) =>
+const hasRecurringDates = (dateFrom, dateTo) =>
+  (!dateFrom && !dateTo) || (!!dateFrom && !!dateTo && dateFrom !== dateTo);
+
+const hasRecurringWeekday = ({ dateFrom, dateTo, weekday }) =>
   weekday !== null &&
   weekday !== undefined &&
   weekday !== '' &&
-  (!!timeFrom || !!timeTo) &&
-  !dateFrom &&
-  !dateTo &&
-  open !== false;
+  hasRecurringDates(dateFrom, dateTo);
 
-const hasSameDescription = (openingHour, group) =>
-  (openingHour.description || null) === (group.openingHours[0].description || null);
+const getWeekdayOrder = (weekday) => {
+  const index = weekdayLabels.indexOf(getReadableWeekday(weekday));
+  return index < 0 ? weekdayLabels.length : index;
+};
 
-export const groupRecurringWeekdayOpeningHours = (openingHours) =>
-  openingHours.reduce((groups, openingHour) => {
-    const previousGroup = groups[groups.length - 1];
-    const canJoinPreviousGroup =
-      isGroupableRecurringOpeningHour(openingHour) &&
-      previousGroup?.groupable &&
-      previousGroup.weekday === openingHour.weekday &&
-      hasSameDescription(openingHour, previousGroup);
+const getOpeningHourGroupKey = ({
+  datePrefix,
+  description,
+  open,
+  timeFrom,
+  timeTo,
+  useYear,
+  weekday
+}) =>
+  open !== false && (timeFrom || timeTo)
+    ? JSON.stringify([getReadableWeekday(weekday), description || '', datePrefix || '', !!useYear])
+    : Symbol();
 
-    if (canJoinPreviousGroup) {
-      previousGroup.openingHours.push(openingHour);
-    } else {
-      groups.push({
-        groupable: isGroupableRecurringOpeningHour(openingHour),
-        openingHours: [openingHour],
-        weekday: openingHour.weekday
-      });
-    }
+export const groupRecurringWeekdayOpeningHours = (openingHours) => {
+  const periods = new Map();
 
-    return groups;
-  }, []);
+  for (const openingHour of openingHours) {
+    const { dateFrom, dateTo, weekday } = openingHour;
+    const periodKey = hasRecurringWeekday(openingHour)
+      ? JSON.stringify([dateFrom || null, dateTo || null])
+      : Symbol();
+    const groupKey = getOpeningHourGroupKey(openingHour);
+    const period = periods.get(periodKey) ?? new Map();
+    const group = period.get(groupKey) ?? { openingHours: [], weekday };
+
+    group.openingHours.push(openingHour);
+    period.set(groupKey, group);
+    periods.set(periodKey, period);
+  }
+
+  return Array.from(periods.values()).flatMap((period) =>
+    Array.from(period.values()).sort(
+      (first, second) => getWeekdayOrder(first.weekday) - getWeekdayOrder(second.weekday)
+    )
+  );
+};
+
+const limitOpeningHourGroups = (groups, limit) => {
+  const visibleGroups = [];
+  let remaining = limit;
+
+  for (const group of groups) {
+    if (remaining <= 0) break;
+
+    visibleGroups.push({ ...group, openingHours: group.openingHours.slice(0, remaining) });
+    remaining -= group.openingHours.length;
+  }
+
+  return visibleGroups;
+};
 
 const createIndividualOpeningHourGroups = (openingHours) =>
   openingHours.map((openingHour) => ({
@@ -217,10 +248,10 @@ export const OpeningTimesCard = ({
 }) => {
   const styles = useThemeStyles(createStyles);
   const [moreData, setMoreData] = useState(1);
-  const visibleOpeningHours = openingHours.slice(0, moreData * MAX_INITIAL_NUM_TO_RENDER);
+  const visibleLimit = moreData * MAX_INITIAL_NUM_TO_RENDER;
   const openingHourGroups = groupRecurringWeekdays
-    ? groupRecurringWeekdayOpeningHours(visibleOpeningHours)
-    : createIndividualOpeningHourGroups(visibleOpeningHours);
+    ? limitOpeningHourGroups(groupRecurringWeekdayOpeningHours(openingHours), visibleLimit)
+    : createIndividualOpeningHourGroups(openingHours.slice(0, visibleLimit));
 
   const loadMoreItems = () => {
     setMoreData((prev) => prev + 1);
@@ -252,7 +283,11 @@ export const OpeningTimesCard = ({
                 inlineDateTime={inlineDateTime}
                 key={openingHour.id ?? openingHourIndex}
                 leftAligned={leftAligned}
-                openingHour={openingHour}
+                openingHour={
+                  openingHourIndex === 0
+                    ? openingHour
+                    : { timeFrom: openingHour.timeFrom, timeTo: openingHour.timeTo }
+                }
                 styles={styles}
               />
             ))}
@@ -260,7 +295,7 @@ export const OpeningTimesCard = ({
         );
       })}
 
-      {moreData * MAX_INITIAL_NUM_TO_RENDER < openingHours.length && (
+      {visibleLimit < openingHours.length && (
         <WrapperVertical style={styles.noPaddingBottom}>
           <Touchable
             accessibilityLabel={texts.accessibilityLabels.actions.loadMore}
