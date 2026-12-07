@@ -5,7 +5,7 @@ import moment from 'moment';
 import 'moment/locale/de';
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, DeviceEventEmitter, StyleProp, View, ViewStyle } from 'react-native';
-import { CalendarProps, Calendar as RNCalendar } from 'react-native-calendars';
+import { CalendarProps } from 'react-native-calendars';
 import { DateData, Direction } from 'react-native-calendars/src/types';
 import { useInfiniteQuery, useQuery } from 'react-query';
 
@@ -30,6 +30,7 @@ import { DayComponent } from './DayComponent';
 import { EmptyMessage } from './EmptyMessage';
 import { ListComponent } from './ListComponent';
 import { LoadingContainer } from './LoadingContainer';
+import { ThemedCalendar } from './ThemedCalendar';
 import { renderArrow } from './calendarArrows';
 
 setupLocales();
@@ -389,7 +390,7 @@ export const Calendar = ({
 
   return (
     <>
-      <RNCalendar
+      <ThemedCalendar
         dayComponent={DayComponent}
         disableArrowLeft={disableArrowLeft}
         displayLoadingIndicator={

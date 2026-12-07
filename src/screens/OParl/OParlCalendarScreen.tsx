@@ -3,9 +3,9 @@ import moment from 'moment';
 import PropTypes from 'prop-types';
 import React, { useCallback, useState } from 'react';
 import { ScrollView } from 'react-native';
-import { Calendar as RNCalendar } from 'react-native-calendars';
 
 import { NoTouchDay, RegularText, renderArrow, SafeAreaViewFlex, Wrapper } from '../../components';
+import { ThemedCalendar } from '../../components/ThemedCalendar';
 import { OParlPreviewSection } from '../../components/oParl/sections';
 import { consts, normalize, texts } from '../../config';
 import { momentFormat } from '../../helpers';
@@ -99,7 +99,7 @@ export const OParlCalendarScreen = ({ navigation }: Props) => {
   return (
     <SafeAreaViewFlex>
       <ScrollView>
-        <RNCalendar
+        <ThemedCalendar
           dayComponent={NoTouchDay}
           firstDay={1}
           markedDates={markedDates}
