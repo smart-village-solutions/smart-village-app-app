@@ -1,3 +1,4 @@
+import moment from 'moment';
 import PropTypes from 'prop-types';
 import React, { useState } from 'react';
 import { StyleSheet } from 'react-native';
@@ -102,6 +103,28 @@ const getWeekdayOrder = (weekday) => {
   return index < 0 ? weekdayLabels.length : index;
 };
 
+const hasSharedLongRunningValidity = (openingHours) => {
+  const { dateFrom, dateTo } = openingHours[0] ?? {};
+  if (!dateFrom || !dateTo) return false;
+
+  const today = moment();
+  const start = moment(dateFrom, moment.ISO_8601, true);
+  const end = moment(dateTo, moment.ISO_8601, true);
+
+  return (
+    start.isSameOrBefore(today, 'day') &&
+    end.isSameOrAfter(today.clone().add(1, 'year'), 'day') &&
+    openingHours.every(
+      (hour) =>
+        hour.useYear === true &&
+        !hour.datePrefix &&
+        hour.dateFrom === dateFrom &&
+        hour.dateTo === dateTo &&
+        getWeekdayOrder(hour.weekday) < weekdayLabels.length
+    )
+  );
+};
+
 const getOpeningHourGroupKey = ({
   datePrefix,
   description,
@@ -161,17 +184,19 @@ const createIndividualOpeningHourGroups = (openingHours) =>
 
 /* eslint-disable complexity */
 /* NOTE: we need to check a lot for presence, so this is that complex */
-const OpeningHourDetails = ({ inlineDateTime, leftAligned, openingHour, styles }) => {
+const OpeningHourDetails = ({ hideDates, inlineDateTime, leftAligned, openingHour, styles }) => {
   const {
-    dateFrom,
+    dateFrom: validFrom,
     datePrefix,
-    dateTo,
+    dateTo: validTo,
     description,
     open,
     timeFrom,
     timeTo,
     useYear = false
   } = openingHour;
+  const dateFrom = hideDates ? undefined : validFrom;
+  const dateTo = hideDates ? undefined : validTo;
   const returnFormatDate = useYear ? 'DD.MM.YYYY' : 'DD.MM.';
   const hasDateOrTime = !!timeFrom || !!timeTo || !!dateFrom || !!dateTo;
   const showInlineDateTime = inlineDateTime && open !== false;
@@ -249,6 +274,7 @@ export const OpeningTimesCard = ({
   const styles = useThemeStyles(createStyles);
   const [moreData, setMoreData] = useState(1);
   const visibleLimit = moreData * MAX_INITIAL_NUM_TO_RENDER;
+  const hideDates = groupRecurringWeekdays && hasSharedLongRunningValidity(openingHours);
   const openingHourGroups = groupRecurringWeekdays
     ? limitOpeningHourGroups(groupRecurringWeekdayOpeningHours(openingHours), visibleLimit)
     : createIndividualOpeningHourGroups(openingHours.slice(0, visibleLimit));
@@ -280,6 +306,7 @@ export const OpeningTimesCard = ({
 
             {group.openingHours.map((openingHour, openingHourIndex) => (
               <OpeningHourDetails
+                hideDates={hideDates}
                 inlineDateTime={inlineDateTime}
                 key={openingHour.id ?? openingHourIndex}
                 leftAligned={leftAligned}
@@ -362,6 +389,7 @@ OpeningTimesCard.propTypes = {
 };
 
 OpeningHourDetails.propTypes = {
+  hideDates: PropTypes.bool,
   inlineDateTime: PropTypes.bool,
   leftAligned: PropTypes.bool,
   openingHour: PropTypes.object,

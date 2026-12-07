@@ -271,6 +271,66 @@ describe('OpeningTimesCard', () => {
     expect(component.getByText('24.12.2026')).toBeTruthy();
   });
 
+  describe('shared long-running date ranges', () => {
+    const validity = { dateFrom: '2019-10-04', dateTo: '2030-12-31', useYear: true };
+
+    beforeEach(() => {
+      jest.useFakeTimers({ now: new Date(2026, 11, 7, 12) });
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('hides the dates while preserving the weekday, times and description', () => {
+      const component = render(
+        <OpeningTimesCard
+          groupRecurringWeekdays
+          openingHours={[
+            { ...mondayMorning, ...validity, description: 'Nur nach Vereinbarung' },
+            { ...tuesdayMorning, ...validity }
+          ]}
+        />
+      );
+
+      expect(getHeaderTexts(component)).toEqual(['Montag', 'Dienstag']);
+      expect(component.getByText('08:00')).toBeTruthy();
+      expect(component.getByText('Nur nach Vereinbarung')).toBeTruthy();
+      expect(component.queryAllByText('04.10.2019')).toHaveLength(0);
+      expect(component.queryAllByText('bis 31.12.2030')).toHaveLength(0);
+    });
+
+    it.each([
+      ['future start', { dateFrom: '2027-01-01' }, {}],
+      ['end within one year', { dateTo: '2027-12-06' }, {}],
+      ['yearless dates', { useYear: false }, {}],
+      ['different ranges', {}, { dateTo: '2031-12-31' }],
+      ['special dates', {}, { dateFrom: '2026-12-24', dateTo: '2026-12-24' }]
+    ])('keeps dates visible for %s', (_name, firstOverride, secondOverride) => {
+      const component = render(
+        <OpeningTimesCard
+          groupRecurringWeekdays
+          openingHours={[
+            { ...mondayMorning, ...validity, ...firstOverride },
+            { ...tuesdayMorning, ...validity, ...firstOverride, ...secondOverride }
+          ]}
+        />
+      );
+
+      const start = firstOverride.dateFrom ? '01.01.2027' : '04.10.2019';
+      expect(component.getAllByText(start).length).toBeGreaterThan(0);
+    });
+
+    it('keeps dates when the weekday grouping setting is disabled', () => {
+      const component = render(
+        <OpeningTimesCard openingHours={[{ ...mondayMorning, ...validity }]} />
+      );
+
+      expect(component.getByText('04.10.2019')).toBeTruthy();
+      expect(component.getByText('bis 31.12.2030')).toBeTruthy();
+    });
+  });
+
   it('keeps different weekdays visually separated', () => {
     const component = render(
       <OpeningTimesCard
