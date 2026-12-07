@@ -2283,6 +2283,9 @@ export const texts = {
     exportCalendar: 'Kalender exportieren',
     hintCityAndStreet: 'Bitte geben Sie Ihre Ortschaft und anschließend Ihre Straße an.',
     hintStreet: 'Bitte geben Sie Ihre Straße an.',
+    selectStreetSuggestion: 'Bitte wählen Sie eine Straße aus den Vorschlägen aus.',
+    noMatchingStreets: 'Keine Straße gefunden. Prüfen Sie die Schreibweise.',
+    streetSearchError: 'Die Straßen konnten nicht geladen werden. Prüfen Sie Ihre Verbindung.',
     location: 'Ortschaft',
     localReminderCoverageNotificationBody:
       'Bitte öffne die App, um Abfalltermine und Erinnerungen zu synchronisieren.',

@@ -3,6 +3,7 @@ import renderer, { act } from 'react-test-renderer';
 
 import { useFilterStreets, useWasteTypes, useWasteUsedTypes } from '../../src/hooks/waste';
 import { useStaticContent } from '../../src/hooks/staticContent';
+import { SettingsContext } from '../../src/SettingsProvider';
 
 jest.mock('../../src/components', () => ({
   RegularText: () => null,
@@ -62,9 +63,9 @@ const TestWasteTypes = () => {
 };
 
 describe('useFilterStreets', () => {
-  const TestStreets = ({ addresses, onResult }) => {
-    const { filterStreets } = useFilterStreets('', false);
-    onResult(filterStreets('', addresses));
+  const TestStreets = ({ addresses, city = '', search = '', onResult }) => {
+    const { filterStreets } = useFilterStreets(city, false);
+    onResult(filterStreets(search, addresses));
     return null;
   };
 
@@ -91,6 +92,35 @@ describe('useFilterStreets', () => {
       act(() => tree.unmount());
     }
   );
+
+  it.each([
+    ['Perleberg', 'Ackerstr.', '  Ackerstraße  '],
+    ['Pritzwalk', 'Bahnhofstr.', 'Bahnhofstrasse'],
+    ['Wittenberge', 'August-Bebel-Straße', 'August-Bebel-Str.']
+  ])('matches equivalent street spellings within %s', (city, street, search) => {
+    const address = { id: '1', city, street, zip: '19348' };
+    const otherCityAddress = { ...address, id: '2', city: 'Other city' };
+    const onResult = jest.fn();
+    let tree: renderer.ReactTestRenderer;
+
+    act(() => {
+      tree = renderer.create(
+        <SettingsContext.Provider
+          value={{ globalSettings: { settings: { wasteAddresses: { twoStep: true } } } }}
+        >
+          <TestStreets
+            addresses={[address, otherCityAddress]}
+            city={city}
+            search={search}
+            onResult={onResult}
+          />
+        </SettingsContext.Provider>
+      );
+    });
+
+    expect(onResult).toHaveBeenLastCalledWith([address]);
+    act(() => tree.unmount());
+  });
 });
 
 const TestWasteUsedTypes = ({ onResult, streetData, typesData }) => {
