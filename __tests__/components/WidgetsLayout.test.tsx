@@ -140,6 +140,10 @@ describe('Widgets responsive layout', () => {
     const tree = render(content(1));
 
     expect(tree.getAllByA11yHint('compact')).toHaveLength(6);
+    const compactRow = tree
+      .UNSAFE_getAllByType(View)
+      .find((view) => StyleSheet.flatten(view.props.style)?.justifyContent === 'space-around');
+    expect(StyleSheet.flatten(compactRow?.props.style)?.paddingVertical).toBe(12);
 
     tree.rerender(content(1.3));
 

@@ -288,7 +288,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'space-around'
+    justifyContent: 'space-around',
+    paddingVertical: normalize(12)
   },
   container: {
     alignItems: 'stretch',
