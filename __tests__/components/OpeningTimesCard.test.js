@@ -327,6 +327,22 @@ describe('OpeningTimesCard', () => {
       expect(component.queryAllByText('04.10.2019')).toHaveLength(0);
     });
 
+    it('hides a shared long-running range for timed entries without weekdays', () => {
+      const component = render(
+        <OpeningTimesCard
+          groupRecurringWeekdays
+          openingHours={[
+            { ...mondayMorning, ...validity, weekday: null },
+            { ...tuesdayMorning, ...validity, weekday: '' }
+          ]}
+        />
+      );
+
+      expect(component.getByText('08:00')).toBeTruthy();
+      expect(component.getByText('09:00')).toBeTruthy();
+      expect(component.queryAllByText('04.10.2019')).toHaveLength(0);
+    });
+
     it.each([
       ['future start', { dateFrom: '2027-01-01' }, {}],
       ['end within one year', { dateTo: '2027-12-06' }, {}],

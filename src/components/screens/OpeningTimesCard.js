@@ -140,7 +140,8 @@ const hasSharedLongRunningValidity = (openingHours) => {
         !hour.datePrefix &&
         hour.dateFrom === dateFrom &&
         hour.dateTo === dateTo &&
-        getWeekdayOrder(hour.weekday) < weekdayLabels.length
+        (getWeekdayOrder(hour.weekday) < weekdayLabels.length ||
+          (!getReadableWeekday(hour.weekday) && (hour.timeFrom || hour.timeTo)))
     )
   );
 };
