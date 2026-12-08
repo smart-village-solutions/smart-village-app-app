@@ -1,16 +1,7 @@
-import _isArray from 'lodash/isArray';
 import _sortBy from 'lodash/sortBy';
 import moment from 'moment';
 import PropTypes from 'prop-types';
-import React, {
-  useCallback,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState
-} from 'react';
+import React, { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   RefreshControl,
@@ -73,25 +64,24 @@ const { DOT_SIZE } = CALENDAR;
 
 export const today = moment().format('YYYY-MM-DD');
 
-export const getLocationData = (streetData) => {
-  if (!streetData) return;
+/** @param {string | number} [selectedStreetId] */
+export const getLocationData = (streetData, selectedStreetId) => {
+  const address = streetData?.wasteAddresses?.[0];
+  if (typeof address?.street !== 'string' || !address.street.trim()) return;
+  if (selectedStreetId != null && String(address.id) !== String(selectedStreetId)) return;
 
-  return {
-    city: streetData?.wasteAddresses?.[0]?.city,
-    street: streetData?.wasteAddresses?.[0]?.street,
-    zip: streetData?.wasteAddresses?.[0]?.zip
-  };
+  const { city, street, zip } = address;
+  return { city, street, zip };
 };
 
 const renderWasteHeaderRight = ({
   goToReminder,
   navigation,
   navigationType,
-  streetData,
-  usedTypes,
+  canShowSchedule,
   styles
 }) => {
-  if (!streetData || !usedTypes) {
+  if (!canShowSchedule) {
     return navigationType === 'drawer' ? (
       <WrapperRow itemsCenter style={styles.headerRight}>
         <AccessibilityHeader style={styles.icon} />
@@ -149,12 +139,11 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
   const [showCalendar, setShowCalendar] = useState(false);
   const [isDayOverlayVisible, setIsDayOverlayVisible] = useState(false);
   const [selectedDay, setSelectedDay] = useState('');
-  const [selectedTypes, setSelectedTypes] = useState();
-  const [isReset, setIsReset] = useState(false);
+  const [isEditingStreet, setIsEditingStreet] = useState(false);
   const renderSuggestions = useRenderSuggestions((item) => {
     if (item?.id) {
       setSelectedStreetId(item.id);
-      setIsReset(false);
+      setIsEditingStreet(false);
       navigation.navigate(ScreenName.WasteCollectionSettings, { currentSelectedStreetId: item.id });
     }
   });
@@ -165,8 +154,25 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
     loading: streetLoading,
     refetch: refetchStreet
   } = useWasteStreet({ selectedStreetId });
-  const locationData = getLocationData(streetData);
+  const locationData = useMemo(
+    () => (selectedStreetId ? getLocationData(streetData, selectedStreetId) : undefined),
+    [streetData, selectedStreetId]
+  );
   const usedTypes = useWasteUsedTypes({ streetData, typesData });
+  const hasUnavailableAddress = !!selectedStreetId && !locationData && !streetLoading;
+  const showAddressForm = isEditingStreet || !selectedStreetId || hasUnavailableAddress;
+  const canCancelStreetEdit = isEditingStreet && !!locationData;
+  const canShowSchedule = !showAddressForm && !!locationData && !!typesData && !!usedTypes;
+  const selectedTypes = useMemo(() => {
+    if (!usedTypes) return;
+
+    return Object.fromEntries(
+      (waste.selectedTypeKeys ?? Object.keys(usedTypes)).map((typeKey) => [
+        typeKey,
+        usedTypes[typeKey]
+      ])
+    );
+  }, [usedTypes, waste.selectedTypeKeys]);
   const { triggerExport } = useTriggerExport({ streetData, wasteTexts });
   const markedDates = useWasteMarkedDates({
     streetData,
@@ -245,44 +251,6 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
     });
   }, [markedDates, query, selectedTypes]);
 
-  useEffect(() => {
-    if (
-      !!selectedStreetId &&
-      _isArray(streetData?.wasteAddresses) &&
-      !streetData.wasteAddresses.length
-    ) {
-      setSelectedStreetId(undefined);
-      setInputValue('');
-      setInputValueCity('');
-      setInputValueCitySelected(false);
-      setIsReset(true);
-    }
-  }, [
-    selectedStreetId,
-    setInputValue,
-    setInputValueCity,
-    setInputValueCitySelected,
-    streetData?.wasteAddresses
-  ]);
-
-  // Initializes the `selectedTypes` state based on the available waste types (`usedTypes`)
-  // and the user's previously selected type keys (`waste.selectedTypeKeys`).
-  // If `selectedTypeKeys` is present, it maps the keys to the corresponding values in `usedTypes`.
-  // Otherwise, it defaults to selecting all available types.
-  // The effect triggers whenever `usedTypes` or `waste.selectedTypeKeys` change.
-  useEffect(() => {
-    if (!usedTypes) return;
-
-    setSelectedTypes(
-      Object.fromEntries(
-        (waste.selectedTypeKeys ?? Object.keys(usedTypes)).map((typeKey) => [
-          typeKey,
-          usedTypes[typeKey]
-        ])
-      )
-    );
-  }, [usedTypes, waste.selectedTypeKeys]);
-
   // Ensures that when the screen comes into focus, the state is properly reset and rehydrated.
   // If a street id already exists in the waste settings, it is used to set the `selectedStreetId`
   // state. The `isRehydrating` flag prevents unnecessary UI updates during this process.
@@ -294,7 +262,7 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
 
   useWasteStreetRehydration({
     editStreet: route?.params?.editStreet,
-    isReset,
+    isReset: isEditingStreet,
     onRehydrate: rehydrateSelectedStreet
   });
 
@@ -313,20 +281,17 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
           goToReminder,
           navigation,
           navigationType,
-          streetData,
-          usedTypes,
+          canShowSchedule,
           styles
         })
     });
 
-    if (isReset) {
+    if (canCancelStreetEdit) {
       navigation.setOptions({
         headerLeft: () => (
           <HeaderLeft
-            onPress={() => {
-              setSelectedStreetId(waste.streetId);
-              setIsReset(false);
-            }}
+            onPress={() => setIsEditingStreet(false)}
+            text={consts.a11yLabel.closeIcon}
             backImage={({ tintColor }) => (
               <Icon.Close
                 color={tintColor}
@@ -342,34 +307,24 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
         headerLeft: () => <HeaderLeft onPress={navigation.goBack} />
       });
     }
-  }, [
-    goToReminder,
-    isReset,
-    navigation,
-    navigationType,
-    showCalendar,
-    streetData,
-    usedTypes,
-    waste.streetId
-  ]);
+  }, [canCancelStreetEdit, canShowSchedule, goToReminder, navigation, navigationType, styles]);
 
-  const resetSelectedStreetId = useCallback(async () => {
-    setSelectedStreetId(undefined);
+  const editStreet = useCallback(() => {
     setInputValue('');
     setInputValueCity('');
     setInputValueCitySelected(false);
-    setIsReset(true);
+    setIsEditingStreet(true);
   }, [setInputValue, setInputValueCity, setInputValueCitySelected]);
 
   useWasteStreetEditRequest({
     editStreet: route?.params?.editStreet,
-    onReset: resetSelectedStreetId,
+    onReset: editStreet,
     onRequestHandled: () => navigation.setParams({ editStreet: undefined })
   });
 
   const wasteHeader = useCallback(() => {
-    return <WasteHeader locationData={locationData} onPress={resetSelectedStreetId} />;
-  }, [locationData, resetSelectedStreetId]);
+    return <WasteHeader locationData={locationData} onPress={editStreet} />;
+  }, [locationData, editStreet]);
 
   const wasteList = useCallback(() => {
     return (
@@ -387,34 +342,18 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
     setIsDayOverlayVisible(true);
   }, []);
 
-  if (isRehydrating || (!refreshing && (typesLoading || streetLoading))) {
+  const isLoadingSchedule =
+    (streetLoading && !locationData) ||
+    (isConnected && isMainserverUp && typesLoading && !typesData);
+
+  if (isRehydrating || (!refreshing && !showAddressForm && isLoadingSchedule)) {
     return <LoadingSpinner loading />;
   }
 
   return (
     <SafeAreaViewFlex>
-      {!hasHeaderSearchBarOption || (selectedStreetId && showCalendar) ? (
-        !selectedStreetId ? (
-          // Use native keyboard insets on iOS so the scroll range follows the keyboard on rotation.
-          <DefaultKeyboardAvoidingView enabled={!isIOS}>
-            <ScrollView
-              automaticallyAdjustKeyboardInsets={isIOS}
-              keyboardDismissMode="none"
-              keyboardShouldPersistTaps="always"
-              nestedScrollEnabled
-            >
-              <Wrapper>
-                <RegularText small>
-                  {hasWasteAddressesTwoStep ? wasteTexts.hintCityAndStreet : wasteTexts.hintStreet}
-                </RegularText>
-              </Wrapper>
-              <WasteInputForm
-                renderSuggestions={renderSuggestions}
-                setSelectedStreetId={setSelectedStreetId}
-              />
-            </ScrollView>
-          </DefaultKeyboardAvoidingView>
-        ) : (
+      {canShowSchedule ? (
+        !hasHeaderSearchBarOption || showCalendar ? (
           <>
             {wasteHeader()}
             {hasCalendar && (
@@ -495,29 +434,64 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
                   <Button title={texts.close} onPress={() => setIsDayOverlayVisible(false)} />
                 </Overlay>
               </>
-            ) : selectedTypes ? (
-              wasteList()
             ) : (
-              <LoadingSpinner loading />
+              wasteList()
             )}
           </>
+        ) : (
+          <>
+            {wasteHeader()}
+            {hasCalendar && (
+              <CalendarListToggle showCalendar={showCalendar} setShowCalendar={setShowCalendar} />
+            )}
+            {wasteList()}
+          </>
         )
-      ) : selectedTypes && !showCalendar ? (
-        <>
-          {wasteHeader()}
-          {hasCalendar && (
-            <CalendarListToggle showCalendar={showCalendar} setShowCalendar={setShowCalendar} />
-          )}
-          {wasteList()}
-        </>
+      ) : showAddressForm ? (
+        // Use native keyboard insets on iOS so the scroll range follows the keyboard on rotation.
+        <DefaultKeyboardAvoidingView enabled={!isIOS}>
+          <ScrollView
+            automaticallyAdjustKeyboardInsets={isIOS}
+            keyboardDismissMode="none"
+            keyboardShouldPersistTaps="always"
+            nestedScrollEnabled
+          >
+            <Wrapper>
+              {hasUnavailableAddress && !isEditingStreet && (
+                <View accessibilityRole="alert">
+                  <RegularText small>{wasteTexts.addressUnavailable}</RegularText>
+                  <Button
+                    disabled={refreshing}
+                    onPress={() => refresh()}
+                    title={wasteTexts.wasteReminderFailedAction}
+                  />
+                </View>
+              )}
+              <RegularText small>
+                {hasWasteAddressesTwoStep ? wasteTexts.hintCityAndStreet : wasteTexts.hintStreet}
+              </RegularText>
+            </Wrapper>
+            <WasteInputForm renderSuggestions={renderSuggestions} />
+          </ScrollView>
+        </DefaultKeyboardAvoidingView>
       ) : (
-        <LoadingSpinner loading />
+        <Wrapper>
+          <View accessibilityRole="alert">
+            <RegularText>{wasteTexts.scheduleUnavailable}</RegularText>
+          </View>
+          <Button
+            disabled={refreshing}
+            onPress={() => refresh()}
+            title={wasteTexts.wasteReminderFailedAction}
+          />
+          <Button onPress={editStreet} title={wasteTexts.changeWasteLocation} />
+        </Wrapper>
       )}
-      {!selectedStreetId && !keyboardHeight && (
+      {showAddressForm && !keyboardHeight && (
         <FeedbackFooter containerStyle={styles.feedbackContainer} />
       )}
 
-      {!!hasExport && !showCalendar && !!selectedStreetId && (
+      {!!hasExport && !showCalendar && canShowSchedule && (
         <View
           style={[
             styles.paddingTop,

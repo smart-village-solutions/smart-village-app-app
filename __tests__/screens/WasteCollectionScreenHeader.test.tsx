@@ -14,7 +14,7 @@ const mockUsedTypes = {
 };
 
 const mockStreetData = {
-  wasteAddresses: [{ city: 'X', street: 'Y', zip: 'Z' }]
+  wasteAddresses: [{ id: '123', city: 'X', street: 'Y', zip: 'Z' }]
 };
 
 jest.mock('react-native-gesture-handler', () => ({
@@ -26,7 +26,9 @@ jest.mock('expo-router/react-navigation', () => ({
 }));
 
 jest.mock('../../src/NetworkProvider', () => ({
-  NetworkContext: jest.requireActual('react').createContext({})
+  NetworkContext: jest
+    .requireActual('react')
+    .createContext({ isConnected: true, isMainserverUp: true })
 }));
 
 jest.mock('../../src/helpers/calendarHelper', () => ({
@@ -45,15 +47,15 @@ jest.mock('../../src/components', () => {
   return {
     AccessibilityHeader: () => ReactLocal.createElement('mock-accessibility-header'),
     BoldText: () => null,
-    Button: () => null,
+    Button: 'mock-button',
     CalendarListToggle: () => null,
     DefaultKeyboardAvoidingView: ({ children, enabled }) =>
       ReactLocal.createElement('mock-keyboard-avoiding-view', { enabled }, children),
     DrawerHeader: () => ReactLocal.createElement('mock-drawer-header'),
-    HeaderLeft: ({ backImage }) =>
+    HeaderLeft: ({ backImage, onPress }) =>
       ReactLocal.createElement(
         'mock-header-left',
-        {},
+        { onPress },
         backImage ? backImage({ tintColor: '#111111' }) : null
       ),
     LoadingSpinner: () => null,
@@ -61,9 +63,9 @@ jest.mock('../../src/components', () => {
     renderArrow: jest.fn(),
     SafeAreaViewFlex: ({ children }) => children,
     WasteCalendarLegend: () => null,
-    WasteHeader: () => null,
-    WasteInputForm: () => null,
-    WasteList: () => null,
+    WasteHeader: 'mock-waste-header',
+    WasteInputForm: 'mock-waste-input',
+    WasteList: 'mock-waste-list',
     Wrapper: ({ children }) => children,
     WrapperRow: ({ children, style }) =>
       ReactLocal.createElement('mock-wrapper-row', { style }, children)
@@ -87,8 +89,8 @@ jest.mock('../../src/hooks', () => ({
     triggerExport: jest.fn()
   })),
   useWasteMarkedDates: jest.fn(() => ({})),
-  useWasteStreet: jest.fn(() => ({
-    data: mockStreetData,
+  useWasteStreet: jest.fn(({ selectedStreetId }) => ({
+    data: selectedStreetId ? mockStreetData : undefined,
     loading: false
   })),
   useWasteTypes: jest.fn(() => ({
@@ -139,12 +141,14 @@ jest.mock('../../src/config', () => {
         calendarIntro: 'Intro',
         exportButton: 'Export',
         hintCityAndStreet: 'Hint',
-        hintStreet: 'Hint'
+        hintStreet: 'Hint',
+        wasteReminderFailedAction: 'Retry'
       }
     }
   };
 });
 
+import { useWasteStreet, useWasteTypes } from '../../src/hooks';
 import { device } from '../../src/config';
 import { SettingsContext } from '../../src/SettingsProvider';
 import { createStyles, WasteCollectionScreen } from '../../src/screens/WasteCollectionScreen';
@@ -273,5 +277,127 @@ describe('WasteCollectionScreen address form', () => {
       DeviceEventEmitter.emit('keyboardDidHide', { endCoordinates: { height: 202, screenY: 402 } });
     });
     expect(getFooter()).toHaveLength(1);
+  });
+});
+
+describe('WasteCollectionScreen street edit recovery', () => {
+  const navigation = { goBack: jest.fn(), navigate: jest.fn(), setOptions: jest.fn() };
+  let tree: renderer.ReactTestRenderer;
+  let header: renderer.ReactTestRenderer | undefined;
+
+  const screen = (twoStep: boolean) => (
+    <SettingsContext.Provider
+      value={
+        {
+          globalSettings: {
+            settings: { wasteAddresses: { twoStep } },
+            waste: { streetId: 123 }
+          }
+        } as never
+      }
+    >
+      <WasteCollectionScreen navigation={navigation as never} route={{} as never} />
+    </SettingsContext.Provider>
+  );
+
+  const latestHeader = () =>
+    [...navigation.setOptions.mock.calls].reverse().find(([options]) => options.headerLeft)?.[0];
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  afterEach(() => {
+    renderer.act(() => {
+      tree.unmount();
+      header?.unmount();
+    });
+    header = undefined;
+  });
+
+  it.each([false, true])(
+    'cancels an edit back to the confirmed street with twoStep=%s',
+    (twoStep) => {
+      renderer.act(() => {
+        tree = renderer.create(screen(twoStep));
+      });
+
+      renderer.act(() => {
+        tree.root.findByType('mock-waste-header').props.onPress();
+      });
+      expect(tree.root.findAllByType('mock-waste-input')).toHaveLength(1);
+      expect(tree.root.findAllByType('mock-button')).toHaveLength(0);
+      expect(useWasteStreet).toHaveBeenLastCalledWith({ selectedStreetId: 123 });
+
+      renderer.act(() => {
+        header = renderer.create(latestHeader().headerLeft());
+      });
+      renderer.act(() => {
+        header!.root.findByType('mock-header-left').props.onPress();
+      });
+
+      expect(tree.root.findAllByType('mock-waste-input')).toHaveLength(0);
+      expect(tree.root.findByType('mock-waste-header').props.locationData.street).toBe('Y');
+      expect(tree.root.findAllByType('mock-waste-list')).toHaveLength(1);
+      expect(navigation.goBack).not.toHaveBeenCalled();
+    }
+  );
+
+  it('retries the saved address from the recovery form', async () => {
+    const refetchStreet = jest.fn().mockResolvedValue(undefined);
+    const refetchTypes = jest.fn().mockResolvedValue(undefined);
+    jest.mocked(useWasteStreet).mockReturnValueOnce({
+      data: { wasteAddresses: [] },
+      loading: false,
+      refetch: refetchStreet
+    } as ReturnType<typeof useWasteStreet>);
+    jest.mocked(useWasteTypes).mockReturnValueOnce({
+      data: mockUsedTypes,
+      loading: false,
+      error: false,
+      refetch: refetchTypes
+    });
+
+    renderer.act(() => {
+      tree = renderer.create(screen(true));
+    });
+    expect(latestHeader().headerLeft().props.onPress).toBe(navigation.goBack);
+    expect(tree.root.findAllByType('mock-waste-input')).toHaveLength(1);
+
+    await renderer.act(async () => {
+      await tree.root.findByProps({ title: 'Retry' }).props.onPress();
+    });
+
+    expect(refetchStreet).toHaveBeenCalledTimes(1);
+    expect(refetchTypes).toHaveBeenCalledTimes(1);
+    expect(useWasteStreet).toHaveBeenLastCalledWith({ selectedStreetId: 123 });
+  });
+
+  it.each([
+    { wasteAddresses: [] },
+    { wasteAddresses: [{ id: '123', city: 'X' }] },
+    { wasteAddresses: [{ id: 'other', street: 'Different street' }] },
+    undefined
+  ])('offers address recovery when the current query returns %j', (data) => {
+    renderer.act(() => {
+      tree = renderer.create(screen(true));
+    });
+    renderer.act(() => {
+      tree.root.findByType('mock-waste-header').props.onPress();
+    });
+
+    jest.mocked(useWasteStreet).mockReturnValueOnce({
+      data,
+      loading: false
+    } as ReturnType<typeof useWasteStreet>);
+    renderer.act(() => {
+      tree.update(screen(true));
+    });
+
+    expect(tree.root.findAllByType('mock-waste-input')).toHaveLength(1);
+    expect(tree.root.findAllByType('mock-waste-header')).toHaveLength(0);
+    expect(tree.root.findAllByType('mock-waste-list')).toHaveLength(0);
+    expect(tree.root.findAllByType('mock-button')).toHaveLength(0);
+    expect(latestHeader().headerLeft().props.onPress).toBe(navigation.goBack);
   });
 });

@@ -23,15 +23,9 @@ type Props = {
     renderSuggestionCities: ({ item }: { item: any }) => JSX.Element;
   };
   setIsFocused: (val: boolean) => void;
-  setSelectedStreetId: (id?: number) => void;
 };
 
-export const WasteCityInput = ({
-  isFocused,
-  renderSuggestions,
-  setIsFocused,
-  setSelectedStreetId
-}: Props) => {
+export const WasteCityInput = ({ isFocused, renderSuggestions, setIsFocused }: Props) => {
   const { colors } = useTheme();
   const styles = useThemeStyles(createWasteInputStyles);
   const { dimensions } = useContext(OrientationContext);
@@ -94,7 +88,6 @@ export const WasteCityInput = ({
         onBlur={() => setIsFocused(false)}
         onChangeText={(text) => {
           setInputValueCitySelected(false);
-          setSelectedStreetId(undefined);
           setInputValueCity(text);
         }}
         onFocus={() => setIsFocused(true)}

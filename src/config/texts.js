@@ -2267,6 +2267,9 @@ export const texts = {
     }
   },
   wasteCalendar: {
+    addressUnavailable: 'Der ausgewählte Abholort konnte nicht geladen werden.',
+    scheduleUnavailable: 'Für diesen Abholort konnten keine Abfalltermine geladen werden.',
+    changeWasteLocation: 'Anderen Abholort auswählen',
     disruptionNotificationsHeading: 'Störungshinweise',
     selectWasteLocationForDisruptionsHint: 'Bitte wählen Sie zuerst einen Abholort aus.',
     calendarIntro:
