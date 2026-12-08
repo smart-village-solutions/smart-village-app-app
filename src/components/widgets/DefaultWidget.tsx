@@ -3,7 +3,6 @@ import { StyleSheet } from 'react-native';
 
 import { consts, IconProps, IconUrl, normalize } from '../../config';
 import { useTheme } from '../../hooks/useTheme';
-
 import type { WidgetProps } from '../../types';
 import { Image } from '../Image';
 import { BoldText } from '../Text';
