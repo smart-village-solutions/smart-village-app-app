@@ -32,11 +32,13 @@ import type { ThemeGlobalSettings } from '../../src/types/Theme';
 import { NavigationHeader } from '../../src/components/NavigationHeader';
 import type { HeaderAppearanceConfig } from '../../src/components/NavigationHeader';
 import { HeaderIcon } from '../../src/components/HeaderIcon';
+import { resolveHeaderForeground } from '../../src/helpers/headerAppearance';
 import { darkColors, lightColors } from '../../src/config/colors';
 import { useHeaderForeground } from '../../src/hooks/useHeaderForeground';
 import { useTheme } from '../../src/hooks/useTheme';
+import { getBrandGradientColors } from '../../src/helpers/themeHelper';
 import { ThemeContext } from '../../src/ThemeContext';
-import type { ThemeColorPalette } from '../../src/types/Theme';
+import type { HeaderSettings, ThemeColorPalette } from '../../src/types/Theme';
 
 const ActionIcon = (props: object) => React.createElement('mock-action-icon', props);
 const ScreenActions = () => {
@@ -117,6 +119,65 @@ describe('NavigationHeader shared appearance', () => {
       );
     }
   );
+
+  it.each([lightColors, darkColors])('restores brand gradients from GlobalSettings', (colors) => {
+    const tree = renderHeader(
+      colors,
+      {},
+      {},
+      {
+        settings: {
+          header: { light: { gradientColors: 'brand' }, dark: { gradientColors: 'brand' } }
+        }
+      }
+    );
+    expect(tree.root.findByType('mock-background' as never).props.colors).toEqual(
+      getBrandGradientColors(colors)
+    );
+    expectForeground(tree, resolveHeaderForeground(colors, getBrandGradientColors(colors)));
+  });
+
+  it('updates remote appearance and theme while keeping screen overrides', () => {
+    const header: HeaderSettings = {
+      light: { backgroundColor: '#000000' },
+      dark: { gradientColors: ['primary', 'secondary'] }
+    };
+    const settings = { settings: { header } };
+    const tree = renderHeader(lightColors, {}, {}, settings);
+    expectForeground(tree, '#FFFFFF');
+    renderer.act(() => tree.update(createHeader(darkColors, {}, {}, settings)));
+    expect(tree.root.findByType('mock-background' as never).props.colors).toEqual([
+      darkColors.primary,
+      darkColors.secondary
+    ]);
+    renderer.act(() =>
+      tree.update(createHeader(lightColors, { headerBackgroundColor: '#FFFFFF' }, {}, settings))
+    );
+    expect(tree.root.findByType('mock-background' as never).props.colors).toEqual([
+      '#FFFFFF',
+      '#FFFFFF'
+    ]);
+    renderer.act(() =>
+      tree.update(
+        createHeader(
+          lightColors,
+          {},
+          {},
+          {
+            settings: {
+              header: {
+                light: { gradientColors: ['invalid', '#000000'], backgroundColor: 'invalid' }
+              }
+            }
+          }
+        )
+      )
+    );
+    expect(tree.root.findByType('mock-background' as never).props.colors).toEqual([
+      lightColors.surface,
+      lightColors.surface
+    ]);
+  });
 
   it('updates title and screen-installed actions together after a theme switch', () => {
     const config = { headerBackgroundColor: (colors: ThemeColorPalette) => colors.primary };

@@ -2,6 +2,8 @@
 
 Detailed documentation of the app's code will grow here.
 
+- [Header appearance and GlobalSettings](./header-appearance.md)
+
 ## Codebase Overview
 
 The Smart Village App is an open source React Native application built with Expo for Android and iOS. This repository contains application code, documentation, test cases and example configurations.

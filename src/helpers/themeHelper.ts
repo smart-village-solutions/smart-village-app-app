@@ -130,6 +130,33 @@ export const getContrastRatio = (foreground: string, background: string) => {
   return (lighter + 0.05) / (darker + 0.05);
 };
 
+/** Keep brand gradients readable without changing the configured palette. */
+export const getBrandGradientColors = (palette: ThemeColorPalette): [string, string] => {
+  const primary = parseColor(palette.primary);
+  const secondary = parseColor(palette.secondary);
+  if (!primary || !secondary || primary.alpha !== 1 || secondary.alpha !== 1) {
+    return [palette.primary, palette.primary];
+  }
+
+  const mix = (amount: number) =>
+    `rgb(${(['red', 'green', 'blue'] as const)
+      .map((channel) => Math.round(secondary[channel] * (1 - amount) + primary[channel] * amount))
+      .join(', ')})`;
+
+  // Move the bright end towards primary until the whole gradient supports its foreground.
+  for (let step = 0; step <= 20; step += 1) {
+    const amount = step / 20;
+    const isReadable = Array.from({ length: 21 }, (_, index) => {
+      const color = mix(amount + (1 - amount) * (index / 20));
+      return (getContrastRatio(palette.onPrimary, color) ?? 0) >= MINIMUM_NORMAL_TEXT_CONTRAST;
+    }).every(Boolean);
+
+    if (isReadable) return [palette.primary, step === 0 ? palette.secondary : mix(amount)];
+  }
+
+  return [palette.primary, palette.primary];
+};
+
 const sanitizeOverrides = (basePalette: ThemeColorPalette, overrides?: ThemePaletteOverrides) => {
   if (!overrides || typeof overrides !== 'object') return {};
 

@@ -1,6 +1,6 @@
 import type { HeaderThemeAppearance, ThemeColorPalette } from '../types/Theme';
 
-import { getContrastRatio, isValidThemeColor } from './themeHelper';
+import { getBrandGradientColors, getContrastRatio, isValidThemeColor } from './themeHelper';
 
 const BLACK = '#000000';
 const WHITE = '#FFFFFF';
@@ -17,6 +17,32 @@ export const sanitizeHeaderAppearance = (
       : undefined,
   tintColor: isValidThemeColor(config?.tintColor) ? config.tintColor : undefined
 });
+
+const resolvePaletteColor = (value: unknown, palette: ThemeColorPalette): unknown =>
+  typeof value === 'string' && Object.prototype.hasOwnProperty.call(palette, value)
+    ? palette[value as keyof ThemeColorPalette]
+    : value;
+
+export const resolveConfiguredHeaderAppearance = (
+  palette: ThemeColorPalette,
+  config?: Partial<Record<keyof HeaderThemeAppearance, unknown>>
+): HeaderThemeAppearance => {
+  const stops = config?.gradientColors;
+  if (stops === 'brand') {
+    return sanitizeHeaderAppearance({
+      gradientColors: getBrandGradientColors(palette),
+      tintColor: resolvePaletteColor(config?.tintColor, palette)
+    });
+  }
+
+  return sanitizeHeaderAppearance({
+    backgroundColor: resolvePaletteColor(config?.backgroundColor, palette),
+    gradientColors: Array.isArray(stops)
+      ? stops.map((stop) => resolvePaletteColor(stop, palette))
+      : undefined,
+    tintColor: resolvePaletteColor(config?.tintColor, palette)
+  });
+};
 
 export const resolveHeaderBackgroundColors = (
   fallback: string,
