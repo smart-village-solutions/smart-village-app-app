@@ -94,11 +94,11 @@ describe('useFilterStreets', () => {
   );
 
   it.each([
-    ['Perleberg', 'Ackerstr.', '  Ackerstraße  '],
-    ['Pritzwalk', 'Bahnhofstr.', 'Bahnhofstrasse'],
-    ['Wittenberge', 'August-Bebel-Straße', 'August-Bebel-Str.']
+    ['North locality', 'Ackerstr.', '  Ackerstraße  '],
+    ['East locality', 'Bahnhofstr.', 'Bahnhofstrasse'],
+    ['South locality', 'August-Bebel-Straße', 'August-Bebel-Str.']
   ])('matches equivalent street spellings within %s', (city, street, search) => {
-    const address = { id: '1', city, street, zip: '19348' };
+    const address = { id: '1', city, street, zip: '00000' };
     const otherCityAddress = { ...address, id: '2', city: 'Other city' };
     const onResult = jest.fn();
     let tree: renderer.ReactTestRenderer;
