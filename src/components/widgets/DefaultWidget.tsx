@@ -3,6 +3,7 @@ import { StyleSheet } from 'react-native';
 
 import { consts, IconProps, IconUrl, normalize } from '../../config';
 import { useTheme } from '../../hooks/useTheme';
+import type { WidgetProps } from '../../types';
 import { Image } from '../Image';
 import { BoldText } from '../Text';
 import { WrapperRow } from '../Wrapper';
@@ -18,11 +19,7 @@ type Props = {
   accessibilityLabel?: string;
   count?: number | string;
   Icon: (props: IconProps) => JSX.Element;
-  image?: {
-    height?: number;
-    uri: string;
-    width?: number;
-  };
+  image?: NonNullable<WidgetProps['additionalProps']>['image'];
   onPress: () => void;
   svg?: string;
   text: string;
@@ -65,6 +62,7 @@ const WidgetVisual = ({ Icon, count, iconStyle, image, svg }: WidgetVisualProps)
           source={image}
           style={{
             height: normalize(image?.height ?? 24),
+            tintColor: image.tintColor,
             width: normalize(image?.width ?? 30)
           }}
         />
