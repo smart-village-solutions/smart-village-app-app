@@ -16,8 +16,10 @@ jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   default: mockUseWindowDimensions
 }));
 
+const mockUseSafeAreaInsets = jest.fn(() => ({ bottom: 0, left: 0, right: 0, top: 0 }));
+
 jest.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ bottom: 0, left: 0, right: 0, top: 0 })
+  useSafeAreaInsets: () => mockUseSafeAreaInsets()
 }));
 
 jest.mock('../../src/AccessibilityProvider', () => {
@@ -128,6 +130,8 @@ const getItemViewsByWidth = (views: ReturnType<typeof render>, width: string) =>
 describe('Widgets responsive layout', () => {
   beforeEach(() => {
     delete (appJson.expo.extra as Record<string, unknown>).compactHomeWidgets;
+    mockUseSafeAreaInsets.mockReset();
+    mockUseSafeAreaInsets.mockReturnValue({ bottom: 0, left: 0, right: 0, top: 0 });
   });
 
   it('preserves the configured compact row at standard text size and adapts at larger sizes', () => {
@@ -149,6 +153,24 @@ describe('Widgets responsive layout', () => {
 
     expect(tree.getAllByA11yHint('grid')).toHaveLength(6);
     expect(tree.queryAllByA11yHint('compact')).toHaveLength(0);
+  });
+
+  it('keeps compact widgets inside both horizontal safe area insets', () => {
+    mockUseSafeAreaInsets.mockReturnValue({ bottom: 0, left: 47, right: 21, top: 0 });
+    const tree = render(configuredWidgets(false, 6, true));
+    const getCompactRowStyle = () => {
+      const row = tree
+        .UNSAFE_getAllByType(View)
+        .find((view) => StyleSheet.flatten(view.props.style)?.justifyContent === 'space-around');
+      return StyleSheet.flatten(row?.props.style);
+    };
+
+    expect(getCompactRowStyle()).toMatchObject({ paddingLeft: 47, paddingRight: 21 });
+
+    mockUseSafeAreaInsets.mockReturnValue({ bottom: 0, left: 21, right: 47, top: 0 });
+    tree.rerender(configuredWidgets(false, 6, true));
+
+    expect(getCompactRowStyle()).toMatchObject({ paddingLeft: 21, paddingRight: 47 });
   });
 
   it('updates the compact layout when global settings change and honors an explicit false', () => {
