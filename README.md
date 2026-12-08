@@ -28,7 +28,7 @@ https://coolors.co/08743c-bbbe64-222222-26798e-ffffff
 
 ## Documentation
 
-For detailed documentation see the [docs](./docs/INDEX.md).
+For detailed documentation see the [docs](./docs/INDEX.md). To browse the API reference for bookmarks, colors, and local storage, run `yarn generate-docs` and open `docs/typedoc/index.html` locally.
 
 ## Changelog
 

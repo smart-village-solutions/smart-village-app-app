@@ -2,12 +2,15 @@ import { QUERY_TYPES } from '../queries/types';
 
 import { addToStore, readFromStore } from './storageHelper';
 
+/** AsyncStorage key for bookmark state. */
 export const BOOKMARKS_STORE_KEY = 'BOOKMARKED_ITEMS';
 
+/** Bookmark IDs grouped by list query type and optional category suffix. */
 export type BookmarkList = {
   [key: string]: string[];
 };
 
+/** Maps a single-item query type to its list counterpart, falling back to the input. */
 export const getListQueryType = (singleItemType: string) => {
   switch (singleItemType) {
     case QUERY_TYPES.EVENT_RECORD:
@@ -27,12 +30,14 @@ export const getListQueryType = (singleItemType: string) => {
   }
 };
 
-// add category as a suffix to the itemType to avoid handling NewsItem different
-// than the other item types in every other component
-// this way the hierarchy in the storage remains flat and homogeneous
+/**
+ * Appends the category suffix to keep bookmark storage keys flat.
+ * Returns the item type alone when the suffix is omitted, empty, or zero.
+ */
 export const getKeyFromTypeAndSuffix = (itemType: string, suffix?: number | string) =>
   suffix ? `${itemType}-${suffix}` : itemType;
 
+/** Adds or removes an item in its bookmark category and returns the updated map. */
 export const toggleBookmark = async (itemType: string, id: string, suffix?: number | string) => {
   const bookmarks: BookmarkList | undefined = await readFromStore(BOOKMARKS_STORE_KEY);
   const listQueryType = getListQueryType(itemType);

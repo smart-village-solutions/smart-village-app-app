@@ -1,3 +1,4 @@
+/** Converts full hex, short hex, or RGB colors to hex. Returns `undefined` for unrecognized formats. */
 export const parseColorToHex = (color: string) => {
   // check if it is already the correct format
   if (color.match(/^#[0-9a-fA-F]{6}$/)) {

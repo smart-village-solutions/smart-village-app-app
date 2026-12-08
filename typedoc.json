@@ -1,0 +1,13 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "name": "Smart Village App API Reference",
+  "entryPoints": [
+    "src/helpers/bookmarkHelper.ts",
+    "src/helpers/colorHelper.ts",
+    "src/helpers/storageHelper.js"
+  ],
+  "out": "docs/typedoc",
+  "readme": "none",
+  "treatWarningsAsErrors": true,
+  "tsconfig": "tsconfig.typedoc.json"
+}

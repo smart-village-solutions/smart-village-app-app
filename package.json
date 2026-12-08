@@ -34,6 +34,7 @@
     "theme:migrate:dry": "node scripts/migrate-theme-colors.js --dry-run",
     "test:debug": "node --inspect-brk node_modules/jest/bin/jest.js --runInBand",
     "test:coverage": "node_modules/.bin/jest --coverage",
+    "generate-docs": "typedoc",
     "postinstall": "patch-package"
   },
   "jest": {
@@ -205,6 +206,7 @@
     "react-test-renderer": "19.2.3",
     "serve-sim": "^0.1.31",
     "set-value": "^4.1.0",
+    "typedoc": "^0.28.20",
     "typescript": "~6.0.3"
   },
   "resolutions": {
