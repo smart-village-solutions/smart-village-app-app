@@ -300,6 +300,33 @@ describe('OpeningTimesCard', () => {
       expect(component.queryAllByText('bis 31.12.2030')).toHaveLength(0);
     });
 
+    it('ignores undated description rows when checking the weekly date range', () => {
+      const component = render(
+        <OpeningTimesCard
+          groupRecurringWeekdays
+          openingHours={[
+            {
+              id: 'translated-hours',
+              weekday: null,
+              dateFrom: '',
+              dateTo: '',
+              timeFrom: '',
+              timeTo: '',
+              open: true,
+              useYear: true,
+              description: 'Montag bis Mittwoch: geschlossen'
+            },
+            { ...mondayMorning, ...validity },
+            { ...tuesdayMorning, ...validity }
+          ]}
+        />
+      );
+
+      expect(component.getByText('Montag bis Mittwoch: geschlossen')).toBeTruthy();
+      expect(getHeaderTexts(component)).toEqual(['Montag', 'Dienstag']);
+      expect(component.queryAllByText('04.10.2019')).toHaveLength(0);
+    });
+
     it.each([
       ['future start', { dateFrom: '2027-01-01' }, {}],
       ['end within one year', { dateTo: '2027-12-06' }, {}],

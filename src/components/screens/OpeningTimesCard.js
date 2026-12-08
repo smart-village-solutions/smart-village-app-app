@@ -103,8 +103,28 @@ const getWeekdayOrder = (weekday) => {
   return index < 0 ? weekdayLabels.length : index;
 };
 
+const isDescriptionOnly = ({
+  dateFrom,
+  datePrefix,
+  dateTo,
+  description,
+  open,
+  timeFrom,
+  timeTo,
+  weekday
+}) =>
+  !!description &&
+  !dateFrom &&
+  !datePrefix &&
+  !dateTo &&
+  open !== false &&
+  !timeFrom &&
+  !timeTo &&
+  !getReadableWeekday(weekday);
+
 const hasSharedLongRunningValidity = (openingHours) => {
-  const { dateFrom, dateTo } = openingHours[0] ?? {};
+  const schedule = openingHours.filter((hour) => !isDescriptionOnly(hour));
+  const { dateFrom, dateTo } = schedule[0] ?? {};
   if (!dateFrom || !dateTo) return false;
 
   const today = moment();
@@ -114,7 +134,7 @@ const hasSharedLongRunningValidity = (openingHours) => {
   return (
     start.isSameOrBefore(today, 'day') &&
     end.isSameOrAfter(today.clone().add(1, 'year'), 'day') &&
-    openingHours.every(
+    schedule.every(
       (hour) =>
         hour.useYear === true &&
         !hour.datePrefix &&
