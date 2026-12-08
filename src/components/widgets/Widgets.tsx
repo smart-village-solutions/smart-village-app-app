@@ -132,11 +132,17 @@ const WidgetItem = ({
 };
 
 export const Widgets = ({ widgetConfigs, widgetStyle }: Props) => {
+  const { globalSettings } = useContext(SettingsContext);
   const { fontScale, width } = useWindowDimensions();
   const { textScaleMultiplier = 1 } = useContext(AccessibilityContext);
   const effectiveTextScale = resolveEffectiveTextScale(fontScale, textScaleMultiplier);
+  const configuredCompactLayout = (globalSettings?.settings as { compactHomeWidgets?: boolean })
+    ?.compactHomeWidgets;
+  const bundledCompactLayout = (appJson.expo.extra as Record<string, unknown>)?.compactHomeWidgets;
   const compactHomeWidgets =
-    (appJson.expo.extra as Record<string, unknown>)?.compactHomeWidgets === true;
+    typeof configuredCompactLayout === 'boolean'
+      ? configuredCompactLayout
+      : bundledCompactLayout === true;
   const widgetComponents = getWidgetComponents(widgetConfigs, widgetStyle);
 
   if (!widgetComponents.length) return null;

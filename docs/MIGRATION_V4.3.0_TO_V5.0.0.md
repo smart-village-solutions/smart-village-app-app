@@ -297,10 +297,24 @@ See [Legacy app color migration](./theme-color-migration.md),
 [Accessibility Settings](./accessibility-settings.md), and
 [App design system dark-mode overrides](./APP_DESIGN_SYSTEM_DARK_MODE.md).
 
-Use `expo.extra.titleFontFamily` and `expo.extra.iconDefaults` to keep a tenant's title font and
-named-icon size or stroke width. The optional `expo.extra.compactHomeWidgets` keeps a compact,
-wrapping home widget row at standard text size. With enlarged system or app text, the responsive
-widget layout applies and continues to honor the accessibility settings.
+Set the layout overrides in the versioned `globalSettings` StaticContent JSON on Main-Server:
+
+```json
+{
+  "settings": {
+    "compactHomeWidgets": true,
+    "titleFontFamily": "bold",
+    "iconDefaults": { "size": 26, "strokeWidth": 1.75 }
+  }
+}
+```
+
+Omitted settings use the matching `expo.extra` values, then the shared defaults. Each
+`iconDefaults` field falls back independently. A size or stroke width passed to a named icon takes
+precedence. Choose a title font family available in the app's font configuration.
+
+Set `compactHomeWidgets` to `false` to use the responsive layout even if the bundled default is
+compact. The responsive layout also applies with enlarged system or app text.
 
 #### Navigation and route names
 

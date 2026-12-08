@@ -93,12 +93,13 @@ function MockMeasuredWidget({ name }: { name: string }) {
   );
 }
 
-const configuredWidgets = (enabled: unknown, count = 4) => (
+const configuredWidgets = (enabled: unknown, count = 4, compactHomeWidgets?: boolean) => (
   <SettingsContext.Provider
     value={
       {
         globalSettings: {
           settings: {
+            compactHomeWidgets,
             accessibility: {
               enabledFeatures: { balanceWidgetRows: enabled }
             }
@@ -144,6 +145,25 @@ describe('Widgets responsive layout', () => {
 
     expect(tree.getAllByA11yHint('grid')).toHaveLength(6);
     expect(tree.queryAllByA11yHint('compact')).toHaveLength(0);
+  });
+
+  it('updates the compact layout when global settings change and honors an explicit false', () => {
+    (appJson.expo.extra as Record<string, unknown>).compactHomeWidgets = true;
+    const tree = render(configuredWidgets(false, 4, false));
+
+    expect(tree.getAllByA11yHint('grid')).toHaveLength(4);
+    tree.rerender(configuredWidgets(false, 4, true));
+    expect(tree.getAllByA11yHint('compact')).toHaveLength(4);
+  });
+
+  it('uses the responsive layout for large text even when global settings enable compact mode', () => {
+    const tree = render(
+      <AccessibilityContext.Provider value={{ textScaleMultiplier: 1.3 } as never}>
+        {configuredWidgets(false, 4, true)}
+      </AccessibilityContext.Provider>
+    );
+
+    expect(tree.getAllByA11yHint('grid')).toHaveLength(4);
   });
 
   it('reduces columns when a measured title needs more room and adapts to container resizing', () => {
