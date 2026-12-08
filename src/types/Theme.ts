@@ -49,13 +49,16 @@ export type HeaderThemeAppearance = {
   tintColor?: string;
 };
 
+export type HeaderSettings = Partial<
+  Record<ResolvedThemeMode, Partial<Record<keyof HeaderThemeAppearance, unknown>>>
+>;
+
 export type ThemeGlobalSettings = {
   settings?: {
+    header?: HeaderSettings;
     accessibility?: {
       themePalettes?: ThemePalettesConfig;
-      header?: Partial<
-        Record<ResolvedThemeMode, Partial<Record<keyof HeaderThemeAppearance, unknown>>>
-      >;
+      header?: HeaderSettings;
     };
   };
 };
