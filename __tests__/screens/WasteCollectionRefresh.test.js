@@ -101,7 +101,11 @@ const paper = { color: 'blue' };
 const bio = { color: 'green' };
 const street = (id, date, type = 'paper') => ({
   wasteAddresses: [
-    { id, wasteLocationTypes: [{ wasteType: type, pickUpTimes: [{ pickupDate: date }] }] }
+    {
+      id,
+      street: 'Main Street',
+      wasteLocationTypes: [{ wasteType: type, pickUpTimes: [{ pickupDate: date }] }]
+    }
   ]
 });
 let tree;
