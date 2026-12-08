@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "moduleResolution": "bundler"
+  },
+  "files": [
+    "src/helpers/bookmarkHelper.ts",
+    "src/helpers/colorHelper.ts",
+    "src/helpers/storageHelper.js"
+  ],
+  "include": []
+}

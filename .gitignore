@@ -265,6 +265,9 @@ buck-out/
 # CocoaPods
 /ios/Pods/
 
+# Generated API reference
+/docs/typedoc/
+
 # Expo
 .expo/
 web-build/
