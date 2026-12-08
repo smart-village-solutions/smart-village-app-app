@@ -20,11 +20,12 @@ export const CustomDrawerContentComponent = ({ navigation, drawerRoutes, state }
 
   const { orientation } = useContext(OrientationContext);
   const a11yText = consts.a11yLabel;
+  const styles = stylesWithProps({ colors, orientation });
 
   return (
     <DiagonalGradient>
-      <SafeAreaViewFlex>
-        <View style={stylesWithProps({ orientation }).header}>
+      <SafeAreaViewFlex style={styles.content}>
+        <View style={styles.header}>
           <TouchableOpacity
             accessibilityLabel={a11yText.closeMenuIcon}
             accessibilityHint={a11yText.closeMenuHint}
@@ -34,8 +35,8 @@ export const CustomDrawerContentComponent = ({ navigation, drawerRoutes, state }
             <Icon
               name="close"
               type="ionicon"
-              color={colors.lightestText}
-              containerStyle={stylesWithProps({ orientation }).icon}
+              color={colors.onPrimary}
+              containerStyle={styles.icon}
             />
           </TouchableOpacity>
         </View>
@@ -47,8 +48,11 @@ export const CustomDrawerContentComponent = ({ navigation, drawerRoutes, state }
 
 /* eslint-disable react-native/no-unused-styles */
 /* this works properly, we do not want that warning */
-const stylesWithProps = ({ orientation }) => {
+const stylesWithProps = ({ colors, orientation }) => {
   return StyleSheet.create({
+    content: {
+      backgroundColor: colors.transparent
+    },
     header: {
       alignItems: 'flex-end',
       flexDirection: 'row',
