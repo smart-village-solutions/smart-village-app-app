@@ -30,7 +30,10 @@ export const getListQueryType = (singleItemType: string) => {
   }
 };
 
-/** Appends a category suffix when present to keep the bookmark storage keys flat. */
+/**
+ * Appends the category suffix to keep bookmark storage keys flat.
+ * Returns the item type alone when the suffix is omitted, empty, or zero.
+ */
 export const getKeyFromTypeAndSuffix = (itemType: string, suffix?: number | string) =>
   suffix ? `${itemType}-${suffix}` : itemType;
 
