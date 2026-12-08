@@ -50,7 +50,7 @@ const WidgetVisual = ({ Icon, count, iconStyle, image, svg }: WidgetVisualProps)
   const isCompact = mode === 'compact';
   const { color, fillColor, strokeColor, strokeWidth } = (iconStyle || {}) as WidgetIconStyle;
   const themedIconProps = {
-    color: color ?? (isCompact ? colors.gray60 : undefined),
+    color: color ?? (isCompact ? colors.textMuted : undefined),
     fillColor,
     strokeColor,
     strokeWidth

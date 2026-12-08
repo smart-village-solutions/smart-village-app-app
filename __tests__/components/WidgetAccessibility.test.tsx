@@ -8,6 +8,10 @@ import { CustomWidget } from '../../src/components/widgets/CustomWidget';
 import { DefaultWidget } from '../../src/components/widgets/DefaultWidget';
 import { WeatherWidget } from '../../src/components/widgets/WeatherWidget';
 import { WebWidget } from '../../src/components/widgets/WebWidget';
+import { WidgetLayoutContext } from '../../src/components/widgets/WidgetLayoutContext';
+import { themePalettes } from '../../src/config/colors';
+import { getContrastRatio } from '../../src/helpers/themeHelper';
+import { ThemeContext } from '../../src/ThemeContext';
 
 jest.mock('expo-router/react-navigation', () => ({
   useNavigation: jest.fn()
@@ -28,7 +32,11 @@ jest.mock('../../src/config', () => ({
   },
   Icon: {
     NamedIcon: () => null,
-    Url: () => null
+    Url: ({ color }: { color?: string }) => {
+      const MockView = jest.requireActual('react-native').View;
+
+      return <MockView testID="web-widget-icon" color={color} />;
+    }
   },
   IconUrl: (props: Record<string, unknown>) => {
     const MockView = jest.requireActual('react-native').View;
@@ -168,6 +176,30 @@ describe('Widget accessibility labels', () => {
     expect(queryByTestId('widget-svg')).toBeNull();
     expect(queryByTestId('default-widget-icon')).toBeNull();
   });
+
+  it.each(['light', 'dark'] as const)(
+    'keeps an icon-only compact web widget visible in %s mode and honors an explicit color',
+    (mode) => {
+      const colors = themePalettes[mode];
+      const content = (color?: string) => (
+        <ThemeContext.Provider value={{ colors, mode, isDark: mode === 'dark' }}>
+          <WidgetLayoutContext.Provider value={{ mode: 'compact' }}>
+            <WebWidget widgetStyle={{ iconStyle: { color } }} />
+          </WidgetLayoutContext.Provider>
+        </ThemeContext.Provider>
+      );
+      const tree = render(content());
+      const color = tree.getByTestId('web-widget-icon').props.color;
+
+      expect(color).toBe(colors.textMuted);
+      expect(getContrastRatio(color, colors.background)).toBeGreaterThanOrEqual(3);
+      expect(getContrastRatio(color, colors.surface)).toBeGreaterThanOrEqual(3);
+
+      tree.rerender(content('#123456'));
+
+      expect(tree.getByTestId('web-widget-icon').props.color).toBe('#123456');
+    }
+  );
 
   it('describes external web widgets with their target host', () => {
     const { UNSAFE_getByType } = render(
