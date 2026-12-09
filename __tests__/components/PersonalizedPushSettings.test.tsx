@@ -3,6 +3,7 @@ import { AppState, DeviceEventEmitter, FlatList, View } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { useQuery } from 'react-query';
 
+import { NetworkContext } from '../../src/NetworkProvider';
 import { SettingsContext } from '../../src/SettingsProvider';
 import { addToStore, readFromStore, removeFromStore } from '../../src/helpers';
 import {
@@ -11,6 +12,8 @@ import {
   getInAppPermission,
   getLocalNotificationPermission,
   getPushTokenFromStorage,
+  loadRegisteredPushPreferences,
+  PUSH_NOTIFICATION_PREFERENCES_RESTORED_EVENT,
   PUSH_NOTIFICATION_TOKEN_CHANGED_EVENT
 } from '../../src/pushNotifications';
 import { onActivatePushNotifications, onDeactivatePushNotifications } from '../../src/screens';
@@ -26,12 +29,20 @@ jest.mock('../../src/config', () => ({
     }
   }
 }));
+jest.mock('../../src/NetworkProvider', () => ({
+  NetworkContext: jest.requireActual('react').createContext({
+    isConnected: true,
+    isMainserverUp: true
+  })
+}));
 jest.mock('../../src/pushNotifications', () => ({
   addExcludeNotificationConfigurationOnServer: jest.fn(),
   getExcludeNotificationConfigurationFromServer: jest.fn(),
   getInAppPermission: jest.fn(),
   getLocalNotificationPermission: jest.fn(),
   getPushTokenFromStorage: jest.fn(),
+  loadRegisteredPushPreferences: jest.fn(),
+  PUSH_NOTIFICATION_PREFERENCES_RESTORED_EVENT: 'pushNotificationPreferencesRestored',
   PUSH_NOTIFICATION_PERMISSION_CHANGED_EVENT: 'pushNotificationPermissionChanged',
   PUSH_NOTIFICATION_TOKEN_CHANGED_EVENT: 'pushNotificationTokenChanged'
 }));
@@ -106,6 +117,7 @@ beforeEach(() => {
   jest
     .mocked(getExcludeNotificationConfigurationFromServer)
     .mockResolvedValue({ news_item: { '1': {} }, other: { '2': {} } });
+  jest.mocked(loadRegisteredPushPreferences).mockResolvedValue({ news_item: { '1': {} } });
   jest.mocked(addExcludeNotificationConfigurationOnServer).mockResolvedValue(true);
   jest.mocked(readFromStore).mockResolvedValue(null);
   jest.mocked(onActivatePushNotifications).mockResolvedValue(true);
@@ -354,6 +366,58 @@ it('ignores a delayed read after unmount without writing cached preferences', as
     complete({});
   });
   expect(addExcludeNotificationConfigurationOnServer).not.toHaveBeenCalled();
+});
+
+it('allows local opt-out while news preferences are still being read', async () => {
+  jest.mocked(loadRegisteredPushPreferences).mockReturnValue(new Promise(() => {}));
+  await mount(settings, { footer: () => <View /> });
+
+  expect(toggle()).toMatchObject({ value: true, isDisabled: false });
+  expect(toggle(1).isDisabled).toBe(true);
+  const revert = jest.fn();
+  await act(async () => toggle().onDeactivate(revert));
+
+  expect(onDeactivatePushNotifications).toHaveBeenCalledWith(revert, true, true);
+  expect(addToStore).not.toHaveBeenCalled();
+  expect(toggle().value).toBe(false);
+});
+
+it('reloads exclusions when a background retry succeeds with the same token', async () => {
+  jest
+    .mocked(loadRegisteredPushPreferences)
+    .mockResolvedValueOnce(undefined)
+    .mockResolvedValue({
+      news_item: { '1': {} }
+    });
+  await mount(settings, { footer: () => <View /> });
+  expect(toggle(1).isDisabled).toBe(true);
+
+  await act(async () => DeviceEventEmitter.emit(PUSH_NOTIFICATION_PREFERENCES_RESTORED_EVENT));
+
+  expect(loadRegisteredPushPreferences).toHaveBeenLastCalledWith('token-a');
+  expect(toggle(1)).toMatchObject({ value: false, isDisabled: false });
+});
+
+it('reloads remote preferences after connectivity returns while the settings screen stays open', async () => {
+  const footer = () => <View />;
+  const screen = (online: boolean) => (
+    <NetworkContext.Provider value={{ isConnected: online, isMainserverUp: online }}>
+      <SettingsContext.Provider value={settings as never}>
+        <PersonalizedPushSettings footer={footer} />
+      </SettingsContext.Provider>
+    </NetworkContext.Provider>
+  );
+  jest.mocked(loadRegisteredPushPreferences).mockResolvedValueOnce(undefined);
+  await act(async () => {
+    tree = renderer.create(screen(true));
+  });
+  expect(toggle(1).isDisabled).toBe(true);
+
+  await act(async () => tree.update(screen(false)));
+  await act(async () => tree.update(screen(true)));
+
+  expect(loadRegisteredPushPreferences).toHaveBeenCalledTimes(2);
+  expect(toggle(1)).toMatchObject({ value: false, isDisabled: false });
 });
 
 it('preserves the enabled state and categories when device removal fails', async () => {

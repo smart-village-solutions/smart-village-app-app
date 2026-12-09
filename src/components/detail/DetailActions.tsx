@@ -1,8 +1,9 @@
 import { RouteProp } from 'expo-router/react-navigation';
-import React, { Fragment, type ReactNode, useMemo } from 'react';
+import React, { Fragment, type ReactNode, useContext, useMemo } from 'react';
 import { ShareContent, ViewStyle } from 'react-native';
 import { Divider } from 'react-native-elements';
 
+import { SettingsContext } from '../../SettingsProvider';
 import { normalize, texts } from '../../config';
 import {
   getParticipationProjectType,
@@ -10,6 +11,7 @@ import {
 } from '../../helpers/participationProjectHelper';
 import { shareMessage } from '../../helpers/shareHelper';
 import { useTheme } from '../../hooks/useTheme';
+import { QUERY_TYPES } from '../../queries/types';
 import { GenericType } from '../../types/GenericType';
 import { BookmarkHeader } from '../bookmarks';
 import type { BookmarkPress } from '../bookmarks/BookmarkHeader';
@@ -24,6 +26,11 @@ type DetailRouteParams = {
   title?: string;
 };
 
+type DetailShareSettings = {
+  news?: { showShare?: boolean };
+  eventDetail?: { showShare?: boolean };
+};
+
 type Props = {
   additionalAction?: ReactNode;
   data?: Record<string, unknown>;
@@ -35,10 +42,19 @@ type Props = {
 
 const resolveShareContent = (
   shareContent: ShareContent | undefined,
-  routeShareContent: ShareContent | undefined,
+  routeParams: DetailRouteParams | undefined,
   data: Record<string, unknown> | undefined,
-  query: string | undefined
+  settings: DetailShareSettings | undefined
 ) => {
+  const { query, shareContent: routeShareContent } = routeParams ?? {};
+
+  if (
+    (query === QUERY_TYPES.NEWS_ITEM && settings?.news?.showShare === false) ||
+    (query === QUERY_TYPES.EVENT_RECORD && settings?.eventDetail?.showShare === false)
+  ) {
+    return;
+  }
+
   if (shareContent) return shareContent;
   if (routeShareContent) return routeShareContent;
   if (!data?.id || !query) return;
@@ -67,17 +83,17 @@ export const DetailActions = ({
   shareContent,
   suffix
 }: Props) => {
+  const { globalSettings } = useContext(SettingsContext);
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
-  const {
-    bookmarkable,
-    query,
-    queryVariables,
-    shareContent: routeShareContent,
-    title
-  } = route.params ?? {};
-  const resolvedShareContent = resolveShareContent(shareContent, routeShareContent, data, query);
+  const { bookmarkable, query, queryVariables, title } = route.params ?? {};
+  const resolvedShareContent = resolveShareContent(
+    shareContent,
+    route.params,
+    data,
+    globalSettings?.settings
+  );
   const showBookmark = bookmarkable !== false && !!query && queryVariables?.id !== undefined;
   const detailTitle = resolveDetailTitle(data, title, suffix);
   const bookmarkLabel = detailTitle

@@ -207,7 +207,10 @@ it.each(['gift', 'event'])(
     }
     expect(mockInventory.has('event-reminder:e:d')).toBe(true);
     expect(giftDates()).toEqual([]);
-    await saveEventReminder({ ...venue, date: '2026-06-10' }, { kind: 'relative', leadDays: 1 });
+    await saveEventReminder(
+      { ...venue, date: '2026-06-10', sourceUpdatedAt: Date.now() },
+      { kind: 'relative', leadDays: 1 }
+    );
     await refreshGiftSeries();
     expect(mockInventory.has('event-reminder:e:d')).toBe(false);
     expect(giftDates()).toEqual([new Date(2026, 5, 2, 9)]);

@@ -408,6 +408,242 @@ describe('event reminders scheduling', () => {
     expect(native.size).toBe(0);
   });
 
+  it('retries native cancellation after a category has already been paused', async () => {
+    await saveEventCategorySubscription(categories[0], rule, eventSnapshot());
+    jest.mocked(Notifications.cancelScheduledNotificationAsync).mockRejectedValueOnce(new Error());
+
+    await expect(pauseEventCategorySubscription('a')).rejects.toThrow();
+    const paused = (await readEventReminderSettings()).subscriptions.a;
+    expect(paused.paused).toBe(true);
+    expect(native.size).toBe(1);
+
+    await pauseEventCategorySubscription('a');
+    expect((await readEventReminderSettings()).subscriptions.a.revision).toBe(paused.revision);
+    expect(native.size).toBe(0);
+  });
+
+  it('keeps the confirmed single schedule across a failed inventory read before delivery is due', async () => {
+    await saveEventReminder(venue, rule);
+    const id = 'event-reminder:e1:d1';
+    const original = native.get(id);
+    jest
+      .mocked(Notifications.getAllScheduledNotificationsAsync)
+      .mockRejectedValueOnce(new Error('native inventory unavailable'));
+
+    await expect(refreshEventReminders()).rejects.toThrow();
+    expect((await readEventReminders())['e1:d1'].status).toBe('scheduled');
+
+    jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-18T10:00:00Z'));
+    await refreshEventReminders();
+
+    expect(native.get(id)).toBe(original);
+    expect(Notifications.cancelScheduledNotificationAsync).not.toHaveBeenCalled();
+    expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a confirmed request when a save with the same time fails to read the inventory', async () => {
+    await saveEventReminder(venue, rule);
+    const id = 'event-reminder:e1:d1';
+    const original = native.get(id);
+    jest
+      .mocked(Notifications.getAllScheduledNotificationsAsync)
+      .mockRejectedValueOnce(new Error('native inventory unavailable'));
+
+    await expect(saveEventReminder(venue, rule)).rejects.toThrow('native inventory unavailable');
+    expect((await readEventReminders())['e1:d1'].status).toBe('scheduled');
+
+    jest.mocked(Date.now).mockReturnValue(Date.parse('2026-11-18T10:00:00Z'));
+    await refreshEventReminders();
+    expect(native.get(id)).toBe(original);
+    expect(Notifications.cancelScheduledNotificationAsync).not.toHaveBeenCalled();
+  });
+
+  it.each(['single', 'category'])(
+    'recovers a due %s request after verification failed following native scheduling',
+    async (scope) => {
+      jest
+        .mocked(Notifications.getAllScheduledNotificationsAsync)
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockRejectedValueOnce(new Error('final inventory unavailable'));
+      const save =
+        scope === 'single'
+          ? saveEventReminder(venue, rule)
+          : saveEventCategorySubscription(categories[0], rule, eventSnapshot());
+      await expect(save).rejects.toThrow('Event reminder schedule could not be verified');
+      const id = 'event-reminder:e1:d1';
+      const request = native.get(id);
+      expect(request).toBeDefined();
+
+      jest.mocked(Date.now).mockReturnValue(Date.parse('2026-11-18T10:00:00Z'));
+      await refreshEventReminders();
+      expect(native.get(id)).toBe(request);
+      expect(Notifications.cancelScheduledNotificationAsync).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([true, false])(
+    'keeps another pending reminder through a cancellation failure (readable final inventory: %s)',
+    async (canVerify) => {
+      await saveEventReminder({ ...venue, eventId: 'e2' }, rule);
+      await saveEventReminder(venue, rule);
+      const id = 'event-reminder:e1:d1';
+      const original = native.get(id);
+      jest
+        .mocked(Notifications.cancelScheduledNotificationAsync)
+        .mockRejectedValueOnce(new Error('native cancellation failed'));
+      if (!canVerify) {
+        jest
+          .mocked(Notifications.getAllScheduledNotificationsAsync)
+          .mockResolvedValueOnce([...native.values()])
+          .mockRejectedValueOnce(new Error('final inventory unavailable'));
+      }
+
+      await expect(pauseEventRemindersForEvent('e2', singleOnly)).rejects.toThrow(
+        'Event reminder schedule could not be verified'
+      );
+      expect((await readEventReminders())['e1:d1'].status).toBe('scheduled');
+      expect((await readEventReminders())['e2:d1'].status).toBe('paused');
+
+      jest.mocked(Date.now).mockReturnValue(Date.parse('2026-11-18T10:00:00Z'));
+      await refreshEventReminders();
+      expect(native.get(id)).toBe(original);
+      expect(native.has('event-reminder:e2:d1')).toBe(false);
+    }
+  );
+
+  it('pauses an undelivered elapsed reminder after bookmark removal', async () => {
+    await saveEventReminder(venue, rule);
+    jest.mocked(getInAppPermission).mockResolvedValue(false);
+    await refreshEventReminders();
+    jest.mocked(Date.now).mockReturnValue(Date.parse('2026-11-18T10:00:00Z'));
+    await refreshEventReminders();
+    const elapsed = (await readEventReminders())['e1:d1'];
+    expect(elapsed.status).toBe('elapsed');
+    expect(elapsed.completedAt).toBeUndefined();
+
+    await pauseEventRemindersForEvent('e1', singleOnly);
+    jest.mocked(getInAppPermission).mockResolvedValue(true);
+    await applyEventReminderUpdates([
+      {
+        id: venue.eventId,
+        title: venue.title,
+        dates: [{ id: venue.occurrenceId, dateFrom: '2026-11-24', timeFrom: venue.time }]
+      }
+    ]);
+    expect((await readEventReminders())['e1:d1'].status).toBe('paused');
+    expect(native.size).toBe(0);
+  });
+
+  it('does not mark a pending due reminder as delivered when consent revokes it', async () => {
+    await saveEventReminder(venue, rule);
+    jest.mocked(Date.now).mockReturnValue(Date.parse('2026-11-18T10:00:00Z'));
+    jest.mocked(getInAppPermission).mockResolvedValue(false);
+
+    await refreshEventReminders();
+    const reminder = (await readEventReminders())['e1:d1'];
+    expect(reminder.status).toBe('elapsed');
+    expect(reminder.completedAt).toBeUndefined();
+    expect(native.size).toBe(0);
+
+    jest.mocked(getInAppPermission).mockResolvedValue(true);
+    await applyEventReminderUpdates([
+      {
+        id: venue.eventId,
+        title: venue.title,
+        dates: [{ id: venue.occurrenceId, dateFrom: '2026-11-24', timeFrom: venue.time }]
+      }
+    ]);
+    expect(native.get('event-reminder:e1:d1')?.content.data.reminderAt).toBe(
+      Date.parse('2026-11-21T18:00:00Z')
+    );
+  });
+
+  it('validates and saves a stale editor rule against the latest confirmed occurrence', async () => {
+    const original = { ...venue, sourceUpdatedAt: Date.parse('2026-11-02T12:00:00Z') };
+    await saveEventReminder(original, rule);
+    await applyEventReminderUpdates([
+      {
+        id: venue.eventId,
+        title: venue.title,
+        updatedAt: '2026-11-03T12:00:00Z',
+        dates: [{ id: venue.occurrenceId, dateFrom: '2026-11-15', timeFrom: venue.time }]
+      }
+    ]);
+    const id = 'event-reminder:e1:d1';
+    const request = native.get(id);
+    const invalid = { kind: 'absolute', timestamp: Date.parse('2026-11-17T18:00:00Z') } as const;
+
+    await expect(saveEventReminder(original, invalid)).resolves.toBe('invalid');
+    expect(native.get(id)).toBe(request);
+    await expect(saveEventReminder(original, { ...rule, leadDays: 1 })).resolves.toBe('scheduled');
+    expect((await readEventReminders())['e1:d1'].occurrence.date).toBe('2026-11-15');
+    expect(native.get(id)?.content.data.reminderAt).toBe(Date.parse('2026-11-14T18:00:00Z'));
+  });
+
+  it('removes revalidated category occurrences before scheduling when permissions return', async () => {
+    const snapshot = eventSnapshot();
+    await saveEventCategorySubscription(categories[0], rule, snapshot, categoryOnly);
+    jest.mocked(getLocalNotificationPermission).mockResolvedValue(false);
+    await refreshEventReminders(categoryOnly);
+    const { subscriptions, categoryPlan } = await readEventReminderSettings();
+    expect(categoryPlan['e1:d1'].status).toBe('permission');
+    jest.mocked(Notifications.scheduleNotificationAsync).mockClear();
+
+    jest.mocked(getLocalNotificationPermission).mockResolvedValue(true);
+    await applyEventCategorySourceResults(
+      [
+        {
+          categoryId: 'a',
+          revision: subscriptions.a.revision,
+          snapshot: { ...snapshot, records: [] }
+        }
+      ],
+      categoryOnly,
+      [{ ...snapshot.records[0], categories: [] }]
+    );
+    expect((await readEventReminderSettings()).categoryPlan).toEqual({});
+    expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
+  });
+
+  it('schedules cached occurrences entering coverage only when the category membership is confirmed', async () => {
+    const snapshot = eventSnapshot();
+    const [stillInCategory, removed, unverified] = ['e1', 'e2', 'e3'].map((id) => ({
+      ...snapshot.records[0],
+      id
+    }));
+    await saveEventCategorySubscription(
+      categories[0],
+      rule,
+      {
+        ...snapshot,
+        records: [stillInCategory, removed, unverified],
+        coverageThrough: '2026-11-16'
+      },
+      categoryOnly
+    );
+    const { subscriptions, categoryPlan } = await readEventReminderSettings();
+    expect(categoryPlan).toEqual({});
+    expect(Object.keys(subscriptions.a.occurrences)).toEqual(['e1:d1', 'e2:d1', 'e3:d1']);
+
+    await applyEventCategorySourceResults(
+      [
+        {
+          categoryId: 'a',
+          revision: subscriptions.a.revision,
+          snapshot: { ...snapshot, records: [], syncedAt: snapshot.syncedAt + 1 }
+        }
+      ],
+      categoryOnly,
+      [stillInCategory, { ...removed, categories: [] }]
+    );
+
+    expect([...native.keys()]).toEqual(['event-reminder:e1:d1']);
+    expect(Object.keys((await readEventReminderSettings()).subscriptions.a.occurrences)).toEqual([
+      'e1:d1'
+    ]);
+  });
+
   it('keeps a delayed category request and skips overlapping rules once it leaves the queue', async () => {
     await saveEventCategorySubscription(categories[0], rule, eventSnapshot());
     await saveEventCategorySubscription(categories[1], { ...rule, leadDays: 1 }, eventSnapshot());
@@ -543,6 +779,63 @@ describe('event reminders scheduling', () => {
     await applyEventReminderUpdates([{ ...event, visible: false }]);
     expect(native.size).toBe(0);
     expect(await readEventReminders()).toEqual({});
+  });
+
+  it('rejects a stale open editor after an event is unpublished and accepts a newer source version', async () => {
+    const occurrence = { ...venue, sourceUpdatedAt: Date.parse('2026-10-29T10:00:00Z') };
+    await saveEventReminder(occurrence, rule);
+    await applyEventReminderUpdates([
+      { id: venue.eventId, title: venue.title, visible: false, updatedAt: '2026-10-30T10:00:00Z' }
+    ]);
+
+    await expect(saveEventReminder(occurrence, rule)).resolves.toBe('invalid');
+    expect(native.size).toBe(0);
+
+    const republished = { ...venue, sourceUpdatedAt: Date.parse('2026-10-31T10:00:00Z') };
+    await expect(saveEventReminder(republished, rule)).resolves.toBe('scheduled');
+    expect(native.size).toBe(1);
+  });
+
+  it('does not restore an unpublished event through a previously inactive category', async () => {
+    await saveEventCategorySubscription(categories[0], rule, eventSnapshot());
+    await saveEventReminder(venue, rule);
+    await applyEventReminderUpdates(
+      [
+        { id: venue.eventId, title: venue.title, visible: false, updatedAt: '2026-10-30T10:00:00Z' }
+      ],
+      singleOnly
+    );
+
+    await refreshEventReminders(categoryOnly);
+    expect(native.size).toBe(0);
+    expect((await readEventReminderSettings()).subscriptions.a.occurrences).toEqual({});
+  });
+
+  it('does not restore a removed category occurrence from an older event record', async () => {
+    const snapshot = eventSnapshot();
+    const record = { ...snapshot.records[0], updatedAt: '2026-10-29T10:00:00Z' };
+    const cached = { ...snapshot, records: [record] };
+    await saveEventCategorySubscription(categories[0], rule, cached, categoryOnly);
+    await applyEventReminderUpdates(
+      [{ ...record, categories: [categories[1]], updatedAt: '2026-10-30T10:00:00Z' }],
+      categoryOnly
+    );
+
+    await saveEventCategorySubscription(categories[0], rule, cached, categoryOnly);
+    expect(native.size).toBe(0);
+    expect((await readEventReminderSettings()).subscriptions.a.occurrences).toEqual({});
+
+    await saveEventCategorySubscription(
+      categories[0],
+      rule,
+      {
+        ...cached,
+        records: [{ ...record, updatedAt: '2026-10-31T10:00:00Z' }],
+        syncedAt: cached.syncedAt + 1
+      },
+      categoryOnly
+    );
+    expect(native.size).toBe(1);
   });
 
   it('marks an invalid absolute reminder for review and ignores older source data', async () => {

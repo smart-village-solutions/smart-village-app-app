@@ -30,6 +30,11 @@ export type SingleEventReminder = {
   completedAt?: number;
 };
 
+export type ReminderSourceRemovals = Record<
+  string,
+  { sourceUpdatedAt: number; retainUntil: number }
+>;
+
 export type CategorySubscription = {
   category: EventReminderCategory;
   rule: RelativeEventReminderRule;
@@ -39,6 +44,7 @@ export type CategorySubscription = {
   syncStatus: 'pending' | 'synced' | 'failed';
   syncedAt?: number;
   sourceCoverageThrough?: string;
+  sourceRemovals?: ReminderSourceRemovals;
 };
 
 export type CategorySourceSnapshot = {
@@ -66,6 +72,7 @@ export type EventReminderSettingsState = {
   exclusions: Record<string, true>;
   categoryPlan: Record<string, CategoryPlanEntry>;
   elapsedCategoryReminders: Record<string, number>;
+  sourceCancellations?: ReminderSourceRemovals;
   revision: number;
 };
 
@@ -97,6 +104,20 @@ export const getCategoryReminderTimestamp = (
 ) => {
   const when = getReminderTimestamp(occurrence, rule);
   return rule.leadDays === 0 && !rule.time && occurrence.time ? when - 60 * 60 * 1000 : when;
+};
+
+export const newlyCoveredCategoryOccurrences = (
+  subscription: CategorySubscription,
+  coverageThrough: string,
+  now: number
+) => {
+  const previousEnd = categoryReminderCoverageEnd(subscription.sourceCoverageThrough);
+  const nextEnd = categoryReminderCoverageEnd(coverageThrough);
+  if (nextEnd <= previousEnd) return [];
+  return Object.entries(subscription.occurrences).filter(([, occurrence]) => {
+    const when = getCategoryReminderTimestamp(occurrence, subscription.rule);
+    return when >= previousEnd && when < nextEnd && when > now;
+  });
 };
 
 export const previewCategoryReminders = (

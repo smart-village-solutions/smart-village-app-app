@@ -62,11 +62,16 @@ in-app push switch and the operating system's notification permission. Turning
 off either permission suspends pending reminders and keeps the saved rules.
 Choosing to set up a reminder while permissions are off directs
 the user to the relevant settings. Instances that enable event reminders
-without configuring remote push still offer the in-app switch for local reminders.
+without configuring remote push still offer the in-app switch for local reminders. With remote push enabled,
+the app records opt-out immediately and defers remote device removal until the news
+preferences have been backed up. If the preferences cannot be read or saved,
+background synchronization retries the backup before attempting removal.
 In instances that offer both, the switch saves local consent while offline or
 when remote device registration fails. The app retries remote registration or
-removal when it reconnects or returns to the foreground. Remote subscriptions
-become available once registration succeeds.
+removal when it reconnects or returns to the foreground. Background sync restores
+the saved exclusions after registration and retains the backup until the server
+confirms the write. Remote category controls become available after preferences
+have loaded.
 Removing `event_record` or disabling `singleEnabled` cancels the corresponding
 pending requests once the app receives the changed configuration.
 
@@ -104,9 +109,12 @@ preserves the prior schedule.
 The app queries records by event ID. Relative rules follow a confirmed move
 with the same occurrence ID. Invalid
 absolute reminders need review. An explicitly invisible event or a verified
-category membership change removes the affected planning. Partial responses,
+category membership change removes the affected planning. Reinstating a reminder
+after a confirmed removal requires a newer event record. Partial responses,
 records with replaced IDs, and failed requests preserve existing plans until
-the source confirms the change. Recently ended occurrences are hidden and
+the source confirms the change. A cached occurrence entering a wider scheduling
+window becomes eligible after the source confirms its category membership.
+Recently ended occurrences are hidden and
 retained locally for seven days so the next lookup can still find a confirmed move.
 
 Single reminders take precedence over category subscriptions. When several

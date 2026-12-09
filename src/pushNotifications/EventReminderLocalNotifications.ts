@@ -11,12 +11,14 @@ import {
   EventReminderModes,
   EventReminderSettingsState,
   ReminderCandidate,
+  ReminderSourceRemovals,
   ReminderStatus,
   SingleEventReminder,
   allEventReminderModes,
   buildReminderCandidates,
   categoryReminderCoverageEnd,
   getCategoryReminderTimestamp,
+  newlyCoveredCategoryOccurrences,
   rememberElapsedCategoryPlans
 } from '../helpers/eventReminderPlan';
 import {
@@ -57,6 +59,22 @@ export const EVENT_REMINDERS_CHANGED = 'event-reminders-changed';
 export const EVENT_REMINDER_SUBSCRIPTIONS_CHANGED = 'event-reminder-subscriptions-changed';
 const androidChannel = 'event-reminders';
 const recentOccurrenceLookback = 7 * 24 * 60 * 60 * 1000;
+
+const pruneSourceRemovals = (removals: ReminderSourceRemovals, now: number) =>
+  Object.fromEntries(Object.entries(removals).filter(([, removal]) => removal.retainUntil > now));
+
+const isBlockedBySourceRemoval = (
+  occurrence: EventOccurrence,
+  ...removals: (ReminderSourceRemovals | undefined)[]
+) =>
+  removals.some((entries) => {
+    const removal = entries?.[occurrence.eventId];
+    return (
+      removal &&
+      removal.retainUntil > Date.now() &&
+      (occurrence.sourceUpdatedAt ?? 0) <= removal.sourceUpdatedAt
+    );
+  });
 
 export type { SingleEventReminder } from '../helpers/eventReminderPlan';
 
@@ -165,8 +183,11 @@ const commitNativePlan = async (
   eventInventory: Notifications.NotificationRequest[],
   desired: Map<string, ReminderCandidate>
 ) => {
-  const current = new Set(eventInventory.map(({ identifier }) => identifier));
+  const unchanged = new Map(eventInventory.map((request) => [request.identifier, request]));
+  const cancellationAttempts = new Set<string>();
   const removedIds = new Set<string>();
+  let cancellationFailed = false;
+  let releasedSlot = false;
   await forEachSequential(eventInventory, async ({ identifier, content }) => {
     const candidate = desired.get(identifier);
     if (
@@ -176,36 +197,40 @@ const commitNativePlan = async (
     )
       return;
 
-    await Notifications.cancelScheduledNotificationAsync(identifier);
-    current.delete(identifier);
+    unchanged.delete(identifier);
+    cancellationAttempts.add(identifier);
+    const cancelled = await Notifications.cancelScheduledNotificationAsync(identifier).then(
+      () => true,
+      () => false
+    );
+    if (!cancelled) cancellationFailed = true;
+    else releasedSlot = true;
     if (!candidate) removedIds.add(identifier);
   });
 
+  if (releasedSlot) refreshCompetingReminders('event');
   const additions = [...desired].filter(
-    ([id, candidate]) => !current.has(id) && candidate.when > Date.now()
+    ([id, candidate]) => !unchanged.has(id) && candidate.when > Date.now()
   );
-  if (current.size < eventInventory.length) refreshCompetingReminders('event');
-  await assertRoomForNotifications(additions.length);
-  await forEachSequential(additions, async ([, candidate]) => {
-    if (candidate.when > Date.now()) {
-      await scheduleEventReminder(candidate).catch(() => undefined);
-    }
-  });
-
-  return verifyNativePlan(desired, removedIds);
-};
-
-const verifyNativePlan = async (
-  desired: Map<string, ReminderCandidate>,
-  removedIds: Set<string>
-) => {
-  if (!desired.size && !removedIds.size) return new Set<string>();
-  const verified = await Notifications.getAllScheduledNotificationsAsync();
-  if (verified.some(({ identifier }) => removedIds.has(identifier))) {
-    throw new Error('Event reminder cancellation could not be verified');
+  // A failed cancellation may leave the native budget full.
+  const canAdd =
+    !cancellationFailed &&
+    (await assertRoomForNotifications(additions.length).then(
+      () => true,
+      () => false
+    ));
+  if (canAdd) {
+    await forEachSequential(additions, async ([, candidate]) => {
+      if (candidate.when > Date.now()) {
+        await scheduleEventReminder(candidate).catch(() => undefined);
+      }
+    });
   }
-  return new Set(
-    verified
+
+  const inventory = await readFinalInventory(desired.size > 0 || removedIds.size > 0);
+  // Fall back only to requests that the reconciliation did not touch.
+  const confirmed = new Set(
+    (inventory ?? [...unchanged.values()])
       .filter(({ identifier, content }) => {
         const candidate = desired.get(identifier);
         return (
@@ -216,7 +241,15 @@ const verifyNativePlan = async (
       })
       .map(({ identifier }) => identifier)
   );
+  const verified =
+    canAdd && !!inventory && !inventory.some(({ identifier }) => removedIds.has(identifier));
+  return { confirmed, verified, cancellationAttempts };
 };
+
+const readFinalInventory = (needsVerification: boolean) =>
+  needsVerification
+    ? Notifications.getAllScheduledNotificationsAsync().catch(() => undefined)
+    : Promise.resolve([]);
 
 const planningStatus = (
   key: string,
@@ -235,20 +268,27 @@ const pruneReminderSettings = (
   now: number,
   nativePendingCategoryKeys: ReadonlySet<string>
 ) => {
+  const keepOccurrence = (occurrence: EventOccurrence) =>
+    occurrenceEndForReminders(occurrence) > now - recentOccurrenceLookback &&
+    !isBlockedBySourceRemoval(occurrence, state.sourceCancellations);
   state.singles = Object.fromEntries(
-    Object.entries(state.singles).filter(
-      ([, { occurrence }]) => occurrenceEndForReminders(occurrence) > now - recentOccurrenceLookback
-    )
+    Object.entries(state.singles).filter(([, { occurrence }]) => keepOccurrence(occurrence))
   );
   state.elapsedCategoryReminders = rememberElapsedCategoryPlans(
     state,
     now,
     nativePendingCategoryKeys
   );
+  if (state.sourceCancellations) {
+    state.sourceCancellations = pruneSourceRemovals(state.sourceCancellations, now);
+  }
   for (const subscription of Object.values(state.subscriptions)) {
+    if (subscription.sourceRemovals) {
+      subscription.sourceRemovals = pruneSourceRemovals(subscription.sourceRemovals, now);
+    }
     subscription.occurrences = Object.fromEntries(
-      Object.entries(subscription.occurrences).filter(
-        ([, occurrence]) => occurrenceEndForReminders(occurrence) > now - recentOccurrenceLookback
+      Object.entries(subscription.occurrences).filter(([, occurrence]) =>
+        keepOccurrence(occurrence)
       )
     );
   }
@@ -257,7 +297,8 @@ const pruneReminderSettings = (
 const applySinglePlanStatus = (
   reminder: SingleEventReminder,
   now: number,
-  getStatus: () => ReminderStatus
+  getStatus: () => ReminderStatus,
+  cancellationAttempted: boolean
 ) => {
   if (reminder.status === 'paused' || reminder.completedAt != null) return;
   const when = getReminderTimestamp(reminder.occurrence, reminder.rule);
@@ -267,7 +308,9 @@ const applySinglePlanStatus = (
   }
   const status = getStatus();
   const elapsed = when <= now && status !== 'scheduled';
-  if (elapsed && reminder.status === 'scheduled') reminder.completedAt = now;
+  if (elapsed && reminder.status === 'scheduled' && !cancellationAttempted) {
+    reminder.completedAt = now;
+  }
   reminder.status = elapsed ? 'elapsed' : status;
 };
 
@@ -276,10 +319,16 @@ const applyPlanStatus = (
   now: number,
   candidates: ReminderCandidate[],
   { singleEnabled }: EventReminderModes,
-  statusFor: (key: string) => ReminderStatus
+  statusFor: (key: string) => ReminderStatus,
+  cancellationAttempts: ReadonlySet<string>
 ) => {
   for (const [key, reminder] of Object.entries(singleEnabled ? state.singles : {})) {
-    applySinglePlanStatus(reminder, now, () => statusFor(key));
+    applySinglePlanStatus(
+      reminder,
+      now,
+      () => statusFor(key),
+      cancellationAttempts.has(notificationId(key))
+    );
   }
   state.categoryPlan = Object.fromEntries(
     candidates.flatMap(({ key, categoryId, occurrence, when }) => {
@@ -297,7 +346,14 @@ const waitingSingleCandidates = (
 ) => {
   return Object.entries(state.singles).flatMap(([key, reminder]) => {
     const { occurrence, rule, status } = reminder;
-    if (status !== 'scheduled' || occurrenceEndForReminders(occurrence) <= now) return [];
+    // A previous verification can fail after the native scheduler accepted the request.
+    if (
+      reminder.requiresReview ||
+      !canBePending(status) ||
+      occurrenceEndForReminders(occurrence) <= now
+    ) {
+      return [];
+    }
     const when = getReminderTimestamp(occurrence, rule);
     const candidate = { key, occurrence, when };
     return when <= now && matchesNativeReminder(requests.get(notificationId(key)), candidate)
@@ -305,6 +361,8 @@ const waitingSingleCandidates = (
       : [];
   });
 };
+
+const canBePending = (status: ReminderStatus) => status === 'scheduled' || status === 'failed';
 
 const pendingCategoryPlans = (
   state: EventReminderSettingsState,
@@ -314,7 +372,7 @@ const pendingCategoryPlans = (
   Object.entries(state.categoryPlan).filter(([key, entry]) => {
     const { status, when, occurrence } = entry;
     return (
-      status === 'scheduled' &&
+      canBePending(status) &&
       when <= now &&
       occurrenceEndForReminders(occurrence) > now &&
       matchesNativeReminder(requests.get(notificationId(key)), { ...entry, key })
@@ -348,10 +406,10 @@ const waitingCategoryCandidates = (
 
 const reconcileEventReminders = async (
   state: EventReminderSettingsState,
-  modes: EventReminderModes
+  modes: EventReminderModes,
+  inventory: Notifications.NotificationRequest[]
 ) => {
   const now = Date.now();
-  const inventory = await Notifications.getAllScheduledNotificationsAsync();
   const eventInventory = inventory.filter(({ content }) =>
     isEventReminderNotification(content.data)
   );
@@ -380,7 +438,10 @@ const reconcileEventReminders = async (
     })
   );
   const desired = new Map(selected.map((candidate) => [notificationId(candidate.key), candidate]));
-  const confirmed = await commitNativePlan(eventInventory, desired);
+  const { confirmed, verified, cancellationAttempts } = await commitNativePlan(
+    eventInventory,
+    desired
+  );
   if (!modes.singleEnabled) {
     for (const reminder of Object.values(state.singles)) {
       if (
@@ -391,9 +452,15 @@ const reconcileEventReminders = async (
       }
     }
   }
-  applyPlanStatus(state, now, candidates, modes, (key) =>
-    planningStatus(key, canSchedule, desired, confirmed)
+  applyPlanStatus(
+    state,
+    now,
+    candidates,
+    modes,
+    (key) => planningStatus(key, canSchedule, desired, confirmed),
+    cancellationAttempts
   );
+  if (!verified) throw new Error('Event reminder schedule could not be verified');
 };
 
 const updateEventReminders = async (
@@ -401,27 +468,12 @@ const updateEventReminders = async (
   modes: EventReminderModes
 ) => {
   try {
-    await reconcileEventReminders(state, modes);
-  } catch {
-    const now = Date.now();
-    // An unreadable native inventory cannot confirm delivery of scheduled category reminders.
-    const unverified = Object.fromEntries(
-      Object.entries(state.categoryPlan).filter(
-        ([, entry]) => entry.status === 'scheduled' && entry.when <= now
-      )
-    );
-    applyPlanStatus(state, now, buildReminderCandidates(state, now, modes), modes, (key) => {
-      const reminder = state.singles[key];
-      return reminder?.status === 'scheduled' &&
-        getReminderTimestamp(reminder.occurrence, reminder.rule) <= now
-        ? 'scheduled'
-        : 'failed';
-    });
-    state.categoryPlan = { ...state.categoryPlan, ...unverified };
+    const inventory = await Notifications.getAllScheduledNotificationsAsync();
+    await reconcileEventReminders(state, modes, inventory);
+  } finally {
+    // Persist explicit changes and the status of each verifiable request, even on partial failure.
     await writeEventReminders(state);
-    throw new Error('Event reminder schedule could not be verified');
   }
-  await writeEventReminders(state);
 };
 
 export const refreshEventReminders = (modes = allEventReminderModes, isCurrent = () => true) =>
@@ -453,6 +505,26 @@ const hasOlderSourceTimestamp = (record: EventReminderRecord, occurrence: EventO
   return updatedAt !== undefined && updatedAt < (occurrence.sourceUpdatedAt ?? -Infinity);
 };
 
+const rememberSourceRemoval = (
+  removals: ReminderSourceRemovals,
+  record: EventReminderRecord,
+  occurrence: EventOccurrence
+) => {
+  const previous = removals[occurrence.eventId];
+  const now = Date.now();
+  removals[occurrence.eventId] = {
+    sourceUpdatedAt: Math.max(
+      previous?.sourceUpdatedAt ?? 0,
+      parseEventRecordUpdateTime(record.updatedAt) ?? now
+    ),
+    retainUntil: Math.max(
+      now + recentOccurrenceLookback,
+      previous?.retainUntil ?? 0,
+      occurrenceEndForReminders(occurrence) + recentOccurrenceLookback
+    )
+  };
+};
+
 const updateReminderOccurrence = (reminder: SingleEventReminder, occurrence: EventOccurrence) => {
   const previous = reminder.occurrence;
   const moved = previous.date !== occurrence.date || previous.time !== occurrence.time;
@@ -482,6 +554,21 @@ const isRemovedFromCategory = (record: EventReminderRecord, categoryId: string) 
   (Array.isArray(record.categories) &&
     !getEventReminderCategories(record).some(({ id }) => id === categoryId));
 
+const rememberCategoryRemoval = (
+  state: EventReminderSettingsState,
+  subscription: CategorySubscription,
+  record: EventReminderRecord,
+  occurrence: EventOccurrence
+) => {
+  if (record.visible === false) {
+    state.sourceCancellations ??= {};
+    rememberSourceRemoval(state.sourceCancellations, record, occurrence);
+  } else {
+    subscription.sourceRemovals ??= {};
+    rememberSourceRemoval(subscription.sourceRemovals, record, occurrence);
+  }
+};
+
 const updateKnownCategoryOccurrences = (
   state: EventReminderSettingsState,
   records: EventReminderRecord[]
@@ -494,15 +581,20 @@ const updateKnownCategoryOccurrences = (
       const record = byEvent.get(existing.eventId);
       if (!record || hasOlderSourceTimestamp(record, existing)) continue;
       if (isRemovedFromCategory(record, subscription.category.id)) {
+        rememberCategoryRemoval(state, subscription, record, existing);
         delete subscription.occurrences[key];
         changed = true;
-      } else {
-        const latest = byKey.get(key);
-        if (latest) {
-          subscription.occurrences[key] = latest;
-          changed = true;
-        }
+        continue;
       }
+      const latest = byKey.get(key);
+      if (
+        !latest ||
+        isBlockedBySourceRemoval(latest, state.sourceCancellations, subscription.sourceRemovals)
+      ) {
+        continue;
+      }
+      subscription.occurrences[key] = latest;
+      changed = true;
     }
   }
   return changed;
@@ -522,6 +614,8 @@ const updateKnownSingleOccurrences = (
 
     // An absent or replaced ID is not an authoritative cancellation.
     if (record.visible === false) {
+      state.sourceCancellations ??= {};
+      rememberSourceRemoval(state.sourceCancellations, record, reminder.occurrence);
       delete state.singles[key];
       changed = true;
     } else if (occurrence && reminder.completedAt == null) {
@@ -551,6 +645,24 @@ export const applyEventReminderUpdates = (
     }
   });
 
+const resolveEditedEvent = (
+  occurrence: EventOccurrence,
+  details: EventReminderListDetails | undefined,
+  existing: SingleEventReminder | undefined
+) => {
+  // An open editor can outlive a source refresh for the same occurrence.
+  if (existing && (existing.occurrence.sourceUpdatedAt ?? 0) >= (occurrence.sourceUpdatedAt ?? 0)) {
+    return { occurrence: existing.occurrence, details: existing.details ?? details };
+  }
+  return { occurrence, details: details ?? existing?.details };
+};
+
+const statusAfterEditing = (previous: SingleEventReminder | undefined, when: number) =>
+  previous?.status === 'scheduled' &&
+  getReminderTimestamp(previous.occurrence, previous.rule) === when
+    ? 'scheduled'
+    : 'failed';
+
 export const saveEventReminder = (
   occurrence: EventOccurrence,
   rule: EventReminderRule,
@@ -559,17 +671,19 @@ export const saveEventReminder = (
 ) =>
   runLocalNotificationUpdate(async () => {
     if (!modes.singleEnabled) return 'invalid';
-    const when = getReminderTimestamp(occurrence, rule);
-    if (!isValidReminderTimestamp(occurrence, when)) return 'invalid';
+    const state = await readEventReminderSettings();
+    if (isBlockedBySourceRemoval(occurrence, state.sourceCancellations)) return 'invalid';
+    const key = eventOccurrenceKey(occurrence);
+    const previous = state.singles[key];
+    const event = resolveEditedEvent(occurrence, details, previous);
+    const when = getReminderTimestamp(event.occurrence, rule);
+    if (!isValidReminderTimestamp(event.occurrence, when)) return 'invalid';
     if ((await getEventReminderPermission()) !== 'allowed') return 'permission';
 
-    const state = await readEventReminderSettings();
-    const key = eventOccurrenceKey(occurrence);
     state.singles[key] = {
-      occurrence,
+      ...event,
       rule,
-      status: 'failed',
-      details: details ?? state.singles[key]?.details
+      status: statusAfterEditing(previous, when)
     };
     await writeEventReminders(state);
     await updateEventReminders(state, modes);
@@ -586,7 +700,7 @@ const pauseSingleEventReminders = (
     const reminders = Object.values(state.singles).filter(matches);
     if (!reminders.length) return;
     for (const reminder of reminders) {
-      if (reminder.completedAt == null && reminder.status !== 'elapsed') reminder.status = 'paused';
+      if (reminder.completedAt == null) reminder.status = 'paused';
     }
     await writeEventReminders(state);
     await updateEventReminders(state, modes);
@@ -601,21 +715,51 @@ export const pauseEventReminder = (occurrence: EventOccurrence, modes = allEvent
 export const pauseEventRemindersForEvent = (eventId: string, modes: EventReminderModes) =>
   pauseSingleEventReminders(({ occurrence }) => occurrence.eventId === eventId, modes);
 
+const discardUnconfirmedNewlyCovered = (
+  subscription: CategorySubscription,
+  newlyCovered: [string, EventOccurrence][],
+  records: EventReminderRecord[]
+) => {
+  if (!newlyCovered.length) return;
+  const confirmed = byOccurrenceKey(records);
+  for (const [key, cached] of newlyCovered) {
+    const occurrence = confirmed.get(key);
+    if (!occurrence || (occurrence.sourceUpdatedAt ?? 0) < (cached.sourceUpdatedAt ?? 0)) {
+      delete subscription.occurrences[key];
+    }
+  }
+};
+
 const mergeCategorySnapshot = (
   subscription: CategorySubscription,
-  snapshot: CategorySourceSnapshot
+  snapshot: CategorySourceSnapshot,
+  sourceCancellations: ReminderSourceRemovals | undefined,
+  verifiedRecords: EventReminderRecord[] = []
 ) => {
   if ((subscription.syncedAt ?? 0) > snapshot.syncedAt) return;
 
-  const matched = snapshot.records.filter((record) =>
-    getEventReminderCategories(record).some(({ id }) => id === subscription.category.id)
+  const matchesCategory = (record: EventReminderRecord) =>
+    record.visible !== false &&
+    getEventReminderCategories(record).some(({ id }) => id === subscription.category.id);
+  const matched = snapshot.records.filter(matchesCategory);
+  const newlyCovered = newlyCoveredCategoryOccurrences(
+    subscription,
+    snapshot.coverageThrough,
+    Date.now()
   );
   for (const occurrence of matched.flatMap(getEventOccurrences)) {
+    if (isBlockedBySourceRemoval(occurrence, sourceCancellations, subscription.sourceRemovals))
+      continue;
     const key = eventOccurrenceKey(occurrence);
     const prior = subscription.occurrences[key];
     if (prior && (prior.sourceUpdatedAt ?? 0) > (occurrence.sourceUpdatedAt ?? 0)) continue;
     subscription.occurrences[key] = occurrence;
   }
+  // Extending coverage must not make unverified cached occurrences eligible for the first time.
+  discardUnconfirmedNewlyCovered(subscription, newlyCovered, [
+    ...matched,
+    ...verifiedRecords.filter(matchesCategory)
+  ]);
   subscription.syncStatus = 'synced';
   subscription.syncedAt = snapshot.syncedAt;
   subscription.sourceCoverageThrough = snapshot.coverageThrough;
@@ -623,7 +767,8 @@ const mergeCategorySnapshot = (
 
 export const applyEventCategorySourceResults = (
   results: CategorySourceResult[],
-  modes = allEventReminderModes
+  modes = allEventReminderModes,
+  verifiedRecords: EventReminderRecord[] = []
 ) =>
   runLocalNotificationUpdate(async () => {
     if (!modes.categoryEnabled) return;
@@ -635,13 +780,18 @@ export const applyEventCategorySourceResults = (
       if (subscription?.revision !== revision) continue;
       if (snapshot) {
         if ((subscription.syncedAt ?? 0) > snapshot.syncedAt) continue;
-        mergeCategorySnapshot(subscription, snapshot);
+        mergeCategorySnapshot(subscription, snapshot, state.sourceCancellations, verifiedRecords);
         records.push(...snapshot.records);
       } else subscription.syncStatus = 'failed';
       changed = true;
     }
-    if (changed) {
-      updateKnownCategoryOccurrences(state, records);
+    const singlesChanged =
+      modes.singleEnabled && updateKnownSingleOccurrences(state, verifiedRecords);
+    const categoriesChanged = updateKnownCategoryOccurrences(state, [
+      ...records,
+      ...verifiedRecords
+    ]);
+    if (changed || singlesChanged || categoriesChanged) {
       await writeEventReminders(state);
       await updateEventReminders(state, modes);
     }
@@ -669,7 +819,7 @@ export const saveEventCategorySubscription = (
       occurrences: existing?.occurrences ?? {},
       syncStatus: 'pending'
     };
-    if (snapshot) mergeCategorySnapshot(subscription, snapshot);
+    if (snapshot) mergeCategorySnapshot(subscription, snapshot, state.sourceCancellations);
     state.subscriptions[category.id] = subscription;
     await writeEventReminders(state);
     try {
@@ -685,10 +835,12 @@ export const pauseEventCategorySubscription = (categoryId: string, modes = allEv
     if (!modes.categoryEnabled) return;
     const state = await readEventReminderSettings();
     const subscription = state.subscriptions[categoryId];
-    if (!subscription || subscription.paused) return;
-    subscription.paused = true;
-    subscription.revision = ++state.revision;
-    await writeEventReminders(state);
+    if (!subscription) return;
+    if (!subscription.paused) {
+      subscription.paused = true;
+      subscription.revision = ++state.revision;
+      await writeEventReminders(state);
+    }
     await updateEventReminders(state, modes);
   });
 

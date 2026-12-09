@@ -4,6 +4,8 @@ import { Alert, DeviceEventEmitter } from 'react-native';
 import * as appJson from '../../app.json';
 import { device, secrets, texts } from '../config';
 
+import { isExcludeMap } from './PersonalizedPushPreferences';
+
 const namespace = appJson.expo.slug as keyof typeof secrets;
 
 export enum PushNotificationStorageKeys {
@@ -42,7 +44,7 @@ export const handleIncomingToken = async (token?: string, reportFailure = true) 
     let successfullyAdded = false;
 
     if (storedToken) successfullyRemoved = await removeTokenFromServer(storedToken, reportFailure);
-    if (token) successfullyAdded = await addTokenToServer(token, reportFailure);
+    if (token) successfullyAdded = await registerPushDeviceOnServer(token, reportFailure);
 
     const serverTransitionSucceeded =
       (!storedToken || successfullyRemoved) && (!token || successfullyAdded);
@@ -93,7 +95,7 @@ const removeTokenFromServer = async (token: string, reportFailure: boolean) => {
   return false;
 };
 
-const addTokenToServer = async (token: string, reportFailure: boolean) => {
+export const registerPushDeviceOnServer = async (token: string, reportFailure: boolean) => {
   const accessToken = await SecureStore.getItemAsync(PushNotificationStorageKeys.ACCESS_TOKEN);
   const requestPath = secrets[namespace].serverUrl + secrets[namespace].rest.pushDevicesRegister;
   const os =
@@ -133,7 +135,8 @@ const storeTokenSecurely = (token?: string) => {
 
 export const addExcludeNotificationConfigurationOnServer = async (
   token: string,
-  excludeCategoryIds: Record<string, Record<string, unknown>>
+  excludeCategoryIds: Record<string, Record<string, unknown>>,
+  { reportFailure = true } = {}
 ) => {
   try {
     const accessToken = await SecureStore.getItemAsync(PushNotificationStorageKeys.ACCESS_TOKEN);
@@ -159,19 +162,22 @@ export const addExcludeNotificationConfigurationOnServer = async (
       const response = await fetch(requestPath, fetchObj);
       const isSuccess = response.status === 200;
 
-      serverConnectionAlert(isSuccess);
+      if (reportFailure) serverConnectionAlert(isSuccess);
 
       return isSuccess;
     }
 
     return false;
   } catch {
-    serverConnectionAlert(false);
+    if (reportFailure) serverConnectionAlert(false);
     return false;
   }
 };
 
-export const getExcludeNotificationConfigurationFromServer = async (token: string) => {
+export const getExcludeNotificationConfigurationFromServer = async (
+  token: string,
+  { reportFailure = true, allowMissingDevice = false } = {}
+) => {
   try {
     const accessToken = await SecureStore.getItemAsync(PushNotificationStorageKeys.ACCESS_TOKEN);
     const requestPath =
@@ -197,8 +203,8 @@ export const getExcludeNotificationConfigurationFromServer = async (token: strin
     const isSuccess = response.status === 200;
 
     if (!isSuccess) {
-      serverConnectionAlert(isSuccess);
-
+      if (allowMissingDevice && response.status === 404) return null;
+      if (reportFailure) serverConnectionAlert(false);
       return;
     }
 
@@ -206,20 +212,14 @@ export const getExcludeNotificationConfigurationFromServer = async (token: strin
 
     const configuration = responseData.exclude_notification_configuration ?? {};
 
-    if (
-      typeof configuration !== 'object' ||
-      Array.isArray(configuration) ||
-      Object.values(configuration).some(
-        (items) => !items || typeof items !== 'object' || Array.isArray(items)
-      )
-    ) {
-      serverConnectionAlert(false);
+    if (!isExcludeMap(configuration)) {
+      if (reportFailure) serverConnectionAlert(false);
       return;
     }
 
-    return configuration as Record<string, Record<string, unknown>>;
+    return configuration;
   } catch {
-    serverConnectionAlert(false);
+    if (reportFailure) serverConnectionAlert(false);
     return undefined;
   }
 };

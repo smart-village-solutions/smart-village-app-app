@@ -966,6 +966,23 @@ any category.
 Feedback diagnostics are not sent without user consent. Before enabling them, review privacy text,
 retention periods, recipient email templates, and access permissions for GDPR compliance.
 
+#### Sharing news and events
+
+Set `settings.news.showShare` or `settings.eventDetail.showShare` to the JSON boolean `false` in the
+municipality's versioned `globalSettings` to hide the corresponding share action. The news setting
+also applies to the share action when opening the news source in the in-app browser. Both settings
+default to showing the action. Bookmarks and separately configured share actions are independent of
+these settings.
+
+```json
+{
+  "settings": {
+    "news": { "showShare": false },
+    "eventDetail": { "showShare": false }
+  }
+}
+```
+
 ### 5.12. Generic Item event sources
 
 One or more Generic Item datasets can be merged into the event list, calendar dots and selected-day
