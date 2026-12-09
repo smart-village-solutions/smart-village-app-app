@@ -333,7 +333,14 @@ const waitingSingleCandidates = (
 ) => {
   return Object.entries(state.singles).flatMap(([key, reminder]) => {
     const { occurrence, rule, status } = reminder;
-    if (status !== 'scheduled' || occurrenceEndForReminders(occurrence) <= now) return [];
+    // A previous verification can fail after the native scheduler accepted the request.
+    if (
+      reminder.requiresReview ||
+      !canBePending(status) ||
+      occurrenceEndForReminders(occurrence) <= now
+    ) {
+      return [];
+    }
     const when = getReminderTimestamp(occurrence, rule);
     const candidate = { key, occurrence, when };
     return when <= now && matchesNativeReminder(requests.get(notificationId(key)), candidate)
@@ -341,6 +348,8 @@ const waitingSingleCandidates = (
       : [];
   });
 };
+
+const canBePending = (status: ReminderStatus) => status === 'scheduled' || status === 'failed';
 
 const pendingCategoryPlans = (
   state: EventReminderSettingsState,
@@ -350,7 +359,7 @@ const pendingCategoryPlans = (
   Object.entries(state.categoryPlan).filter(([key, entry]) => {
     const { status, when, occurrence } = entry;
     return (
-      status === 'scheduled' &&
+      canBePending(status) &&
       when <= now &&
       occurrenceEndForReminders(occurrence) > now &&
       matchesNativeReminder(requests.get(notificationId(key)), { ...entry, key })

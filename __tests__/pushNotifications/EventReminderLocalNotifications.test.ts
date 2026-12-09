@@ -458,6 +458,29 @@ describe('event reminders scheduling', () => {
     expect(Notifications.cancelScheduledNotificationAsync).not.toHaveBeenCalled();
   });
 
+  it.each(['single', 'category'])(
+    'recovers a due %s request after verification failed following native scheduling',
+    async (scope) => {
+      jest
+        .mocked(Notifications.getAllScheduledNotificationsAsync)
+        .mockResolvedValueOnce([])
+        .mockRejectedValueOnce(new Error('final inventory unavailable'));
+      const save =
+        scope === 'single'
+          ? saveEventReminder(venue, rule)
+          : saveEventCategorySubscription(categories[0], rule, eventSnapshot());
+      await expect(save).rejects.toThrow('Event reminder schedule could not be verified');
+      const id = 'event-reminder:e1:d1';
+      const request = native.get(id);
+      expect(request).toBeDefined();
+
+      jest.mocked(Date.now).mockReturnValue(Date.parse('2026-11-18T10:00:00Z'));
+      await refreshEventReminders();
+      expect(native.get(id)).toBe(request);
+      expect(Notifications.cancelScheduledNotificationAsync).not.toHaveBeenCalled();
+    }
+  );
+
   it.each([true, false])(
     'keeps another pending reminder through a cancellation failure (readable final inventory: %s)',
     async (canVerify) => {
