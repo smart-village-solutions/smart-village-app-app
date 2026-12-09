@@ -153,7 +153,9 @@ export const fetchEventReminderRecords = async (eventIds: string[]) => {
         const result = (await client.request(EVENT_REMINDER_RECORD, { id })) as {
           eventRecord?: EventReminderRecord | null;
         };
-        return result.eventRecord;
+        const record = result.eventRecord;
+        if (!record || String(record.id) !== id) return;
+        return record.visible === false || isCategoryReminderRecord(record) ? record : undefined;
       })
     );
     for (const response of responses) {

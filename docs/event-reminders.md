@@ -105,16 +105,21 @@ The same page displays the last successful fetch and the scheduling coverage
 confirmed from the native notification inventory. A failed fetch
 preserves the prior schedule.
 
-The app queries records by event ID. Relative rules follow a confirmed move
-with the same occurrence ID. Invalid
-absolute reminders need review. An explicitly invisible event or a verified
-category membership change removes the affected planning. Reinstating a reminder
-after a confirmed removal requires a newer event record. Partial responses,
-records with replaced IDs, and failed requests preserve existing plans until
-the source confirms the change. A cached occurrence entering a wider scheduling
-window becomes eligible after the source confirms its category membership.
-Recently ended occurrences are hidden and
-retained locally for seven days so the next lookup can still find a confirmed move.
+The app refreshes dates using the stable event ID and updates a saved rule
+when the same occurrence ID moves. Single reminders and category exclusions
+stay linked to their original occurrence ID. An independent date with a new ID
+starts without a single reminder or exclusion. Only an applicable category
+subscription can schedule it automatically. A one-to-one change in the date
+list or the same date and time cannot establish that an occurrence was moved.
+
+Absolute reminders that become invalid need review. An explicitly invisible
+event or a verified category membership change removes the affected planning.
+Reinstating a reminder after a confirmed removal requires a newer event record.
+When an occurrence ID is absent from a response, its existing plan is preserved
+until the source confirms removal. Partial or failed requests also preserve
+existing plans. A cached occurrence entering a wider scheduling window becomes
+eligible after the source confirms its category membership. Recently ended
+occurrences are hidden and retained locally for seven days.
 
 Single reminders take precedence over category subscriptions. When several
 category rules apply, the earliest future time wins. Occurrence exclusions and

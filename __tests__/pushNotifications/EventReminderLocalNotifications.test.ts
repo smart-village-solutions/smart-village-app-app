@@ -581,6 +581,59 @@ describe('event reminders scheduling', () => {
     expect(native.get(id)?.content.data.reminderAt).toBe(Date.parse('2026-11-14T18:00:00Z'));
   });
 
+  it.each(['2026-11-20', '2026-11-23'])(
+    'does not move a single reminder when its date disappears and an independent occurrence is added on %s',
+    async (dateFrom) => {
+      await saveEventReminder(venue, rule);
+      const originalRequest = native.get('event-reminder:e1:d1');
+      const updated = {
+        id: venue.eventId,
+        title: venue.title,
+        dates: [{ id: 'independent-date', dateFrom, timeFrom: venue.time }]
+      };
+
+      await applyEventReminderUpdates([updated]);
+      await applyEventReminderUpdates([updated]);
+
+      expect(await readEventReminders()).toMatchObject({
+        'e1:d1': { occurrence: { occurrenceId: 'd1' }, rule }
+      });
+      expect((await readEventReminders())['e1:independent-date']).toBeUndefined();
+      expect([...native.keys()]).toEqual(['event-reminder:e1:d1']);
+      expect(native.get('event-reminder:e1:d1')).toBe(originalRequest);
+    }
+  );
+
+  it('keeps a category exclusion on the old ID and schedules a new date by its own category rule', async () => {
+    const snapshot = eventSnapshot();
+    await saveEventCategorySubscription(categories[0], rule, snapshot, categoryOnly);
+    await setEventCategoryExclusion(venue, true, categoryOnly);
+    const independentlyAdded = {
+      ...snapshot.records[0],
+      dates: [{ id: 'independent-date', dateFrom: '2026-11-23', timeFrom: '19:00' }]
+    };
+    const { subscriptions } = await readEventReminderSettings();
+    await applyEventCategorySourceResults(
+      [
+        {
+          categoryId: 'a',
+          revision: subscriptions.a.revision,
+          snapshot: { ...snapshot, records: [independentlyAdded] }
+        }
+      ],
+      categoryOnly,
+      [independentlyAdded]
+    );
+
+    const state = await readEventReminderSettings();
+    expect(state.exclusions).toEqual({ 'e1:d1': true });
+    expect(state.categoryPlan['e1:independent-date']).toMatchObject({
+      categoryId: 'a',
+      occurrence: { occurrenceId: 'independent-date' }
+    });
+    expect([...native.keys()]).toEqual(['event-reminder:e1:independent-date']);
+  });
+
   it('removes revalidated category occurrences before scheduling when permissions return', async () => {
     const snapshot = eventSnapshot();
     await saveEventCategorySubscription(categories[0], rule, snapshot, categoryOnly);
