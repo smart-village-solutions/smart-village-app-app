@@ -21,6 +21,7 @@ export const fontawesomeIconMapping: Record<string, string> = {
   minus: 'minus',
 
   // Content & Media
+  gift: 'gift',
   albums: 'picture-o',
   camera: 'camera',
   document: 'file-text',

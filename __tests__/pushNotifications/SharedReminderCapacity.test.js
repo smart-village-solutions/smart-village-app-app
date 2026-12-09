@@ -162,6 +162,9 @@ it('restores the old full waste batch after a replacement fails under capacity p
   foreign(8);
   await scheduleWasteReminderNotifications(wasteBatch(2026));
   const original = [...mockInventory.keys()].sort();
+  const removedId = original.find((id) => id.startsWith('waste-'));
+  const previousRequest = mockInventory.get(removedId);
+  const queueBefore = JSON.parse(await readReminderQueueFile()).entries;
   expect(original).toHaveLength(LOCAL_NOTIFICATION_BUDGET);
   Notifications.scheduleNotificationAsync.mockRejectedValueOnce(
     new Error('native scheduling failed')
@@ -170,6 +173,20 @@ it('restores the old full waste batch after a replacement fails under capacity p
     status: 'failed'
   });
   expect([...mockInventory.keys()].sort()).toEqual(original);
+  expect(mockPeak).toBe(LOCAL_NOTIFICATION_BUDGET);
+  expect(JSON.parse(await readReminderQueueFile()).entries).toEqual(queueBefore);
+
+  mockInventory.delete(removedId);
+  await restoreCoveredWasteReminders(
+    () => true,
+    async () => true
+  );
+  expect(mockInventory.get(removedId)).toEqual(
+    expect.objectContaining({ content: previousRequest.content })
+  );
+  expect(Number(mockInventory.get(removedId).trigger.date)).toBe(
+    Number(previousRequest.trigger.date)
+  );
   expect(mockPeak).toBe(LOCAL_NOTIFICATION_BUDGET);
 });
 

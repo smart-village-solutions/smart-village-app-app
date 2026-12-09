@@ -22,6 +22,7 @@ export const simplelineiconsIconMapping: Record<string, string> = {
   minus: 'minus',
 
   // Content & Media
+  gift: 'present',
   albums: 'picture',
   camera: 'camera',
   document: 'doc',

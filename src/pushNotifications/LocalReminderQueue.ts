@@ -104,7 +104,11 @@ export const replaceReminderDates = async (source: ReminderSource, dates: Remind
   const selected = [...updated.values()].sort(compareReminderDates);
   const queue = { entries: [...retained, ...selected], receipts };
   const changed = await saveQueue(raw, queue);
-  return { entries: queue.entries, changed };
+  return {
+    entries: queue.entries,
+    changed,
+    previous: entries.filter((entry) => entry.source === source)
+  };
 };
 
 // Presented and received notifications prove delivery. A missing, overdue request is

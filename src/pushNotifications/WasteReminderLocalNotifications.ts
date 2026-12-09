@@ -182,7 +182,11 @@ const applyWasteBatch = async (
   return { oldIds, scheduledNotificationIds };
 };
 
-const rollBackWasteBatch = async ({ added, released, backups }: WasteBatchUndo) => {
+const rollBackWasteBatch = async (
+  { added, released, backups }: WasteBatchUndo,
+  previousDates?: ReminderDate[]
+) => {
+  if (previousDates) await replaceReminderDates('waste', previousDates).catch(() => undefined);
   await cancelNotificationsBestEffort(added).catch(() => undefined);
   // Restore displaced waste requests with their original IDs on a failed replacement.
   await forEachSequential(released, async (identifier) => {
@@ -232,7 +236,7 @@ const syncWasteQueue = async (
       )
       .map((entry) => entry.nativeId)
   );
-  return { eligible, delayedIds };
+  return { eligible, delayedIds, previous: queue.previous };
 };
 
 const scheduleWasteReminderBatchWithVerification = async ({
@@ -256,15 +260,17 @@ const scheduleWasteReminderBatchWithVerification = async ({
     now
   });
   let expectedCount = reminders.length + coverageReminders.length;
+  let previousDates: ReminderDate[] | undefined;
 
   try {
     const inventory = await Notifications.getAllScheduledNotificationsAsync();
-    const { eligible, delayedIds } = await syncWasteQueue(
+    const { eligible, delayedIds, previous } = await syncWasteQueue(
       inventory,
       queuedDates,
       [...reminders, ...coverageReminders],
       now
     );
+    previousDates = previous;
     if (expectedCount === 0) {
       const status = scheduleReason === 'no-active-types' ? 'inactive' : 'no-future-reminders';
       const scheduling = buildSchedulingState({
@@ -292,6 +298,7 @@ const scheduleWasteReminderBatchWithVerification = async ({
     const availability = await getSchedulingAvailability();
 
     if (!availability.available) {
+      await replaceReminderDates('waste', previousDates);
       const scheduling = buildSchedulingState({
         errorClass: availability.errorClass,
         expectedCount,
@@ -369,7 +376,7 @@ const scheduleWasteReminderBatchWithVerification = async ({
 
     return { actualCount, expectedCount, status: 'scheduled' };
   } catch (error) {
-    await rollBackWasteBatch(undo);
+    await rollBackWasteBatch(undo, previousDates);
     const errorClass = classifyWasteReminderError(error, getSchedulingErrorFallback(error));
     const scheduling = buildSchedulingState({
       actualCount: error instanceof WasteReminderVerificationError ? error.actualCount : undefined,
@@ -395,13 +402,13 @@ const scheduleWasteReminderBatchWithVerification = async ({
 // The first launch after upgrading can encounter an empty OS inventory after a reboot.
 export const readConfirmedWasteDates = async () => {
   const state = await readWasteReminderLocalState();
-  if (state?.scheduling?.status !== 'scheduled') return [];
-  if (state.coveredRequests)
+  if (state?.coveredRequests)
     return state.coveredRequests.map(({ content, when }) => ({
       source: 'waste' as const,
       identifier: content.data.reminderKey,
       when
     }));
+  if (state?.scheduling?.status !== 'scheduled') return [];
   const pickups = state.scheduledReminderKeys.flatMap((identifier) => {
     const when = Date.parse(/^waste:(.+?Z):/.exec(identifier)?.[1] ?? '');
     return Number.isFinite(when) ? [{ source: 'waste' as const, identifier, when }] : [];
@@ -429,7 +436,7 @@ export const restoreCoveredWasteReminders = (
   runWasteNotificationUpdate(async () => {
     if (!isCurrent()) return;
     const state = await readWasteReminderLocalState();
-    if (!state?.coveredRequests || state.scheduling?.status !== 'scheduled') return;
+    if (!state?.coveredRequests) return;
     if (state.ownerKey !== (await getWasteReminderOwnerKey()) || !(await inAppPermission())) return;
     if (!(await getSchedulingAvailability()).available) return;
     const dates = await readWasteQueueDates();
@@ -593,6 +600,8 @@ const persistUnsuccessfulReplacement = async ({
         previousState?.scheduledCoverageReminderNotificationIds ?? [],
       scheduledNotificationIds: previousState?.scheduledNotificationIds ?? [],
       scheduledReminderKeys: previousState?.scheduledReminderKeys ?? [],
+      coveredRequests:
+        previousState?.ownerKey === ownerKey ? previousState?.coveredRequests : undefined,
       scheduling,
       serverSyncPayload,
       serverSyncStatus

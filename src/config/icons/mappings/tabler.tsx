@@ -21,6 +21,7 @@ export const tablerIconMapping: Record<string, string> = {
   minus: 'minus',
 
   // Content & Media
+  gift: 'gift',
   albums: 'album',
   camera: 'camera',
   document: 'file-description',

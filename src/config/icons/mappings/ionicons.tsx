@@ -21,6 +21,7 @@ export const ioniconsIconMapping: Record<string, string> = {
   minus: 'remove',
 
   // Content & Media
+  gift: 'gift',
   albums: 'albums',
   camera: 'camera',
   document: 'document-text',
