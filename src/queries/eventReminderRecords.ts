@@ -105,10 +105,9 @@ export const fetchEventCategorySnapshot = async (
   const client = await ReactQueryClient();
   const records = new Map<string, EventReminderRecord>();
   const limit = 50;
-  let skip = 0;
   // Fetch without dateRange because some event resolvers apply its final filter after pagination.
   // An intermediate page with a synthetic or multi-day record could otherwise appear empty.
-  for (let page = 0; page < 100; page++) {
+  for (let skip = 0; ; ) {
     const result = (await client.request(CATEGORY_REMINDER_RECORDS, {
       categoryId,
       limit,
@@ -135,7 +134,6 @@ export const fetchEventCategorySnapshot = async (
     if (knownSize === records.size) throw new Error('Category reminder pagination repeated a page');
     skip += next.length;
   }
-  throw new Error('Category reminder pagination did not finish');
 };
 
 export const fetchEventReminderRecords = async (eventIds: string[]) => {

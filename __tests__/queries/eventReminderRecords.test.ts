@@ -57,6 +57,16 @@ describe('category reminder source', () => {
     await expect(fetchEventCategorySnapshot('category')).rejects.toThrow('repeated');
   });
 
+  it('reads a category with more than 100 pages through its final empty page', async () => {
+    const events = Array.from({ length: 5_001 }, (_, index) => event(String(index + 1)));
+    request.mockImplementation(async (_query: unknown, { limit, skip }) => ({
+      eventRecords: events.slice(skip, skip + limit)
+    }));
+
+    expect((await fetchEventCategorySnapshot('category')).records).toEqual(events);
+    expect(request).toHaveBeenCalledTimes(102);
+  });
+
   it('bounds event detail lookups to one batch at a time and keeps successful results', async () => {
     let running = 0;
     let peak = 0;

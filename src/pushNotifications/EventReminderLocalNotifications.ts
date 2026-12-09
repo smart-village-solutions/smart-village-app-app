@@ -164,6 +164,7 @@ const commitNativePlan = async (
   desired: Map<string, ReminderCandidate>
 ) => {
   const unchanged = new Map(eventInventory.map((request) => [request.identifier, request]));
+  const cancellationAttempts = new Set<string>();
   const removedIds = new Set<string>();
   let cancellationFailed = false;
   await forEachSequential(eventInventory, async ({ identifier, content }) => {
@@ -176,6 +177,7 @@ const commitNativePlan = async (
       return;
 
     unchanged.delete(identifier);
+    cancellationAttempts.add(identifier);
     const cancelled = await Notifications.cancelScheduledNotificationAsync(identifier).then(
       () => true,
       () => false
@@ -211,7 +213,7 @@ const commitNativePlan = async (
     !cancellationFailed &&
     !!inventory &&
     !inventory.some(({ identifier }) => removedIds.has(identifier));
-  return { confirmed, verified };
+  return { confirmed, verified, cancellationAttempts };
 };
 
 const readFinalInventory = (needsVerification: boolean) =>
@@ -258,7 +260,8 @@ const pruneReminderSettings = (
 const applySinglePlanStatus = (
   reminder: SingleEventReminder,
   now: number,
-  getStatus: () => ReminderStatus
+  getStatus: () => ReminderStatus,
+  cancellationAttempted: boolean
 ) => {
   if (reminder.status === 'paused' || reminder.completedAt != null) return;
   const when = getReminderTimestamp(reminder.occurrence, reminder.rule);
@@ -268,7 +271,9 @@ const applySinglePlanStatus = (
   }
   const status = getStatus();
   const elapsed = when <= now && status !== 'scheduled';
-  if (elapsed && reminder.status === 'scheduled') reminder.completedAt = now;
+  if (elapsed && reminder.status === 'scheduled' && !cancellationAttempted) {
+    reminder.completedAt = now;
+  }
   reminder.status = elapsed ? 'elapsed' : status;
 };
 
@@ -277,10 +282,16 @@ const applyPlanStatus = (
   now: number,
   candidates: ReminderCandidate[],
   { singleEnabled }: EventReminderModes,
-  statusFor: (key: string) => ReminderStatus
+  statusFor: (key: string) => ReminderStatus,
+  cancellationAttempts: ReadonlySet<string>
 ) => {
   for (const [key, reminder] of Object.entries(singleEnabled ? state.singles : {})) {
-    applySinglePlanStatus(reminder, now, () => statusFor(key));
+    applySinglePlanStatus(
+      reminder,
+      now,
+      () => statusFor(key),
+      cancellationAttempts.has(notificationId(key))
+    );
   }
   state.categoryPlan = Object.fromEntries(
     candidates.flatMap(({ key, categoryId, occurrence, when }) => {
@@ -382,7 +393,10 @@ const reconcileEventReminders = async (
       candidate
     ])
   );
-  const { confirmed, verified } = await commitNativePlan(eventInventory, desired);
+  const { confirmed, verified, cancellationAttempts } = await commitNativePlan(
+    eventInventory,
+    desired
+  );
   if (!modes.singleEnabled) {
     for (const reminder of Object.values(state.singles)) {
       if (
@@ -393,8 +407,13 @@ const reconcileEventReminders = async (
       }
     }
   }
-  applyPlanStatus(state, now, candidates, modes, (key) =>
-    planningStatus(key, canSchedule, desired, confirmed)
+  applyPlanStatus(
+    state,
+    now,
+    candidates,
+    modes,
+    (key) => planningStatus(key, canSchedule, desired, confirmed),
+    cancellationAttempts
   );
   if (!verified) throw new Error('Event reminder schedule could not be verified');
 };

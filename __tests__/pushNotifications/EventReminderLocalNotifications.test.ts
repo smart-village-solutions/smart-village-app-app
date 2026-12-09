@@ -494,6 +494,30 @@ describe('event reminders scheduling', () => {
     expect(native.size).toBe(0);
   });
 
+  it('does not mark a pending due reminder as delivered when consent revokes it', async () => {
+    await saveEventReminder(venue, rule);
+    jest.mocked(Date.now).mockReturnValue(Date.parse('2026-11-18T10:00:00Z'));
+    jest.mocked(getInAppPermission).mockResolvedValue(false);
+
+    await refreshEventReminders();
+    const reminder = (await readEventReminders())['e1:d1'];
+    expect(reminder.status).toBe('elapsed');
+    expect(reminder.completedAt).toBeUndefined();
+    expect(native.size).toBe(0);
+
+    jest.mocked(getInAppPermission).mockResolvedValue(true);
+    await applyEventReminderUpdates([
+      {
+        id: venue.eventId,
+        title: venue.title,
+        dates: [{ id: venue.occurrenceId, dateFrom: '2026-11-24', timeFrom: venue.time }]
+      }
+    ]);
+    expect(native.get('event-reminder:e1:d1')?.content.data.reminderAt).toBe(
+      Date.parse('2026-11-21T18:00:00Z')
+    );
+  });
+
   it('validates and saves a stale editor rule against the latest confirmed occurrence', async () => {
     const original = { ...venue, sourceUpdatedAt: Date.parse('2026-11-02T12:00:00Z') };
     await saveEventReminder(original, rule);
