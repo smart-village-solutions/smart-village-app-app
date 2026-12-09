@@ -26,6 +26,7 @@ import { consts, Icon, normalize, texts } from '../../config';
 import { ConfigurationsContext } from '../../ConfigurationsProvider';
 import { getApolloAuthContext } from '../../graphqlAuth';
 import {
+  filterListItemsByRadius,
   filterTypesHelper,
   geoLocationFilteredListItem,
   getParticipationProjectStatusCounts,
@@ -334,6 +335,9 @@ export const Overviews = ({ navigation, route }) => {
   });
   const [isLocationAlertShow, setIsLocationAlertShow] = useState(false);
   const networkQueryVariables = useMemo(() => {
+    if (query === QUERY_TYPES.CATEGORIES) {
+      return { ...queryVariables, includeCatalogueAvailability: true };
+    }
     if (!isParticipationProjectOverview) return queryVariables;
 
     const participationQueryVariables = { ...queryVariables };
@@ -344,7 +348,7 @@ export const Overviews = ({ navigation, route }) => {
     delete participationQueryVariables.titleNumberOfLines;
 
     return participationQueryVariables;
-  }, [isParticipationProjectOverview, queryVariables]);
+  }, [isParticipationProjectOverview, query, queryVariables]);
   // Distance sorting and opening-hours filtering need the full result set.
   const pageSize =
     isParticipationProjectOverview || sortByDistance || queryVariables.onlyCurrentlyOpen
@@ -364,12 +368,16 @@ export const Overviews = ({ navigation, route }) => {
     variables: requestVariables
   });
 
-  const participationProjectStatusCounts = useMemo(
+  const participationProjects = useMemo(
     () =>
       isParticipationProjectOverview
-        ? getParticipationProjectStatusCounts(data?.[QUERY_TYPES.GENERIC_ITEMS] || [])
-        : [],
+        ? visibleContent(data?.[QUERY_TYPES.GENERIC_ITEMS] || [])
+        : undefined,
     [data, isParticipationProjectOverview]
+  );
+  const participationProjectStatusCounts = useMemo(
+    () => (participationProjects ? getParticipationProjectStatusCounts(participationProjects) : []),
+    [participationProjects]
   );
   const selectedParticipationProjectStatuses = useMemo(
     () =>
@@ -392,6 +400,7 @@ export const Overviews = ({ navigation, route }) => {
       let parsedListItems = parseListItemsFromQuery(query, parsedData, titleDetail, {
         bookmarkable,
         dateTimeFormat,
+        includeCatalogueAvailability: query === QUERY_TYPES.CATEGORIES,
         queryVariables,
         subQuery,
         withDate: false
@@ -432,8 +441,25 @@ export const Overviews = ({ navigation, route }) => {
     ]
   );
   const getVisibleItems = useCallback(
-    (rows) => parseVisibleListItems({ [query]: rows }),
-    [parseVisibleListItems, query]
+    (rows) => {
+      const items = parseVisibleListItems({ [query]: rows });
+      if (!radiusSearchByDistance || !currentPosition || !items?.length) return items;
+
+      return filterListItemsByRadius({
+        currentPosition,
+        listItem: items,
+        locationSettings,
+        queryVariables
+      });
+    },
+    [
+      currentPosition,
+      locationSettings,
+      parseVisibleListItems,
+      query,
+      queryVariables,
+      radiusSearchByDistance
+    ]
   );
   const { fetchMoreData, refetchVisible } = useContentPagination({
     data,
@@ -493,15 +519,13 @@ export const Overviews = ({ navigation, route }) => {
     sortByDistance
   ]);
 
-  const hasParticipationProjectMapItems =
-    isParticipationProjectOverview &&
-    !!data?.[QUERY_TYPES.GENERIC_ITEMS]?.some(
-      (item) =>
-        isParticipationProjectMapEligible(item) &&
-        selectedParticipationProjectStatuses.some((status) =>
-          isParticipationProjectStatus(item, status)
-        )
-    );
+  const hasParticipationProjectMapItems = !!participationProjects?.some(
+    (item) =>
+      isParticipationProjectMapEligible(item) &&
+      selectedParticipationProjectStatuses.some((status) =>
+        isParticipationProjectStatus(item, status)
+      )
+  );
 
   const hasLoadedMore = useRef(false);
   const loadedCount = useRef(0);

@@ -42,19 +42,22 @@ export const useContentPagination = ({
   }, [data, isConnected, loading, pagination]);
 
   // Keep this callback stable across filter changes so focus effects do not refetch twice.
-  const refetchVisible = useCallback(async (requestVariables) => {
-    const currentPagination = paginationRef.current;
-    if (!currentPagination) return;
-    currentPagination.reset();
-    const result = await (requestVariables === undefined ? refetch() : refetch(requestVariables));
-    if (
-      paginationRef.current === currentPagination &&
-      currentPagination.shouldLoadMore(result?.data)
-    ) {
-      await currentPagination.loadMore(result.data, true);
-    }
-    return result;
-  }, [refetch]);
+  const refetchVisible = useCallback(
+    async (requestVariables) => {
+      const currentPagination = paginationRef.current;
+      if (!currentPagination) return;
+      currentPagination.reset();
+      const result = await (requestVariables === undefined ? refetch() : refetch(requestVariables));
+      if (
+        paginationRef.current === currentPagination &&
+        currentPagination.shouldLoadMore(result?.data)
+      ) {
+        await currentPagination.loadMore(result.data, true);
+      }
+      return result;
+    },
+    [refetch]
+  );
   const fetchMoreData = useCallback(() => pagination.loadMore(data), [data, pagination]);
 
   return { fetchMoreData, refetchVisible };

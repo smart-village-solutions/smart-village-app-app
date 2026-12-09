@@ -50,3 +50,23 @@ test('category availability uses complete public POI/tour lists with the same lo
     0
   );
 });
+
+test('only catalogue requests opt in to fetching availability metadata', () => {
+  const query = operation(GET_CATEGORIES);
+  const variable = query?.variableDefinitions?.find(
+    (entry) => entry.variable.name.value === 'includeCatalogueAvailability'
+  );
+  expect(variable?.defaultValue).toMatchObject({ kind: 'BooleanValue', value: false });
+
+  const root = fields(query?.selectionSet);
+  for (const alias of ['categoryHierarchy', 'categoryPointsOfInterest', 'categoryTours']) {
+    const field = root.find((entry) => entry.alias?.value === alias);
+    expect(field?.directives?.[0]).toMatchObject({
+      name: { value: 'include' },
+      arguments: [
+        { name: { value: 'if' }, value: { name: { value: 'includeCatalogueAvailability' } } }
+      ]
+    });
+  }
+  expect(root.find((entry) => !entry.alias)?.directives).toHaveLength(0);
+});

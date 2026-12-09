@@ -67,6 +67,27 @@ const kt = {
   payload: { minVersion: '5.0.0', minBuild: 1573, klimaTaler: { offerId: 123 } }
 };
 
+it('keeps form categories and only prunes unavailable categories for the POI/tour catalogue', () => {
+  const carpool = { id: 'carpool', name: 'Carpool' };
+  const restrictedCategory = kt.categories[0];
+  const data = {
+    categories: [normalCategory, carpool, restrictedCategory],
+    categoryHierarchy: [normalCategory, carpool, restrictedCategory],
+    categoryPointsOfInterest: [normal, kt],
+    categoryTours: []
+  };
+
+  const formItems = parseListItemsFromQuery('categories', data);
+  expect(formItems.map(({ id }) => id)).toEqual(['42', 'carpool', '7559']);
+
+  const catalogueItems = parseListItemsFromQuery('categories', data, '', {
+    includeCatalogueAvailability: true
+  });
+  expect(catalogueItems.map(({ id }) => id)).toEqual(['42', '42']);
+  expect(catalogueItems[1]).toMatchObject({ pointsOfInterestTreeCount: 1 });
+  expect(data.categories).toHaveLength(3);
+});
+
 it('keeps ordinary POI navigation and removes KT from mixed POI/bookmark/search result lists', () => {
   const raw = { pointsOfInterest: [kt, normal] };
   const result = parseListItemsFromQuery('pointsOfInterest', raw);
@@ -175,7 +196,9 @@ it('omits restricted categories from the home index and passes corrected counts 
     categoryPointsOfInterest: [{ ...normal, category: normalCategory }, kt],
     categoryTours: []
   };
-  const result = parseListItemsFromQuery('categories', raw);
+  const result = parseListItemsFromQuery('categories', raw, '', {
+    includeCatalogueAvailability: true
+  });
   const rows = result.filter(({ pointsOfInterestTreeCount }) => pointsOfInterestTreeCount);
   expect(rows).toHaveLength(1);
   expect(rows[0]).toMatchObject({

@@ -1,9 +1,13 @@
+import { projectCategoryAvailability } from '../../src/helpers/categoryAvailability';
 import { AppRelease, filterContentByVersion } from '../../src/helpers/contentVisibility';
 
 jest.mock('expo-application', () => ({
   nativeApplicationVersion: '4.3.0',
   nativeBuildVersion: '1565'
 }));
+
+const projectCatalogue = <T>(data: T, app: AppRelease) =>
+  projectCategoryAvailability(filterContentByVersion(data, app));
 
 const oldApp = { version: '4.3.0', build: '1565' };
 const newApp = { version: '5.0.0', build: '1573' };
@@ -29,7 +33,7 @@ const catalogue = () => ({
 test('4.3.0 excludes a category containing only restricted records and corrects ordinary counts', () => {
   const raw = catalogue();
   const snapshot = JSON.parse(JSON.stringify(raw));
-  expect(filterContentByVersion(raw, oldApp).categories).toEqual([
+  expect(projectCatalogue(raw, oldApp).categories).toEqual([
     { ...categories[0], pointsOfInterestTreeCount: 1 }
   ]);
   expect(raw).toEqual(snapshot);
@@ -41,7 +45,7 @@ test.each<[AppRelease, boolean]>([
   [{ version: '5.1.0', build: '1500' }, false],
   [{ version: '5.1.0', build: '1600' }, true]
 ])('category availability respects both version and build: %p', (app, available) => {
-  const result = filterContentByVersion(catalogue(), app);
+  const result = projectCatalogue(catalogue(), app);
   expect(result.categories.some(({ id }) => id === future.id)).toBe(available);
   if (available) expect(result.categories[1].pointsOfInterestTreeCount).toBe(2);
 });
@@ -52,12 +56,12 @@ test('invisible POIs never contribute to a category, even on an eligible app wit
     ...item,
     visible: false
   }));
-  expect(filterContentByVersion(raw, newApp).categories).toEqual([]);
+  expect(projectCatalogue(raw, newApp).categories).toEqual([]);
 });
 
 test('empty root resource lists override stale counts after CMS unpublishing', () => {
   expect(
-    filterContentByVersion({ ...catalogue(), categoryPointsOfInterest: [] }, newApp).categories
+    projectCatalogue({ ...catalogue(), categoryPointsOfInterest: [] }, newApp).categories
   ).toEqual([]);
 });
 
@@ -72,7 +76,7 @@ test('ancestors count descendants once across multiple category assignments and 
     categoryPointsOfInterest: [item, item],
     categoryTours: []
   };
-  const result = filterContentByVersion(raw, oldApp).categories[0];
+  const result = projectCatalogue(raw, oldApp).categories[0];
   expect(result).toMatchObject({
     pointsOfInterestTreeCount: 1,
     children: [{ pointsOfInterestTreeCount: 1, children: [{ pointsOfInterestTreeCount: 1 }] }]
@@ -91,7 +95,7 @@ test('the flat hierarchy includes descendants deeper than the displayed category
     categoryPointsOfInterest: [{ id: 1, categories: [hierarchy[11]] }],
     categoryTours: []
   };
-  expect(filterContentByVersion(raw, oldApp).categories[0]).toMatchObject({
+  expect(projectCatalogue(raw, oldApp).categories[0]).toMatchObject({
     pointsOfInterestTreeCount: 1
   });
 });
@@ -106,7 +110,7 @@ test('preserves tour-only categories while removing invisible and restricted tou
       { id: '3', category: future, payload: requirements }
     ]
   };
-  expect(filterContentByVersion(raw, oldApp).categories).toMatchObject([
+  expect(projectCatalogue(raw, oldApp).categories).toMatchObject([
     { id: shopping.id, pointsOfInterestTreeCount: 0, toursTreeCount: 1 }
   ]);
 });
@@ -119,7 +123,7 @@ test('normalizes numeric IDs and supports global categories matched by the serve
       { id: 2, category: { id: 'global-shopping', name: shopping.name } }
     ]
   };
-  expect(filterContentByVersion(raw, oldApp).categories[0].pointsOfInterestTreeCount).toBe(2);
+  expect(projectCatalogue(raw, oldApp).categories[0].pointsOfInterestTreeCount).toBe(2);
 });
 
 test('connects active children promoted past inactive parents by the category response', () => {
@@ -131,19 +135,19 @@ test('connects active children promoted past inactive parents by the category re
     categoryPointsOfInterest: [{ id: 1, category: child }],
     categoryTours: []
   };
-  expect(filterContentByVersion(raw, oldApp).categories[0]).toMatchObject({
+  expect(projectCatalogue(raw, oldApp).categories[0]).toMatchObject({
     pointsOfInterestTreeCount: 1
   });
 });
 
 test('does not add excluded root categories or change legacy category response shapes', () => {
   const raw = { ...catalogue(), categories: [categories[0]] };
-  expect(filterContentByVersion(raw, newApp).categories.map(({ id }) => id)).toEqual([shopping.id]);
+  expect(projectCatalogue(raw, newApp).categories.map(({ id }) => id)).toEqual([shopping.id]);
   const legacy = { categories };
-  expect(filterContentByVersion(legacy, oldApp)).toBe(legacy);
+  expect(projectCatalogue(legacy, oldApp)).toBe(legacy);
 });
 
 test('incomplete availability data does not show misleading counts', () => {
   const raw = { ...catalogue(), categoryTours: null };
-  expect(filterContentByVersion(raw, oldApp).categories).toEqual([]);
+  expect(projectCatalogue(raw, oldApp).categories).toEqual([]);
 });

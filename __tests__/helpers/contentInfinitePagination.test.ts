@@ -1,3 +1,4 @@
+import { filterListItemsByRadius } from '../../src/helpers/geolocationRadiusFilterHelper';
 import {
   fetchVisibleContentPage,
   getNextContentPageOffset
@@ -7,6 +8,8 @@ jest.mock('expo-application', () => ({
   nativeApplicationVersion: '5.0.0',
   nativeBuildVersion: '1573'
 }));
+
+jest.mock('../../src/components', () => ({ locationServiceEnabledAlert: jest.fn() }));
 
 const hidden = (id: string) => ({ id, payload: { minVersion: '6.0.0' } });
 const normal = (id: string) => ({ id, payload: {} });
@@ -113,4 +116,29 @@ it('still stops genuinely repeated recurring occurrences', async () => {
   const result = await test.load();
   expect(test.fetchPage).toHaveBeenCalledTimes(2);
   expect(getNextContentPageOffset(result, [result], query, 2)).toBeUndefined();
+});
+
+it('continues past an out-of-radius page while recovering from version filtering', async () => {
+  const eventAt = (id: string, latitude: number) => ({
+    ...normal(id),
+    addresses: [{ geoLocation: { latitude, longitude: 11.6 } }]
+  });
+  const nearby = eventAt('nearby', 52.1);
+  const test = setup([
+    [hidden('1'), hidden('2')],
+    [eventAt('distant-1', 53), eventAt('distant-2', 54)],
+    [nearby]
+  ]);
+  const result = await test.load({
+    getVisibleItems: (listItem: unknown[]) =>
+      filterListItemsByRadius({
+        listItem,
+        locationSettings: { alternativePosition: { coords: { latitude: 52.1, longitude: 11.6 } } },
+        queryVariables: { radiusSearch: { distance: 5 } }
+      })
+  });
+
+  expect(test.fetchPage.mock.calls.map(([offset]) => offset)).toEqual([0, 2, 4]);
+  expect(result.eventRecords).toHaveLength(5);
+  expect(result.eventRecords[4]).toEqual(nearby);
 });

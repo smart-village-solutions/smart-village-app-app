@@ -1,15 +1,22 @@
 import gql from 'graphql-tag';
 
 export const GET_CATEGORIES = gql`
-  query Categories($ids: [ID!], $excludeIds: [ID!], $location: String, $tagList: [String!]) {
-    categoryHierarchy: categories {
+  query Categories(
+    $ids: [ID!]
+    $excludeIds: [ID!]
+    $location: String
+    $tagList: [String!]
+    $includeCatalogueAvailability: Boolean = false
+  ) {
+    categoryHierarchy: categories @include(if: $includeCatalogueAvailability) {
       id
       name
       parent {
         id
       }
     }
-    categoryPointsOfInterest: pointsOfInterest(location: $location) {
+    categoryPointsOfInterest: pointsOfInterest(location: $location)
+      @include(if: $includeCatalogueAvailability) {
       id
       payload
       visible
@@ -22,7 +29,7 @@ export const GET_CATEGORIES = gql`
         name
       }
     }
-    categoryTours: tours(location: $location) {
+    categoryTours: tours(location: $location) @include(if: $includeCatalogueAvailability) {
       id
       payload
       visible

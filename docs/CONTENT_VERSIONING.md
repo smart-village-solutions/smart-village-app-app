@@ -60,8 +60,9 @@ button is enabled only when eligible content remains, while the existing refresh
 and random-selection cache behavior is preserved.
 
 Category itself does not expose `payload` in the Mainserver GraphQL schema.
-`GET_CATEGORIES` therefore includes minimal public POI/tour availability lists
-and a flat category hierarchy. These requests share the index location filter and
+The POI/tour catalogue opts into minimal public availability lists and a flat
+category hierarchy through `GET_CATEGORIES`. Forms keep the complete set of
+category choices. The availability requests share the index location filter and
 have no pagination limit: category counts must describe the complete public
 catalogue rather than a random home sample. The client applies version/build
 requirements and rejects explicitly invisible resources, then counts distinct

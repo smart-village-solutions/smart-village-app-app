@@ -12,6 +12,7 @@ import { consts, normalize, texts } from '../../config';
 import { ConfigurationsContext } from '../../ConfigurationsProvider';
 import { AUTH_MODE_PUBLIC } from '../../graphqlAuth';
 import {
+  filterListItemsByRadius,
   filterTypesHelper,
   geoLocationFilteredListItem,
   openLink,
@@ -124,8 +125,17 @@ export const EventRecords = ({ navigation, route }) => {
           query: QUERY_TYPES.EVENT_RECORDS,
           offset: pageParam,
           pageSize: queryVariables.limit,
-          getVisibleItems: (rows) =>
-            hideInvisible ? rows.filter((row) => row?.visible !== false) : rows,
+          getVisibleItems: (rows) => {
+            const items = hideInvisible ? rows.filter((row) => row?.visible !== false) : rows;
+            if (!queryVariables?.radiusSearch?.distance) return items;
+
+            return filterListItemsByRadius({
+              currentPosition,
+              listItem: items,
+              locationSettings,
+              queryVariables
+            });
+          },
           signal
         });
       },

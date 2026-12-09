@@ -6,6 +6,7 @@ import _uniqBy from 'lodash/uniqBy';
 import { consts, texts } from '../../config';
 import { QUERY_TYPES } from '../../queries';
 import { GenericType, ScreenName } from '../../types';
+import { projectCategoryAvailability } from '../categoryAvailability';
 import { visibleContent } from '../contentVisibility';
 import { eventDate, isBeforeEndOfToday, isTodayOrLater } from '../dateTimeHelper';
 import {
@@ -418,6 +419,7 @@ const parseConversations = (data) =>
  *     dateTimeFormat?: string;
  *     filterTypes?: any;
  *     isSectioned?: boolean;
+ *     includeCatalogueAvailability?: boolean;
  *     queryKey?: string;
  *     queryVariables?: any;
  *     skipLastDivider?: boolean;
@@ -439,6 +441,7 @@ export const parseListItemsFromQuery = (query, data, titleDetail = '', options =
     dateTimeFormat,
     filterTypes,
     isSectioned = false,
+    includeCatalogueAvailability = false,
     queryKey,
     queryVariables,
     skipLastDivider = false,
@@ -475,7 +478,7 @@ export const parseListItemsFromQuery = (query, data, titleDetail = '', options =
       return parseTours(data[query], skipLastDivider);
     case QUERY_TYPES.CATEGORIES:
       return parseCategories(
-        data[query],
+        (includeCatalogueAvailability ? projectCategoryAvailability(data) : data)[query],
         skipLastDivider,
         ScreenName.Category,
         queryVariables,
