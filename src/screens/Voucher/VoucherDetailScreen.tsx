@@ -69,7 +69,11 @@ export const VoucherDetailScreen = ({ navigation, route }: StackScreenProps<any>
     memberId
   } = useVoucher(!!publicData && !importedKlimaTalerVoucher);
   const personalize = !!publicData && !importedKlimaTalerVoucher && !!memberId;
-  const { data: memberData, refetch: memberRefetch } = RQuseQuery(
+  const {
+    data: memberData,
+    isFetching: isFetchingMemberData,
+    refetch: memberRefetch
+  } = RQuseQuery(
     [query, { memberId, ...queryVariables }],
     async () => {
       const client = await ReactQueryClient();
@@ -77,9 +81,9 @@ export const VoucherDetailScreen = ({ navigation, route }: StackScreenProps<any>
     },
     { enabled: personalize }
   );
-  // Never enable local redemption with a public quota while the member-specific
-  // request is pending or has failed.
-  const data = personalize ? memberData : publicData;
+  const memberVoucher = personalize ? memberData?.[QUERY_TYPES.GENERIC_ITEM] : undefined;
+  const needsMemberData = personalize && !memberVoucher;
+  const voucher = memberVoucher ?? publicData?.[QUERY_TYPES.GENERIC_ITEM];
 
   const {
     contentBlocks,
@@ -93,7 +97,7 @@ export const VoucherDetailScreen = ({ navigation, route }: StackScreenProps<any>
     quota,
     subtitle,
     title
-  } = data?.[QUERY_TYPES.GENERIC_ITEM] ?? {};
+  } = voucher ?? {};
 
   const ids: string[] =
     pointOfInterest?.vouchers?.flatMap((voucher: TVoucherItem) =>
@@ -130,7 +134,7 @@ export const VoucherDetailScreen = ({ navigation, route }: StackScreenProps<any>
     }
   }, [actualVouchersRefetch, ids.length, memberRefetch, personalize, refetch]);
 
-  if (!data || loading) {
+  if (!publicData || loading) {
     return <LoadingSpinner loading />;
   }
 
@@ -237,11 +241,30 @@ export const VoucherDetailScreen = ({ navigation, route }: StackScreenProps<any>
           </Wrapper>
         ))}
 
+      {needsMemberData && (
+        <Wrapper noPaddingTop>
+          {isFetchingMemberData ? (
+            <LoadingSpinner loading />
+          ) : (
+            <>
+              <RegularText accessibilityRole="alert">
+                {texts.voucher.detailScreen.memberDataLoadError}
+              </RegularText>
+              <Button
+                title={texts.voucher.detailScreen.retryMemberData}
+                onPress={() => void memberRefetch()}
+              />
+            </>
+          )}
+        </Wrapper>
+      )}
+
       {importedKlimaTalerVoucher ? (
         <Wrapper noPaddingTop>
           <KlimaTalerVoucherRedeem payload={payload} />
         </Wrapper>
       ) : (
+        !needsMemberData &&
         (!!quota || hasVoucherDiscount(discountType)) && (
           <Wrapper noPaddingTop>
             <VoucherRedeem

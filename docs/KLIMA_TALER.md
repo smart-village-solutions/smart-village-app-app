@@ -250,7 +250,9 @@ separately by environment, language and query. Concurrent identical requests sha
 operation. Requests have a 15-second timeout; failures are not cached as empty results.
 HTTP 429 blocks further network reads in the affected environment until `Retry-After`
 (seconds or HTTP date); a missing/invalid header uses 60 seconds. There are no automatic
-retries. Cached successful data can still be read during this interval.
+retries. Cached successful data can still be read during this interval. Changing the
+map query during the cooldown shows the rate-limit status for the new query and
+allows a manual retry after it expires.
 
 The client validates response coordinates, counts, offers and their documented HTTPS
 detail links. It preserves all offers per location, shared offer IDs across locations,
@@ -394,7 +396,9 @@ source; configure these non-secret global settings on the matching instance.
 Flow: Karte → normal Mainserver map → normal preview → normal POI detail → tap an
 imported voucher → native SDK offer detail. The shared POI detail opts into direct
 provider opening, including when reached from Marktplatz. Ordinary SVA vouchers
-still open their existing voucher detail. Other voucher lists retain the voucher
+still open their existing voucher detail. If the member-specific request fails,
+the ordinary voucher's public details stay visible and redemption waits for the
+member data. Other voucher lists retain the voucher
 detail and its **In Klima-Taler nutzen** button. Both entry points share availability,
 duplicate-tap protection and failure recovery. Coupon cards do not add visible
 opening text, and the detail button retains its normal title while opening.

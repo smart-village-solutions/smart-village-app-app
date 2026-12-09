@@ -2212,6 +2212,7 @@ export const texts = {
       isNotAvailable: 'Gutschein derzeit nicht verfügbar',
       limit: (availableQuantity, maxQuantity) =>
         `Limitiert: ${availableQuantity}/${maxQuantity} verfügbar`,
+      memberDataLoadError: 'Deine Einlösedaten konnten nicht geladen werden.',
       monthly: 'pro Monat',
       once: 'einmalig',
       progressSubtitle: 'Minuten',
@@ -2219,6 +2220,7 @@ export const texts = {
       quarterly: 'pro Quartal',
       redeem: 'Gutschein einlösen',
       redeemDescription: 'Bitte zeigen Sie den Coupon beim Bezahlen vor.',
+      retryMemberData: 'Erneut versuchen',
       redeemed: 'Gutschein eingelöst',
       redeemErrorDescription: 'Dieser Coupon ist nur einmal einlösbar',
       redeemErrorTitle: 'Fehler beim Einlösen',

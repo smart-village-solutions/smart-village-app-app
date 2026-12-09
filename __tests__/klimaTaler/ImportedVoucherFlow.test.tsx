@@ -1,6 +1,6 @@
 import React from 'react';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
-import { Alert } from 'react-native';
+import { Alert, RefreshControl } from 'react-native';
 
 import { VoucherDetailScreen } from '../../src/screens/Voucher/VoucherDetailScreen';
 import { redeemImportedKlimaTalerVoucher } from '../../src/klimaTaler/redeemImportedVoucher';
@@ -8,6 +8,9 @@ import { redeemImportedKlimaTalerVoucher } from '../../src/klimaTaler/redeemImpo
 const mockUseVoucher = jest.fn();
 let mockVoucher: Record<string, unknown>;
 let mockMemberId: string | undefined;
+let mockMemberVoucher: Record<string, unknown> | undefined;
+let mockMemberFetching: boolean;
+const mockMemberRefetch = jest.fn();
 const mockLocalRedeem = jest.fn();
 
 jest.mock('../../src/SettingsProvider', () => ({
@@ -20,14 +23,17 @@ jest.mock('../../src/klimaTaler/redeemImportedVoucher', () => ({
 }));
 jest.mock('../../src/ReactQueryClient', () => ({ ReactQueryClient: jest.fn() }));
 jest.mock('react-query', () => ({
-  useQuery: (key: unknown[]) => ({
-    data:
-      key[0] === 'voucher' && !(key[1] as { memberId?: string })?.memberId
-        ? { genericItem: mockVoucher }
-        : undefined,
-    isLoading: false,
-    refetch: jest.fn()
-  })
+  useQuery: (key: unknown[]) => {
+    if (key[0] !== 'voucher') return { refetch: jest.fn() };
+    if ((key[1] as { memberId?: string })?.memberId) {
+      return {
+        data: mockMemberVoucher && { genericItem: mockMemberVoucher },
+        isFetching: mockMemberFetching,
+        refetch: mockMemberRefetch
+      };
+    }
+    return { data: { genericItem: mockVoucher }, isLoading: false, refetch: jest.fn() };
+  }
 }));
 jest.mock('../../src/queries', () => ({
   QUERY_TYPES: { GENERIC_ITEM: 'genericItem', VOUCHERS: 'vouchers' },
@@ -59,7 +65,7 @@ jest.mock('../../src/components', () => {
     BoldText: Text,
     RegularText: Text,
     Wrapper: View,
-    Button: empty,
+    Button: jest.requireMock('../../src/components/Button').Button,
     Discount: empty,
     HtmlView: empty,
     ImageSection: empty,
@@ -125,6 +131,8 @@ const props = {
 beforeEach(() => {
   jest.clearAllMocks();
   mockMemberId = undefined;
+  mockMemberVoucher = undefined;
+  mockMemberFetching = false;
   mockVoucher = { id: '881', title: 'Imported coupon', payload: providerPayload };
   jest.mocked(redeemImportedKlimaTalerVoucher).mockResolvedValue(undefined);
 });
@@ -159,10 +167,50 @@ test('ordinary discount coupons retain local redemption without a quota', () => 
 
 test('ordinary coupons cannot redeem using a public quota while personalized quota is unavailable', () => {
   mockMemberId = 'local-member';
-  mockVoucher = { ...mockVoucher, payload: {}, quota: { availableQuantity: 2 } };
-  render(<VoucherDetailScreen {...props} />);
+  mockMemberFetching = true;
+  mockVoucher = {
+    ...mockVoucher,
+    title: 'Public coupon',
+    payload: {},
+    quota: { availableQuantity: 2 }
+  };
+  const screen = render(<VoucherDetailScreen {...props} />);
+  expect(screen.getByText('Public coupon')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Erneut versuchen' })).toBeNull();
   expect(mockLocalRedeem).not.toHaveBeenCalled();
   expect(redeemImportedKlimaTalerVoucher).not.toHaveBeenCalled();
+});
+
+test('a failed member request keeps the public voucher visible and allows retry before redemption', () => {
+  mockMemberId = 'local-member';
+  mockVoucher = {
+    ...mockVoucher,
+    title: 'Public coupon',
+    payload: {},
+    quota: { availableQuantity: 2 }
+  };
+  const screen = render(<VoucherDetailScreen {...props} />);
+
+  expect(screen.getByText('Public coupon')).toBeTruthy();
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'Deine Einlösedaten konnten nicht geladen werden.'
+  );
+  expect(screen.UNSAFE_getByType(RefreshControl).props.onRefresh).toEqual(expect.any(Function));
+  expect(mockLocalRedeem).not.toHaveBeenCalled();
+
+  fireEvent.press(screen.getByRole('button', { name: 'Erneut versuchen' }));
+  expect(mockMemberRefetch).toHaveBeenCalledTimes(1);
+
+  mockMemberVoucher = {
+    ...mockVoucher,
+    quota: { availableQuantity: 2, availableQuantityForMember: 1 }
+  };
+  screen.rerender(<VoucherDetailScreen {...props} />);
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByText('Local redemption')).toBeTruthy();
+  expect(mockLocalRedeem).toHaveBeenCalledWith(
+    expect.objectContaining({ quota: expect.objectContaining({ availableQuantityForMember: 1 }) })
+  );
 });
 
 test('malformed provider data cannot fall back to local quota redemption', () => {

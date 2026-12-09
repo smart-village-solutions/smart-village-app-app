@@ -15,10 +15,9 @@ export const useOffers = (query: OffersQuery | null) => {
   const [blocked, setBlocked] = useState(false);
   const generation = useRef(0);
   const pending = useRef(false);
-  const cooldown = useRef(0);
   const retryAt = state.error instanceof OffersError ? state.error.retryAt : undefined;
   const refresh = useCallback(async () => {
-    if (!query || pending.current || cooldown.current > Date.now()) return;
+    if (!query || pending.current) return;
     pending.current = true;
     const request = ++generation.current;
     setState((previous) => ({
@@ -31,7 +30,6 @@ export const useOffers = (query: OffersQuery | null) => {
       if (generation.current === request) setState({ loading: false, key, data });
     } catch (error) {
       if (generation.current === request) {
-        cooldown.current = error instanceof OffersError ? error.retryAt ?? 0 : 0;
         setState((previous) => ({
           loading: false,
           key,
@@ -48,7 +46,7 @@ export const useOffers = (query: OffersQuery | null) => {
     generation.current++;
     pending.current = false;
   }, []);
-  // Query changes remount this hook. Late results cannot update a closed or disabled screen.
+  // A query change invalidates late responses from the previous effect.
   useEffect(() => {
     void refresh();
     return cancel;
