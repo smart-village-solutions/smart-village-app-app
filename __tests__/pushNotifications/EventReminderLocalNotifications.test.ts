@@ -738,6 +738,48 @@ describe('event reminders scheduling', () => {
     expect(await readEventReminders()).toEqual({});
   });
 
+  it('rejects a stale open editor after an event is unpublished and accepts a newer source version', async () => {
+    const occurrence = { ...venue, sourceUpdatedAt: Date.parse('2026-10-29T10:00:00Z') };
+    await saveEventReminder(occurrence, rule);
+    await applyEventReminderUpdates([
+      { id: venue.eventId, title: venue.title, visible: false, updatedAt: '2026-10-30T10:00:00Z' }
+    ]);
+
+    await expect(saveEventReminder(occurrence, rule)).resolves.toBe('invalid');
+    expect(native.size).toBe(0);
+
+    const republished = { ...venue, sourceUpdatedAt: Date.parse('2026-10-31T10:00:00Z') };
+    await expect(saveEventReminder(republished, rule)).resolves.toBe('scheduled');
+    expect(native.size).toBe(1);
+  });
+
+  it('does not restore a removed category occurrence from an older event record', async () => {
+    const snapshot = eventSnapshot();
+    const record = { ...snapshot.records[0], updatedAt: '2026-10-29T10:00:00Z' };
+    const cached = { ...snapshot, records: [record] };
+    await saveEventCategorySubscription(categories[0], rule, cached, categoryOnly);
+    await applyEventReminderUpdates(
+      [{ ...record, categories: [categories[1]], updatedAt: '2026-10-30T10:00:00Z' }],
+      categoryOnly
+    );
+
+    await saveEventCategorySubscription(categories[0], rule, cached, categoryOnly);
+    expect(native.size).toBe(0);
+    expect((await readEventReminderSettings()).subscriptions.a.occurrences).toEqual({});
+
+    await saveEventCategorySubscription(
+      categories[0],
+      rule,
+      {
+        ...cached,
+        records: [{ ...record, updatedAt: '2026-10-31T10:00:00Z' }],
+        syncedAt: cached.syncedAt + 1
+      },
+      categoryOnly
+    );
+    expect(native.size).toBe(1);
+  });
+
   it('marks an invalid absolute reminder for review and ignores older source data', async () => {
     const rule = { kind: 'absolute', timestamp: Date.parse('2026-11-20T17:00:00Z') } as const;
     await saveEventReminder(venue, rule);

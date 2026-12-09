@@ -11,6 +11,7 @@ import {
   EventReminderModes,
   EventReminderSettingsState,
   ReminderCandidate,
+  ReminderSourceRemovals,
   ReminderStatus,
   SingleEventReminder,
   allEventReminderModes,
@@ -55,6 +56,9 @@ export const EVENT_REMINDERS_CHANGED = 'event-reminders-changed';
 export const EVENT_REMINDER_SUBSCRIPTIONS_CHANGED = 'event-reminder-subscriptions-changed';
 const androidChannel = 'event-reminders';
 const recentOccurrenceLookback = 7 * 24 * 60 * 60 * 1000;
+
+const pruneSourceRemovals = (removals: ReminderSourceRemovals, now: number) =>
+  Object.fromEntries(Object.entries(removals).filter(([, removal]) => removal.retainUntil > now));
 
 export type { SingleEventReminder } from '../helpers/eventReminderPlan';
 
@@ -248,7 +252,13 @@ const pruneReminderSettings = (
     now,
     nativePendingCategoryKeys
   );
+  if (state.sourceCancellations) {
+    state.sourceCancellations = pruneSourceRemovals(state.sourceCancellations, now);
+  }
   for (const subscription of Object.values(state.subscriptions)) {
+    if (subscription.sourceRemovals) {
+      subscription.sourceRemovals = pruneSourceRemovals(subscription.sourceRemovals, now);
+    }
     subscription.occurrences = Object.fromEntries(
       Object.entries(subscription.occurrences).filter(
         ([, occurrence]) => occurrenceEndForReminders(occurrence) > now - recentOccurrenceLookback
@@ -458,6 +468,39 @@ const hasOlderSourceTimestamp = (record: EventReminderRecord, occurrence: EventO
   return updatedAt !== undefined && updatedAt < (occurrence.sourceUpdatedAt ?? -Infinity);
 };
 
+const rememberSourceRemoval = (
+  removals: ReminderSourceRemovals,
+  record: EventReminderRecord,
+  occurrence: EventOccurrence
+) => {
+  const previous = removals[occurrence.eventId];
+  const now = Date.now();
+  removals[occurrence.eventId] = {
+    sourceUpdatedAt: Math.max(
+      previous?.sourceUpdatedAt ?? 0,
+      parseEventRecordUpdateTime(record.updatedAt) ?? now
+    ),
+    retainUntil: Math.max(
+      now + recentOccurrenceLookback,
+      previous?.retainUntil ?? 0,
+      occurrenceEndForReminders(occurrence) + recentOccurrenceLookback
+    )
+  };
+};
+
+const isBlockedBySourceRemoval = (
+  occurrence: EventOccurrence,
+  ...removals: (ReminderSourceRemovals | undefined)[]
+) =>
+  removals.some((entries) => {
+    const removal = entries?.[occurrence.eventId];
+    return (
+      removal &&
+      removal.retainUntil > Date.now() &&
+      (occurrence.sourceUpdatedAt ?? 0) <= removal.sourceUpdatedAt
+    );
+  });
+
 const updateReminderOccurrence = (reminder: SingleEventReminder, occurrence: EventOccurrence) => {
   const previous = reminder.occurrence;
   const moved = previous.date !== occurrence.date || previous.time !== occurrence.time;
@@ -499,11 +542,19 @@ const updateKnownCategoryOccurrences = (
       const record = byEvent.get(existing.eventId);
       if (!record || hasOlderSourceTimestamp(record, existing)) continue;
       if (isRemovedFromCategory(record, subscription.category.id)) {
+        const removals =
+          record.visible === false
+            ? (state.sourceCancellations ??= {})
+            : (subscription.sourceRemovals ??= {});
+        rememberSourceRemoval(removals, record, existing);
         delete subscription.occurrences[key];
         changed = true;
       } else {
         const latest = byKey.get(key);
-        if (latest) {
+        if (
+          latest &&
+          !isBlockedBySourceRemoval(latest, state.sourceCancellations, subscription.sourceRemovals)
+        ) {
           subscription.occurrences[key] = latest;
           changed = true;
         }
@@ -527,6 +578,7 @@ const updateKnownSingleOccurrences = (
 
     // An absent or replaced ID is not an authoritative cancellation.
     if (record.visible === false) {
+      rememberSourceRemoval((state.sourceCancellations ??= {}), record, reminder.occurrence);
       delete state.singles[key];
       changed = true;
     } else if (occurrence && reminder.completedAt == null) {
@@ -577,6 +629,7 @@ export const saveEventReminder = (
   runLocalNotificationUpdate(async () => {
     if (!modes.singleEnabled) return 'invalid';
     const state = await readEventReminderSettings();
+    if (isBlockedBySourceRemoval(occurrence, state.sourceCancellations)) return 'invalid';
     const key = eventOccurrenceKey(occurrence);
     const event = resolveEditedEvent(occurrence, details, state.singles[key]);
     const when = getReminderTimestamp(event.occurrence, rule);
@@ -636,6 +689,7 @@ const discardUnconfirmedNewlyCovered = (
 const mergeCategorySnapshot = (
   subscription: CategorySubscription,
   snapshot: CategorySourceSnapshot,
+  sourceCancellations: ReminderSourceRemovals | undefined,
   verifiedRecords: EventReminderRecord[] = []
 ) => {
   if ((subscription.syncedAt ?? 0) > snapshot.syncedAt) return;
@@ -650,6 +704,8 @@ const mergeCategorySnapshot = (
     Date.now()
   );
   for (const occurrence of matched.flatMap(getEventOccurrences)) {
+    if (isBlockedBySourceRemoval(occurrence, sourceCancellations, subscription.sourceRemovals))
+      continue;
     const key = eventOccurrenceKey(occurrence);
     const prior = subscription.occurrences[key];
     if (prior && (prior.sourceUpdatedAt ?? 0) > (occurrence.sourceUpdatedAt ?? 0)) continue;
@@ -680,7 +736,7 @@ export const applyEventCategorySourceResults = (
       if (subscription?.revision !== revision) continue;
       if (snapshot) {
         if ((subscription.syncedAt ?? 0) > snapshot.syncedAt) continue;
-        mergeCategorySnapshot(subscription, snapshot, verifiedRecords);
+        mergeCategorySnapshot(subscription, snapshot, state.sourceCancellations, verifiedRecords);
         records.push(...snapshot.records);
       } else subscription.syncStatus = 'failed';
       changed = true;
@@ -719,7 +775,7 @@ export const saveEventCategorySubscription = (
       occurrences: existing?.occurrences ?? {},
       syncStatus: 'pending'
     };
-    if (snapshot) mergeCategorySnapshot(subscription, snapshot);
+    if (snapshot) mergeCategorySnapshot(subscription, snapshot, state.sourceCancellations);
     state.subscriptions[category.id] = subscription;
     await writeEventReminders(state);
     try {

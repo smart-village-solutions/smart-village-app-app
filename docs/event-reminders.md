@@ -105,7 +105,8 @@ preserves the prior schedule.
 The app queries records by event ID. Relative rules follow a confirmed move
 with the same occurrence ID. Invalid
 absolute reminders need review. An explicitly invisible event or a verified
-category membership change removes the affected planning. Partial responses,
+category membership change removes the affected planning. Reinstating a reminder
+after a confirmed removal requires a newer event record. Partial responses,
 records with replaced IDs, and failed requests preserve existing plans until
 the source confirms the change. A cached occurrence entering a wider scheduling
 window becomes eligible after the source confirms its category membership.

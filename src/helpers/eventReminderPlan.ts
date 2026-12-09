@@ -30,6 +30,11 @@ export type SingleEventReminder = {
   completedAt?: number;
 };
 
+export type ReminderSourceRemovals = Record<
+  string,
+  { sourceUpdatedAt: number; retainUntil: number }
+>;
+
 export type CategorySubscription = {
   category: EventReminderCategory;
   rule: RelativeEventReminderRule;
@@ -39,6 +44,7 @@ export type CategorySubscription = {
   syncStatus: 'pending' | 'synced' | 'failed';
   syncedAt?: number;
   sourceCoverageThrough?: string;
+  sourceRemovals?: ReminderSourceRemovals;
 };
 
 export type CategorySourceSnapshot = {
@@ -66,6 +72,7 @@ export type EventReminderSettingsState = {
   exclusions: Record<string, true>;
   categoryPlan: Record<string, CategoryPlanEntry>;
   elapsedCategoryReminders: Record<string, number>;
+  sourceCancellations?: ReminderSourceRemovals;
   revision: number;
 };
 
