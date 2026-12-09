@@ -68,8 +68,10 @@ preferences have been backed up. If the preferences cannot be read or saved,
 background synchronization retries the backup before attempting removal.
 In instances that offer both, the switch saves local consent while offline or
 when remote device registration fails. The app retries remote registration or
-removal when it reconnects or returns to the foreground. Remote subscriptions
-become available once registration succeeds.
+removal when it reconnects or returns to the foreground. Background sync restores
+the saved exclusions after registration and retains the backup until the server
+confirms the write. Remote category controls become available after preferences
+have loaded.
 Removing `event_record` or disabling `singleEnabled` cancels the corresponding
 pending requests once the app receives the changed configuration.
 

@@ -441,6 +441,28 @@ describe('event reminders scheduling', () => {
     expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
   });
 
+  it('validates and saves a stale editor rule against the latest confirmed occurrence', async () => {
+    const original = { ...venue, sourceUpdatedAt: Date.parse('2026-11-02T12:00:00Z') };
+    await saveEventReminder(original, rule);
+    await applyEventReminderUpdates([
+      {
+        id: venue.eventId,
+        title: venue.title,
+        updatedAt: '2026-11-03T12:00:00Z',
+        dates: [{ id: venue.occurrenceId, dateFrom: '2026-11-15', timeFrom: venue.time }]
+      }
+    ]);
+    const id = 'event-reminder:e1:d1';
+    const request = native.get(id);
+    const invalid = { kind: 'absolute', timestamp: Date.parse('2026-11-17T18:00:00Z') } as const;
+
+    await expect(saveEventReminder(original, invalid)).resolves.toBe('invalid');
+    expect(native.get(id)).toBe(request);
+    await expect(saveEventReminder(original, { ...rule, leadDays: 1 })).resolves.toBe('scheduled');
+    expect((await readEventReminders())['e1:d1'].occurrence.date).toBe('2026-11-15');
+    expect(native.get(id)?.content.data.reminderAt).toBe(Date.parse('2026-11-14T18:00:00Z'));
+  });
+
   it('removes revalidated category occurrences before scheduling when permissions return', async () => {
     const snapshot = eventSnapshot();
     await saveEventCategorySubscription(categories[0], rule, snapshot, categoryOnly);

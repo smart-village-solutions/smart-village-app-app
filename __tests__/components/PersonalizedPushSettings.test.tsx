@@ -11,6 +11,8 @@ import {
   getInAppPermission,
   getLocalNotificationPermission,
   getPushTokenFromStorage,
+  loadRegisteredPushPreferences,
+  PUSH_NOTIFICATION_PREFERENCES_RESTORED_EVENT,
   PUSH_NOTIFICATION_TOKEN_CHANGED_EVENT
 } from '../../src/pushNotifications';
 import { onActivatePushNotifications, onDeactivatePushNotifications } from '../../src/screens';
@@ -32,6 +34,8 @@ jest.mock('../../src/pushNotifications', () => ({
   getInAppPermission: jest.fn(),
   getLocalNotificationPermission: jest.fn(),
   getPushTokenFromStorage: jest.fn(),
+  loadRegisteredPushPreferences: jest.fn(),
+  PUSH_NOTIFICATION_PREFERENCES_RESTORED_EVENT: 'pushNotificationPreferencesRestored',
   PUSH_NOTIFICATION_PERMISSION_CHANGED_EVENT: 'pushNotificationPermissionChanged',
   PUSH_NOTIFICATION_TOKEN_CHANGED_EVENT: 'pushNotificationTokenChanged'
 }));
@@ -106,6 +110,7 @@ beforeEach(() => {
   jest
     .mocked(getExcludeNotificationConfigurationFromServer)
     .mockResolvedValue({ news_item: { '1': {} }, other: { '2': {} } });
+  jest.mocked(loadRegisteredPushPreferences).mockResolvedValue({ news_item: { '1': {} } });
   jest.mocked(addExcludeNotificationConfigurationOnServer).mockResolvedValue(true);
   jest.mocked(readFromStore).mockResolvedValue(null);
   jest.mocked(onActivatePushNotifications).mockResolvedValue(true);
@@ -357,7 +362,7 @@ it('ignores a delayed read after unmount without writing cached preferences', as
 });
 
 it('allows local opt-out while news preferences are still being read', async () => {
-  jest.mocked(getExcludeNotificationConfigurationFromServer).mockReturnValue(new Promise(() => {}));
+  jest.mocked(loadRegisteredPushPreferences).mockReturnValue(new Promise(() => {}));
   await mount(settings, { footer: () => <View /> });
 
   expect(toggle()).toMatchObject({ value: true, isDisabled: false });
@@ -368,6 +373,22 @@ it('allows local opt-out while news preferences are still being read', async () 
   expect(onDeactivatePushNotifications).toHaveBeenCalledWith(revert, true, true);
   expect(addToStore).not.toHaveBeenCalled();
   expect(toggle().value).toBe(false);
+});
+
+it('reloads exclusions when a background retry succeeds with the same token', async () => {
+  jest
+    .mocked(loadRegisteredPushPreferences)
+    .mockResolvedValueOnce(undefined)
+    .mockResolvedValue({
+      news_item: { '1': {} }
+    });
+  await mount(settings, { footer: () => <View /> });
+  expect(toggle(1).isDisabled).toBe(true);
+
+  await act(async () => DeviceEventEmitter.emit(PUSH_NOTIFICATION_PREFERENCES_RESTORED_EVENT));
+
+  expect(loadRegisteredPushPreferences).toHaveBeenLastCalledWith('token-a');
+  expect(toggle(1)).toMatchObject({ value: false, isDisabled: false });
 });
 
 it('preserves the enabled state and categories when device removal fails', async () => {

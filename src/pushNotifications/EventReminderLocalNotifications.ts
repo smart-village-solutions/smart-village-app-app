@@ -547,6 +547,18 @@ export const applyEventReminderUpdates = (
     }
   });
 
+const resolveEditedEvent = (
+  occurrence: EventOccurrence,
+  details: EventReminderListDetails | undefined,
+  existing: SingleEventReminder | undefined
+) => {
+  // An open editor can outlive a source refresh for the same occurrence.
+  if (existing && (existing.occurrence.sourceUpdatedAt ?? 0) >= (occurrence.sourceUpdatedAt ?? 0)) {
+    return { occurrence: existing.occurrence, details: existing.details ?? details };
+  }
+  return { occurrence, details: details ?? existing?.details };
+};
+
 export const saveEventReminder = (
   occurrence: EventOccurrence,
   rule: EventReminderRule,
@@ -555,17 +567,17 @@ export const saveEventReminder = (
 ) =>
   runLocalNotificationUpdate(async () => {
     if (!modes.singleEnabled) return 'invalid';
-    const when = getReminderTimestamp(occurrence, rule);
-    if (!isValidReminderTimestamp(occurrence, when)) return 'invalid';
-    if ((await getEventReminderPermission()) !== 'allowed') return 'permission';
-
     const state = await readEventReminderSettings();
     const key = eventOccurrenceKey(occurrence);
+    const event = resolveEditedEvent(occurrence, details, state.singles[key]);
+    const when = getReminderTimestamp(event.occurrence, rule);
+    if (!isValidReminderTimestamp(event.occurrence, when)) return 'invalid';
+    if ((await getEventReminderPermission()) !== 'allowed') return 'permission';
+
     state.singles[key] = {
-      occurrence,
+      ...event,
       rule,
-      status: 'failed',
-      details: details ?? state.singles[key]?.details
+      status: 'failed'
     };
     await writeEventReminders(state);
     await updateEventReminders(state, modes);

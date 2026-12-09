@@ -4,6 +4,8 @@ import { Alert, DeviceEventEmitter } from 'react-native';
 import * as appJson from '../../app.json';
 import { device, secrets, texts } from '../config';
 
+import { isExcludeMap } from './PersonalizedPushPreferences';
+
 const namespace = appJson.expo.slug as keyof typeof secrets;
 
 export enum PushNotificationStorageKeys {
@@ -133,7 +135,8 @@ const storeTokenSecurely = (token?: string) => {
 
 export const addExcludeNotificationConfigurationOnServer = async (
   token: string,
-  excludeCategoryIds: Record<string, Record<string, unknown>>
+  excludeCategoryIds: Record<string, Record<string, unknown>>,
+  { reportFailure = true } = {}
 ) => {
   try {
     const accessToken = await SecureStore.getItemAsync(PushNotificationStorageKeys.ACCESS_TOKEN);
@@ -159,14 +162,14 @@ export const addExcludeNotificationConfigurationOnServer = async (
       const response = await fetch(requestPath, fetchObj);
       const isSuccess = response.status === 200;
 
-      serverConnectionAlert(isSuccess);
+      if (reportFailure) serverConnectionAlert(isSuccess);
 
       return isSuccess;
     }
 
     return false;
   } catch {
-    serverConnectionAlert(false);
+    if (reportFailure) serverConnectionAlert(false);
     return false;
   }
 };
@@ -209,18 +212,12 @@ export const getExcludeNotificationConfigurationFromServer = async (
 
     const configuration = responseData.exclude_notification_configuration ?? {};
 
-    if (
-      typeof configuration !== 'object' ||
-      Array.isArray(configuration) ||
-      Object.values(configuration).some(
-        (items) => !items || typeof items !== 'object' || Array.isArray(items)
-      )
-    ) {
+    if (!isExcludeMap(configuration)) {
       if (reportFailure) serverConnectionAlert(false);
       return;
     }
 
-    return configuration as Record<string, Record<string, unknown>>;
+    return configuration;
   } catch {
     if (reportFailure) serverConnectionAlert(false);
     return undefined;

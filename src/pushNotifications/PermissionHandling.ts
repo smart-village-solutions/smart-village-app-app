@@ -5,11 +5,15 @@ import { Alert, DeviceEventEmitter, Linking } from 'react-native';
 
 import { colors, device, texts } from '../config';
 import { parseColorToHex } from '../helpers/colorHelper';
-import { addToStore, readFromStore } from '../helpers/storageHelper';
-
-import { PERSONALIZED_PUSH_SETTINGS, toCategoryPreferences } from './PersonalizedPushPreferences';
+import { addToStore, readFromStore, removeFromStore } from '../helpers/storageHelper';
 
 import {
+  isExcludeMap,
+  mergePushPreferenceBackup,
+  PERSONALIZED_PUSH_SETTINGS
+} from './PersonalizedPushPreferences';
+import {
+  addExcludeNotificationConfigurationOnServer,
   getExcludeNotificationConfigurationFromServer,
   getPushTokenFromStorage,
   handleIncomingToken,
@@ -24,6 +28,7 @@ const PermissionStatus = {
 };
 
 export const PUSH_NOTIFICATION_PERMISSION_CHANGED_EVENT = 'pushNotificationPermissionChanged';
+export const PUSH_NOTIFICATION_PREFERENCES_RESTORED_EVENT = 'pushNotificationPreferencesRestored';
 
 export const getInAppPermission = async (): Promise<boolean> => {
   return (await readFromStore(PushNotificationStorageKeys.IN_APP_PERMISSION)) ?? false;
@@ -235,7 +240,7 @@ export const updatePushToken = (devicePushToken?: Notifications.DevicePushToken)
 
 const preservePushPreferences = async (token: string) => {
   const backup = await readFromStore(PERSONALIZED_PUSH_SETTINGS);
-  if (Array.isArray(backup)) return true;
+  if (Array.isArray(backup) || isExcludeMap(backup)) return true;
 
   const preferences = await getExcludeNotificationConfigurationFromServer(token, {
     reportFailure: false,
@@ -243,9 +248,52 @@ const preservePushPreferences = async (token: string) => {
   });
   if (preferences === undefined) return false;
   if (preferences !== null) {
-    await addToStore(PERSONALIZED_PUSH_SETTINGS, toCategoryPreferences(preferences));
+    await addToStore(PERSONALIZED_PUSH_SETTINGS, preferences);
   }
   return true;
+};
+
+const readAndRestorePushPreferences = async (
+  token: string,
+  backup: unknown,
+  reportFailure: boolean
+) => {
+  const revision = preferenceRevision;
+  const preferences = await getExcludeNotificationConfigurationFromServer(token, { reportFailure });
+  if (!preferences) return;
+
+  const restored = mergePushPreferenceBackup(preferences, backup);
+  if (!restored) return preferences;
+  if (!(await getInAppPermission()) || revision !== preferenceRevision) return;
+  if (!(await addExcludeNotificationConfigurationOnServer(token, restored, { reportFailure }))) {
+    return;
+  }
+  await removeFromStore(PERSONALIZED_PUSH_SETTINGS);
+  if (!reportFailure) DeviceEventEmitter.emit(PUSH_NOTIFICATION_PREFERENCES_RESTORED_EVENT);
+  return restored;
+};
+
+export const loadRegisteredPushPreferences = (token: string) =>
+  enqueuePushOperation(async () => {
+    if (token !== (await getPushTokenFromStorage()) || !(await getInAppPermission())) return;
+    const backup = await readFromStore(PERSONALIZED_PUSH_SETTINGS);
+    return readAndRestorePushPreferences(token, backup, true);
+  });
+
+const restorePendingPushPreferences = async (token: string) => {
+  const backup = await readFromStore(PERSONALIZED_PUSH_SETTINGS);
+  if (!Array.isArray(backup) && !isExcludeMap(backup)) return true;
+  return !!(await readAndRestorePushPreferences(token, backup, false));
+};
+
+const registerAndRestorePushPreferences = async (storedToken: string | null) => {
+  if (storedToken) return restorePendingPushPreferences(storedToken);
+  if (!(await handleSystemPermissions(false))) return false;
+
+  const token = await registerForPushNotificationsAsync();
+  if (!(await getInAppPermission())) return false;
+  if (!(await handleIncomingToken(token, false))) return false;
+  return restorePendingPushPreferences(token);
 };
 
 export const syncInAppPushRegistration = () =>
@@ -261,12 +309,7 @@ export const syncInAppPushRegistration = () =>
       if ((await getInAppPermission()) || revision !== preferenceRevision) return false;
       return handleIncomingToken(undefined, false);
     }
-    if (storedToken) return true;
-    if (!(await handleSystemPermissions(false))) return false;
-
-    const token = await registerForPushNotificationsAsync();
-    if (!(await getInAppPermission())) return false;
-    return handleIncomingToken(token, false);
+    return registerAndRestorePushPreferences(storedToken);
   });
 
 export const showSystemPermissionMissingDialog = () => {

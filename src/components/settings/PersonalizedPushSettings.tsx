@@ -1,5 +1,4 @@
 import { decodeHTMLStrict } from 'entities';
-import _cloneDeep from 'lodash/cloneDeep';
 import _isEmpty from 'lodash/isEmpty';
 import React, {
   ReactNode,
@@ -23,10 +22,13 @@ import {
   getInAppPermission,
   getLocalNotificationPermission,
   getPushTokenFromStorage,
+  loadRegisteredPushPreferences,
   PUSH_NOTIFICATION_PERMISSION_CHANGED_EVENT,
+  PUSH_NOTIFICATION_PREFERENCES_RESTORED_EVENT,
   PUSH_NOTIFICATION_TOKEN_CHANGED_EVENT
 } from '../../pushNotifications';
 import {
+  mergePushPreferenceBackup,
   PERSONALIZED_PUSH_SETTINGS,
   toCategoryPreferences,
   type CategoryPreference,
@@ -94,6 +96,23 @@ const getRemoteCategoryConfiguration = (queryVariables: { tagList?: unknown }) =
   };
 };
 
+const loadLegacyPreferences = async (
+  token: string,
+  configuredTags: string[],
+  isCurrent: () => boolean
+) => {
+  const preferences = await getExcludeNotificationConfigurationFromServer(token);
+  if (!preferences || !isCurrent()) return;
+  const backup = await readFromStore(PERSONALIZED_PUSH_SETTINGS);
+  if (!isCurrent()) return;
+
+  const restored = mergePushPreferenceBackup(preferences, backup, configuredTags);
+  if (!restored) return preferences;
+  if (!(await addExcludeNotificationConfigurationOnServer(token, restored)) || !isCurrent()) return;
+  await removeFromStore(PERSONALIZED_PUSH_SETTINGS);
+  return restored;
+};
+
 export const PersonalizedPushSettings = ({
   children,
   footer,
@@ -138,37 +157,6 @@ export const PersonalizedPushSettings = ({
     {
       enabled: hasRemoteCategories
     }
-  );
-
-  const addIdsOnServer = useCallback(
-    async (categories: { id: string; tags: string[] }[], token: string, base: ExcludeMap) => {
-      const categoryIds: ExcludeMap = _cloneDeep(base);
-      const selectedByTag = new Map<string, Set<string>>();
-
-      categories.forEach(({ id, tags }) => {
-        tagListArray(tags)?.forEach((t) => {
-          if (!selectedByTag.has(t)) selectedByTag.set(t, new Set());
-          const set = selectedByTag.get(t);
-          if (set) set.add(String(id));
-        });
-      });
-
-      configuredTags.forEach((t) => {
-        const ids = selectedByTag.get(t) ?? new Set<string>();
-        const obj: Record<string, Record<string, never>> = {};
-
-        ids.forEach((id) => {
-          obj[id] = {};
-        });
-
-        categoryIds[t] = obj;
-      });
-
-      const success = await addExcludeNotificationConfigurationOnServer(token, categoryIds);
-
-      return success ? categoryIds : undefined;
-    },
-    [configuredTags]
   );
 
   useEffect(() => {
@@ -229,50 +217,35 @@ export const PersonalizedPushSettings = ({
   }, [showPushToggle]);
 
   useEffect(() => {
-    let cancelled = false;
-
     if (!categoryToken) return;
+    let revision = 0;
 
-    (async () => {
+    const refresh = async () => {
+      const check = ++revision;
       try {
-        const categories = await getExcludeNotificationConfigurationFromServer(categoryToken);
+        const categories = hasEventReminders
+          ? await loadRegisteredPushPreferences(categoryToken)
+          : await loadLegacyPreferences(categoryToken, configuredTags, () => check === revision);
+        if (!categories || check !== revision) return;
 
-        // A failed read must never replace existing preferences or trigger a write.
-        if (cancelled || !categories) return;
-
-        const storedCategories = await readFromStore(PERSONALIZED_PUSH_SETTINGS);
-
-        if (cancelled) return;
-
-        let nextCategories = categories;
-
-        if (Array.isArray(storedCategories)) {
-          const syncedCategories = await addIdsOnServer(
-            storedCategories,
-            categoryToken,
-            categories
-          );
-
-          if (cancelled || !syncedCategories) return;
-          nextCategories = syncedCategories;
-          await removeFromStore(PERSONALIZED_PUSH_SETTINGS);
-        }
-
-        if (!cancelled) {
-          setExcludeCategoryIds(nextCategories);
-          setPreferencesToken(categoryToken);
-        }
+        setExcludeCategoryIds(categories);
+        setPreferencesToken(categoryToken);
       } catch {
         console.warn('Could not load push notification preferences.');
       } finally {
-        if (!cancelled) setSettledPreferencesToken(categoryToken);
+        if (check === revision) setSettledPreferencesToken(categoryToken);
       }
-    })();
+    };
+    const subscription = hasEventReminders
+      ? DeviceEventEmitter.addListener(PUSH_NOTIFICATION_PREFERENCES_RESTORED_EVENT, refresh)
+      : undefined;
+    void refresh();
 
     return () => {
-      cancelled = true;
+      ++revision;
+      subscription?.remove();
     };
-  }, [addIdsOnServer, categoryToken]);
+  }, [categoryToken, configuredTags, hasEventReminders]);
 
   const selectedCategoryIds = useMemo(
     () => toCategoryPreferences(excludeCategoryIds),
