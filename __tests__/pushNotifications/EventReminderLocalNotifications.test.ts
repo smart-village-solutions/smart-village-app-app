@@ -770,6 +770,21 @@ describe('event reminders scheduling', () => {
     expect(native.size).toBe(1);
   });
 
+  it('does not restore an unpublished event through a previously inactive category', async () => {
+    await saveEventCategorySubscription(categories[0], rule, eventSnapshot());
+    await saveEventReminder(venue, rule);
+    await applyEventReminderUpdates(
+      [
+        { id: venue.eventId, title: venue.title, visible: false, updatedAt: '2026-10-30T10:00:00Z' }
+      ],
+      singleOnly
+    );
+
+    await refreshEventReminders(categoryOnly);
+    expect(native.size).toBe(0);
+    expect((await readEventReminderSettings()).subscriptions.a.occurrences).toEqual({});
+  });
+
   it('does not restore a removed category occurrence from an older event record', async () => {
     const snapshot = eventSnapshot();
     const record = { ...snapshot.records[0], updatedAt: '2026-10-29T10:00:00Z' };

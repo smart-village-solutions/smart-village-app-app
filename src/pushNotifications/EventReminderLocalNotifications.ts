@@ -60,6 +60,19 @@ const recentOccurrenceLookback = 7 * 24 * 60 * 60 * 1000;
 const pruneSourceRemovals = (removals: ReminderSourceRemovals, now: number) =>
   Object.fromEntries(Object.entries(removals).filter(([, removal]) => removal.retainUntil > now));
 
+const isBlockedBySourceRemoval = (
+  occurrence: EventOccurrence,
+  ...removals: (ReminderSourceRemovals | undefined)[]
+) =>
+  removals.some((entries) => {
+    const removal = entries?.[occurrence.eventId];
+    return (
+      removal &&
+      removal.retainUntil > Date.now() &&
+      (occurrence.sourceUpdatedAt ?? 0) <= removal.sourceUpdatedAt
+    );
+  });
+
 export type { SingleEventReminder } from '../helpers/eventReminderPlan';
 
 export const getEventReminderModes = (globalSettings: unknown): EventReminderModes => {
@@ -242,10 +255,11 @@ const pruneReminderSettings = (
   now: number,
   nativePendingCategoryKeys: ReadonlySet<string>
 ) => {
+  const keepOccurrence = (occurrence: EventOccurrence) =>
+    occurrenceEndForReminders(occurrence) > now - recentOccurrenceLookback &&
+    !isBlockedBySourceRemoval(occurrence, state.sourceCancellations);
   state.singles = Object.fromEntries(
-    Object.entries(state.singles).filter(
-      ([, { occurrence }]) => occurrenceEndForReminders(occurrence) > now - recentOccurrenceLookback
-    )
+    Object.entries(state.singles).filter(([, { occurrence }]) => keepOccurrence(occurrence))
   );
   state.elapsedCategoryReminders = rememberElapsedCategoryPlans(
     state,
@@ -260,8 +274,8 @@ const pruneReminderSettings = (
       subscription.sourceRemovals = pruneSourceRemovals(subscription.sourceRemovals, now);
     }
     subscription.occurrences = Object.fromEntries(
-      Object.entries(subscription.occurrences).filter(
-        ([, occurrence]) => occurrenceEndForReminders(occurrence) > now - recentOccurrenceLookback
+      Object.entries(subscription.occurrences).filter(([, occurrence]) =>
+        keepOccurrence(occurrence)
       )
     );
   }
@@ -487,19 +501,6 @@ const rememberSourceRemoval = (
     )
   };
 };
-
-const isBlockedBySourceRemoval = (
-  occurrence: EventOccurrence,
-  ...removals: (ReminderSourceRemovals | undefined)[]
-) =>
-  removals.some((entries) => {
-    const removal = entries?.[occurrence.eventId];
-    return (
-      removal &&
-      removal.retainUntil > Date.now() &&
-      (occurrence.sourceUpdatedAt ?? 0) <= removal.sourceUpdatedAt
-    );
-  });
 
 const updateReminderOccurrence = (reminder: SingleEventReminder, occurrence: EventOccurrence) => {
   const previous = reminder.occurrence;
