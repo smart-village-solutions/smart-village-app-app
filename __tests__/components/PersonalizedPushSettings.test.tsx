@@ -394,7 +394,7 @@ it('reloads exclusions when a background retry succeeds with the same token', as
 
   await act(async () => DeviceEventEmitter.emit(PUSH_NOTIFICATION_PREFERENCES_RESTORED_EVENT));
 
-  expect(loadRegisteredPushPreferences).toHaveBeenLastCalledWith('token-a');
+  expect(loadRegisteredPushPreferences).toHaveBeenLastCalledWith('token-a', ['news_item']);
   expect(toggle(1)).toMatchObject({ value: false, isDisabled: false });
 });
 

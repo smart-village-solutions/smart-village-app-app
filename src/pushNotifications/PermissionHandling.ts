@@ -8,9 +8,12 @@ import { parseColorToHex } from '../helpers/colorHelper';
 import { addToStore, readFromStore, removeFromStore } from '../helpers/storageHelper';
 
 import {
+  DEFAULT_PUSH_CATEGORY_QUERY_VARIABLES,
+  getRemotePushPreferenceTags,
   isExcludeMap,
   mergePushPreferenceBackup,
-  PERSONALIZED_PUSH_SETTINGS
+  PERSONALIZED_PUSH_SETTINGS,
+  readPushTagList
 } from './PersonalizedPushPreferences';
 import {
   addExcludeNotificationConfigurationOnServer,
@@ -272,14 +275,15 @@ const readRegisteredPushPreferences = async (
 const readAndRestorePushPreferences = async (
   token: string,
   backup: unknown,
-  reportFailure: boolean
+  reportFailure: boolean,
+  configuredTags?: string[]
 ) => {
   const revision = preferenceRevision;
   const canWrite = async () => (await getInAppPermission()) && revision === preferenceRevision;
   const preferences = await readRegisteredPushPreferences(token, reportFailure, canWrite);
   if (!preferences) return;
 
-  const restored = mergePushPreferenceBackup(preferences, backup);
+  const restored = mergePushPreferenceBackup(preferences, backup, configuredTags);
   if (!restored) return preferences;
   if (!(await canWrite())) return;
   if (!(await addExcludeNotificationConfigurationOnServer(token, restored, { reportFailure }))) {
@@ -290,17 +294,26 @@ const readAndRestorePushPreferences = async (
   return restored;
 };
 
-export const loadRegisteredPushPreferences = (token: string) =>
+export const loadRegisteredPushPreferences = (token: string, configuredTags: string[]) =>
   enqueuePushOperation(async () => {
     if (token !== (await getPushTokenFromStorage()) || !(await getInAppPermission())) return;
     const backup = await readFromStore(PERSONALIZED_PUSH_SETTINGS);
-    return readAndRestorePushPreferences(token, backup, true);
+    return readAndRestorePushPreferences(token, backup, true, configuredTags);
   });
+
+const readConfiguredRemotePushTags = async () => {
+  const globalSettings = await readFromStore('globalSettings');
+  const variables =
+    globalSettings?.settings?.personalizedPush?.categories?.queryVariables ??
+    DEFAULT_PUSH_CATEGORY_QUERY_VARIABLES;
+  return getRemotePushPreferenceTags(readPushTagList(variables.tagList));
+};
 
 const restorePendingPushPreferences = async (token: string, justRegistered = false) => {
   const backup = await readFromStore(PERSONALIZED_PUSH_SETTINGS);
   if (justRegistered && !Array.isArray(backup) && !isExcludeMap(backup)) return true;
-  return !!(await readAndRestorePushPreferences(token, backup, false));
+  const configuredTags = Array.isArray(backup) ? await readConfiguredRemotePushTags() : undefined;
+  return !!(await readAndRestorePushPreferences(token, backup, false, configuredTags));
 };
 
 const registerAndRestorePushPreferences = async (storedToken: string | null) => {

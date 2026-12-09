@@ -29,8 +29,11 @@ import {
   PUSH_NOTIFICATION_TOKEN_CHANGED_EVENT
 } from '../../pushNotifications';
 import {
+  DEFAULT_PUSH_CATEGORY_QUERY_VARIABLES,
+  getRemotePushPreferenceTags,
   mergePushPreferenceBackup,
   PERSONALIZED_PUSH_SETTINGS,
+  readPushTagList,
   toCategoryPreferences,
   type CategoryPreference,
   type ExcludeMap
@@ -42,8 +45,6 @@ import { SettingsToggle } from '../SettingsToggle';
 import { RegularText } from '../Text';
 import { Wrapper, WrapperHorizontal } from '../Wrapper';
 import { addToStore, readFromStore, removeFromStore } from '../../helpers';
-
-const DEFAULT_QUERY_VARIABLES = { tagList: ['news_item'] };
 
 type Category = {
   id: string | number | null;
@@ -63,19 +64,11 @@ const renderPushFooter = (categories: React.ReactElement | undefined, children: 
     categories
   );
 
-const tagListArray = (tag: unknown): string[] => {
-  return Array.isArray(tag)
-    ? tag
-    : typeof tag === 'string'
-    ? tag.split(',').map((x) => x.trim())
-    : [];
-};
-
 const remoteCategories = (categories: Category[] | undefined, configuredTags: string[]) =>
   (categories ?? [])
     .flatMap((category) => {
       if (!category?.name || category.id == null) return [];
-      const tags = tagListArray(category.tagList).filter(
+      const tags = readPushTagList(category.tagList).filter(
         (tag) =>
           tag !== EVENT_CATEGORY_TAG && (!configuredTags.length || configuredTags.includes(tag))
       );
@@ -86,8 +79,8 @@ const remoteCategories = (categories: Category[] | undefined, configuredTags: st
     .sort((left, right) => left.name.localeCompare(right.name));
 
 const getRemoteCategoryConfiguration = (queryVariables: { tagList?: unknown }) => {
-  const tags = tagListArray(queryVariables.tagList);
-  const configuredTags = tags.filter((tag) => tag !== EVENT_CATEGORY_TAG);
+  const tags = readPushTagList(queryVariables.tagList);
+  const configuredTags = getRemotePushPreferenceTags(tags);
   return {
     configuredTags,
     hasRemoteTags: !tags.length || !!configuredTags.length,
@@ -132,7 +125,8 @@ export const PersonalizedPushSettings = ({
   const { globalSettings } = useContext(SettingsContext);
   const { settings = {} } = globalSettings;
   const { personalizedPush = {}, settingsScreenListItemTitles = {} } = settings;
-  const queryVariables = personalizedPush.categories?.queryVariables || DEFAULT_QUERY_VARIABLES;
+  const queryVariables =
+    personalizedPush.categories?.queryVariables || DEFAULT_PUSH_CATEGORY_QUERY_VARIABLES;
   const { configuredTags, hasRemoteTags, remoteQueryVariables } = useMemo(
     () => getRemoteCategoryConfiguration(queryVariables),
     [queryVariables]
@@ -234,7 +228,7 @@ export const PersonalizedPushSettings = ({
       const check = ++revision;
       try {
         const categories = hasEventReminders
-          ? await loadRegisteredPushPreferences(categoryToken)
+          ? await loadRegisteredPushPreferences(categoryToken, configuredTags)
           : await loadLegacyPreferences(categoryToken, configuredTags, () => check === revision);
         if (!categories || check !== revision) return;
 

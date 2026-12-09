@@ -24,7 +24,7 @@ jest.mock('../../src/pushNotifications/PermissionHandling', () => ({
 }));
 jest.mock('expo-notifications', () => ({
   getPresentedNotificationsAsync: jest.fn(async () => []),
-  getLastNotificationResponse: () => null,
+  getLastNotificationResponse: jest.fn(() => null),
   getAllScheduledNotificationsAsync: jest.fn(),
   addNotificationReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
   addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() }))
@@ -40,6 +40,10 @@ it('reconciles on cold launch and resume, acknowledges delivery and tap by occur
     content: { data: { notificationKind: 'event-reminder', reminderAt: when } }
   }));
   const delivered = pending[0];
+  const coldStartResponse = {
+    notification: { request: { content: { data: { query_type: 'NewsItem' } } } }
+  };
+  Notifications.getLastNotificationResponse.mockReturnValueOnce(coldStartResponse);
   Notifications.getAllScheduledNotificationsAsync.mockImplementation(async () => pending.slice());
   try {
     const hook = renderHook(({ starting }) => useLocalReminderQueue(starting), {
@@ -47,6 +51,11 @@ it('reconciles on cold launch and resume, acknowledges delivery and tap by occur
     });
     await waitFor(() => expect(refreshCachedGiftSeries).toHaveBeenCalled());
     expect(await entries()).toHaveLength(2);
+    expect(() =>
+      act(() =>
+        Notifications.addNotificationResponseReceivedListener.mock.calls[0][0](coldStartResponse)
+      )
+    ).not.toThrow();
     hook.rerender({ starting: false });
     pending.shift();
     act(() =>

@@ -7,6 +7,7 @@ import {
   PUSH_NOTIFICATION_PERMISSION_CHANGED_EVENT,
   PUSH_NOTIFICATION_PREFERENCES_RESTORED_EVENT,
   handleSystemPermissions,
+  loadRegisteredPushPreferences,
   setInAppPermission,
   setInAppPermissionForEventReminders,
   syncInAppPushRegistration,
@@ -373,14 +374,18 @@ describe('push token refresh and opt-out ordering', () => {
 describe('push preferences with local event reminders', () => {
   let permission: boolean;
   let backup: unknown;
+  let globalSettings: unknown;
 
   beforeEach(() => {
     jest.resetAllMocks();
     permission = false;
     backup = undefined;
-    jest
-      .mocked(readFromStore)
-      .mockImplementation(async (key) => (key === 'IN_APP_PERMISSION' ? permission : backup));
+    globalSettings = undefined;
+    jest.mocked(readFromStore).mockImplementation(async (key) => {
+      if (key === 'IN_APP_PERMISSION') return permission;
+      if (key === 'globalSettings') return globalSettings;
+      return backup;
+    });
     jest.mocked(addToStore).mockImplementation(async (key, value) => {
       if (key === 'IN_APP_PERMISSION') permission = value;
       else backup = value;
@@ -512,6 +517,42 @@ describe('push preferences with local event reminders', () => {
     );
     expect(removeFromStore).toHaveBeenCalledTimes(1);
   });
+
+  it.each([true, false])(
+    'clears configured exclusions when restoring an empty legacy backup (background: %s)',
+    async (background) => {
+      permission = true;
+      backup = [];
+      globalSettings = {
+        settings: {
+          personalizedPush: {
+            categories: { queryVariables: { tagList: ['news_item', 'event_record'] } }
+          }
+        }
+      };
+      jest.mocked(getPushTokenFromStorage).mockResolvedValue('stored-token');
+      jest.mocked(getExcludeNotificationConfigurationFromServer).mockResolvedValue({
+        news_item: { '42': {} },
+        event_record: { '7': {} },
+        other: { '23': {} }
+      });
+      const expected = { news_item: {}, event_record: { '7': {} }, other: { '23': {} } };
+
+      if (background) {
+        await expect(syncInAppPushRegistration()).resolves.toBe(true);
+      } else {
+        await expect(loadRegisteredPushPreferences('stored-token', ['news_item'])).resolves.toEqual(
+          expected
+        );
+      }
+      expect(addExcludeNotificationConfigurationOnServer).toHaveBeenCalledWith(
+        'stored-token',
+        expected,
+        { reportFailure: !background }
+      );
+      expect(removeFromStore).toHaveBeenCalledWith('PERSONALIZED_PUSH_SETTINGS');
+    }
+  );
 
   it('registers a stored token after confirming the device was removed on the server', async () => {
     permission = true;

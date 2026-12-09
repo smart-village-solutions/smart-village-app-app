@@ -1,7 +1,18 @@
+import { EVENT_CATEGORY_TAG } from '../helpers/eventReminderPlan';
+
 export const PERSONALIZED_PUSH_SETTINGS = 'PERSONALIZED_PUSH_SETTINGS';
+export const DEFAULT_PUSH_CATEGORY_QUERY_VARIABLES = { tagList: ['news_item'] };
 
 export type ExcludeMap = Record<string, Record<string, unknown>>;
 export type CategoryPreference = { id: string; tags: string[] };
+
+export const readPushTagList = (tags: unknown): string[] => {
+  if (Array.isArray(tags)) return tags.filter((tag): tag is string => typeof tag === 'string');
+  return typeof tags === 'string' ? tags.split(',').map((tag) => tag.trim()) : [];
+};
+
+export const getRemotePushPreferenceTags = (tags: string[]) =>
+  tags.filter((tag) => tag !== EVENT_CATEGORY_TAG);
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
