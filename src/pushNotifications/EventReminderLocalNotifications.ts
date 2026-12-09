@@ -531,6 +531,21 @@ const isRemovedFromCategory = (record: EventReminderRecord, categoryId: string) 
   (Array.isArray(record.categories) &&
     !getEventReminderCategories(record).some(({ id }) => id === categoryId));
 
+const rememberCategoryRemoval = (
+  state: EventReminderSettingsState,
+  subscription: CategorySubscription,
+  record: EventReminderRecord,
+  occurrence: EventOccurrence
+) => {
+  if (record.visible === false) {
+    state.sourceCancellations ??= {};
+    rememberSourceRemoval(state.sourceCancellations, record, occurrence);
+  } else {
+    subscription.sourceRemovals ??= {};
+    rememberSourceRemoval(subscription.sourceRemovals, record, occurrence);
+  }
+};
+
 const updateKnownCategoryOccurrences = (
   state: EventReminderSettingsState,
   records: EventReminderRecord[]
@@ -543,23 +558,20 @@ const updateKnownCategoryOccurrences = (
       const record = byEvent.get(existing.eventId);
       if (!record || hasOlderSourceTimestamp(record, existing)) continue;
       if (isRemovedFromCategory(record, subscription.category.id)) {
-        const removals =
-          record.visible === false
-            ? (state.sourceCancellations ??= {})
-            : (subscription.sourceRemovals ??= {});
-        rememberSourceRemoval(removals, record, existing);
+        rememberCategoryRemoval(state, subscription, record, existing);
         delete subscription.occurrences[key];
         changed = true;
-      } else {
-        const latest = byKey.get(key);
-        if (
-          latest &&
-          !isBlockedBySourceRemoval(latest, state.sourceCancellations, subscription.sourceRemovals)
-        ) {
-          subscription.occurrences[key] = latest;
-          changed = true;
-        }
+        continue;
       }
+      const latest = byKey.get(key);
+      if (
+        !latest ||
+        isBlockedBySourceRemoval(latest, state.sourceCancellations, subscription.sourceRemovals)
+      ) {
+        continue;
+      }
+      subscription.occurrences[key] = latest;
+      changed = true;
     }
   }
   return changed;
@@ -579,7 +591,8 @@ const updateKnownSingleOccurrences = (
 
     // An absent or replaced ID is not an authoritative cancellation.
     if (record.visible === false) {
-      rememberSourceRemoval((state.sourceCancellations ??= {}), record, reminder.occurrence);
+      state.sourceCancellations ??= {};
+      rememberSourceRemoval(state.sourceCancellations, record, reminder.occurrence);
       delete state.singles[key];
       changed = true;
     } else if (occurrence && reminder.completedAt == null) {
