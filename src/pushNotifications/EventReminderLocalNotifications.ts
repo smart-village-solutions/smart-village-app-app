@@ -428,7 +428,7 @@ const reconcileEventReminders = async (
     ...buildReminderCandidates(state, now, modes).filter(({ key }) => !waitingKeys.has(key))
   ];
   const canSchedule = candidates.length > 0 && (await getEventReminderPermission()) === 'allowed';
-  const selected = await selectTimedNotifications(
+  const { selected } = await selectTimedNotifications(
     'event',
     inventory,
     canSchedule ? candidates : [],

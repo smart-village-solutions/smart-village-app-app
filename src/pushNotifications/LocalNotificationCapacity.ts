@@ -93,7 +93,7 @@ export const selectTimedNotifications = async <T>(
   inventory: NativeRequest[],
   candidates: T[],
   toSlot: (candidate: T) => TimedSlot
-): Promise<T[]> => {
+): Promise<{ selected: T[]; eligibleCount: number }> => {
   const peers: TimedSlot[] = [];
   let reserved = 0;
   for (const request of inventory) {
@@ -112,7 +112,10 @@ export const selectTimedNotifications = async <T>(
   } finally {
     if (queue.changed || displaced.length) refreshCompetingReminders(owner);
   }
-  return candidates.filter((candidate) => selected.has(toSlot(candidate).identifier));
+  return {
+    selected: candidates.filter((candidate) => selected.has(toSlot(candidate).identifier)),
+    eligibleCount: queue.entries.filter((entry) => entry.source === owner).length
+  };
 };
 
 // Waste retains priority. Replace previous waste slots only when staging both batches

@@ -143,7 +143,7 @@ const reconcile = async (
   const ours = pending.filter(({ identifier }) => isGiftNotification(identifier));
   plan.push(...pendingGiftDeliveries(ours, children, config, now));
   const available = !plan.length || (await permissionAvailable(requestPermission));
-  const desired = await selectTimedNotifications(
+  const { selected: desired, eligibleCount } = await selectTimedNotifications(
     'gift',
     pending,
     available ? plan : [],
@@ -166,7 +166,7 @@ const reconcile = async (
     )
       return 'failed';
   }
-  return desired.length < plan.length ? 'limited' : 'ready';
+  return desired.length < eligibleCount ? 'limited' : 'ready';
 };
 
 const snapshot = async (

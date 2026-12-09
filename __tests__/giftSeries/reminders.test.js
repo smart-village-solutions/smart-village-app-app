@@ -10,6 +10,7 @@ import {
   updateGiftSeriesTiming
 } from '../../src/giftSeries/reminders';
 import { defaultGiftSeriesConfig } from '../../src/giftSeries/settings';
+import { reconcileReminderDates } from '../../src/pushNotifications/LocalReminderQueue';
 import {
   getLocalNotificationPermission,
   requestLocalNotificationPermission
@@ -156,6 +157,20 @@ it.each([9, 11])(
     expect(mockPending.has(original.identifier)).toBe(hour === 9);
   }
 );
+
+it('does not show a capacity warning for a reminder already delivered at the old hour', async () => {
+  await addGiftSeries('Ada', '2008-06-15', { leadDays: 0 });
+  const delivered = [...mockPending.values()].find(({ identifier }) =>
+    identifier.startsWith('gift-series:')
+  );
+  mockPending.delete(delivered.identifier);
+  jest.setSystemTime(new Date(2026, 5, 15, 10));
+  await reconcileReminderDates([...mockPending.values()], [delivered]);
+
+  configureGiftSeries({ ...defaultGiftSeriesConfig, hour: 11 });
+  expect((await refreshGiftSeries()).status).toBe('ready');
+  expect([...mockPending.values()]).toEqual([foreign]);
+});
 
 it('removes orphaned gift requests after a local reset while preserving unrelated requests', async () => {
   await addGiftSeries('Ada', '2008-06-15');
