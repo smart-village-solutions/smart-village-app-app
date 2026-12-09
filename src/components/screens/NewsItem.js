@@ -1,6 +1,6 @@
 import PropTypes from 'prop-types';
 import React, { useContext } from 'react';
-import { Alert, View } from 'react-native';
+import { Alert, DeviceEventEmitter, View } from 'react-native';
 import { useMutation } from 'react-apollo';
 
 import { useProfileContext } from '../../ProfileProvider';
@@ -10,6 +10,7 @@ import { AUTH_MODE_USER, getApolloAuthContext } from '../../graphqlAuth';
 import { matomoTrackingString, momentFormatUtcToLocal, trimNewLines } from '../../helpers';
 import { useDetailRefresh, useMatomoTrackScreenView, useOpenWebScreen } from '../../hooks';
 import { useTheme } from '../../hooks/useTheme';
+import { DETAIL_REFRESH_EVENT } from '../../hooks/DetailRefresh';
 import { DELETE_NEWS_ITEM } from '../../queries/newsItems';
 import { QUERY_TYPES } from '../../queries';
 import { ScreenName } from '../../types';
@@ -30,7 +31,7 @@ export const NewsItem = ({ data, navigation, readAloudControls, refetch, route }
   const { globalSettings } = useContext(SettingsContext);
   const { currentUserData, isLoggedIn } = useProfileContext();
   const { showImageRights, settings = {} } = globalSettings || {};
-  const { detailDateFormat } = settings?.news || {};
+  const { detailDateFormat, showShare } = settings?.news || {};
   const imageRightsPosition = showImageRights?.newsDetail?.imageRightsPosition;
 
   const {
@@ -49,7 +50,7 @@ export const NewsItem = ({ data, navigation, readAloudControls, refetch, route }
   const title = mainTitle || (!!contentBlocks && !!contentBlocks.length && contentBlocks[0].title);
   const rootRouteName = route.params?.rootRouteName ?? '';
   const headerTitle = route.params?.title ?? '';
-  const shareContent = route.params?.shareContent;
+  const shareContent = showShare === false ? undefined : route.params?.shareContent;
 
   // action to open source urls
   const openWebScreen = useOpenWebScreen(headerTitle, link, rootRouteName, shareContent);
@@ -78,7 +79,10 @@ export const NewsItem = ({ data, navigation, readAloudControls, refetch, route }
     awaitRefetchQueries: true,
     refetchQueries: ['NewsItems'],
     variables: { id: data.id },
-    onCompleted: () => navigation.goBack()
+    onCompleted: () => {
+      DeviceEventEmitter.emit(DETAIL_REFRESH_EVENT);
+      navigation.goBack();
+    }
   });
 
   useDetailRefresh(() => {

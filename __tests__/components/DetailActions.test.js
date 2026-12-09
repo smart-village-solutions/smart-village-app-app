@@ -1,7 +1,9 @@
 import React from 'react';
 import renderer from 'react-test-renderer';
 
+import { SettingsContext } from '../../src/SettingsProvider';
 import { DetailActions } from '../../src/components/detail/DetailActions';
+import { QUERY_TYPES } from '../../src/queries/types';
 
 jest.mock('../../src/components/bookmarks', () => ({
   BookmarkHeader: 'mock-bookmark-action'
@@ -43,18 +45,22 @@ const route = {
   key: 'detail-key',
   name: 'Detail',
   params: {
-    query: 'newsItem',
+    query: QUERY_TYPES.NEWS_ITEM,
     queryVariables: { id: '42' },
     shareContent: { message: 'Share me' },
     title: 'Nachricht'
   }
 };
 
-const renderDetailActions = (props = {}) => {
+const renderDetailActions = (props = {}, settings = {}) => {
   let tree;
 
   renderer.act(() => {
-    tree = renderer.create(<DetailActions route={route} {...props} />);
+    tree = renderer.create(
+      <SettingsContext.Provider value={{ globalSettings: { settings } }}>
+        <DetailActions route={route} {...props} />
+      </SettingsContext.Provider>
+    );
   });
 
   return tree;
@@ -103,6 +109,39 @@ describe('DetailActions', () => {
 
     expect(tree.root.findAllByType('mock-bookmark-action')).toHaveLength(1);
     expect(tree.root.findAllByType('mock-divider')).toHaveLength(0);
+    expect(tree.root.findAllByType('mock-share-action')).toHaveLength(0);
+  });
+
+  it.each([
+    [QUERY_TYPES.NEWS_ITEM, { news: { showShare: false } }, 0],
+    [QUERY_TYPES.EVENT_RECORD, { eventDetail: { showShare: false } }, 0],
+    [QUERY_TYPES.NEWS_ITEM, { eventDetail: { showShare: false } }, 1],
+    [QUERY_TYPES.EVENT_RECORD, { news: { showShare: false } }, 1],
+    [QUERY_TYPES.GENERIC_ITEM, { news: { showShare: false }, eventDetail: { showShare: false } }, 1]
+  ])('applies sharing settings to %s with %j', (query, settings, shareActionCount) => {
+    const tree = renderDetailActions(
+      { route: { ...route, params: { ...route.params, query } } },
+      settings
+    );
+
+    expect(tree.root.findAllByType('mock-bookmark-action')).toHaveLength(1);
+    expect(tree.root.findAllByType('mock-share-action')).toHaveLength(shareActionCount);
+    expect(tree.root.findAllByType('mock-divider')).toHaveLength(shareActionCount);
+  });
+
+  it('hides sharing derived from the loaded event when event sharing is disabled', () => {
+    const tree = renderDetailActions(
+      {
+        route: {
+          ...route,
+          params: { ...route.params, query: QUERY_TYPES.EVENT_RECORD, shareContent: undefined }
+        },
+        data: { id: '42', title: 'Stadtfest' }
+      },
+      { eventDetail: { showShare: false } }
+    );
+
+    expect(tree.root.findAllByType('mock-bookmark-action')).toHaveLength(1);
     expect(tree.root.findAllByType('mock-share-action')).toHaveLength(0);
   });
 

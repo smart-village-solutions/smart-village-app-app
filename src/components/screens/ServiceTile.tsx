@@ -1,8 +1,7 @@
 import { useNavigation, useRoute } from 'expo-router/react-navigation';
 import { StackNavigationProp } from 'expo-router/js-stack';
 import React, { ComponentProps, useCallback, useContext, useState } from 'react';
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
-import { EdgeInsets, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { TouchableOpacity, View } from 'react-native';
 
 import { AccessibilityContext } from '../../AccessibilityProvider';
 import { consts, Icon, IconSet, IconUrl, normalize } from '../../config';
@@ -11,6 +10,7 @@ import {
   resolveServiceTileIconSize,
   resolveServiceTileStyle
 } from '../../helpers';
+import { resolveServiceTileColumns } from '../../helpers/serviceTileLayout';
 import { IconLibrary } from '../../IconProvider';
 import { OrientationContext } from '../../OrientationProvider';
 import { Image } from '../Image';
@@ -44,23 +44,6 @@ export type TServiceTile = {
   tile?: string;
   tileSizeFactor?: number;
   title: string;
-};
-
-const resolveColumns = ({
-  item,
-  layoutColumns,
-  orientation
-}: {
-  item: TServiceTile;
-  layoutColumns: number;
-  orientation: string;
-}) => {
-  const itemColumns =
-    orientation === 'landscape' ? item?.numberOfTiles?.landscape : item?.numberOfTiles?.portrait;
-
-  if (typeof itemColumns === 'number' && itemColumns > 0) return itemColumns;
-
-  return layoutColumns;
 };
 
 const omitTileDimensionOverrides = (style: { [key: string]: any } = {}) => {
@@ -113,13 +96,17 @@ export const ServiceTile = ({
   const navigation = useNavigation<StackNavigationProp<any>>();
   const route = useRoute();
   const { textScaleMultiplier = 1 } = useContext(AccessibilityContext);
-  const { orientation, dimensions } = useContext(OrientationContext);
-  const safeAreaInsets = useSafeAreaInsets();
-  const columns = resolveColumns({ item, layoutColumns, orientation });
+  const { orientation } = useContext(OrientationContext);
+  const columns = resolveServiceTileColumns(
+    item.numberOfTiles,
+    orientation as 'portrait' | 'landscape',
+    layoutColumns
+  );
   const defaultColumns =
     orientation === 'landscape'
       ? DEFAULT_TILE_GRID_COLUMNS.landscape
       : DEFAULT_TILE_GRID_COLUMNS.portrait;
+  const [contentWidth, setContentWidth] = useState(0);
   const [isVisible, setIsVisible] = useState(item.isVisible ?? true);
   const onPress = useCallback(
     () =>
@@ -166,6 +153,10 @@ export const ServiceTile = ({
     })
   );
   const hasTileStyle = !!Object.keys(itemTileStyle).length || !!Object.keys(tileStyle).length;
+  const waitingForWidth = !!item.tile && contentWidth <= 0;
+  const inset = hasTileStyle ? 2 * normalize(1) : normalize(14) / 2;
+  const imageSize = Math.max(0, Math.min(contentWidth, (contentWidth - inset) * tileSizeFactor));
+  const bigTileContentStyle = !!item.tile && [styles.bigTileContent, { width: imageSize }];
   const serviceIconColor = normalizedIconStyle.color
     ? normalizedIconStyle.color
     : hasDiagonalGradientBackground
@@ -190,10 +181,21 @@ export const ServiceTile = ({
       gridGap={gridGap}
       hasTileStyle={hasTileStyle}
       orientation={orientation}
-      style={[normalizedTileStyle, isEditMode && styles.editableTile, styles.squareTile]}
+      style={[
+        normalizedTileStyle,
+        isEditMode && styles.editableTile,
+        styles.squareTile,
+        waitingForWidth && styles.unmeasured
+      ]}
+      accessibilityElementsHidden={waitingForWidth}
+      importantForAccessibility={waitingForWidth ? 'no-hide-descendants' : 'auto'}
     >
       <TouchableOpacity
         style={[hasTileStyle && styles.button]}
+        onLayout={
+          item.tile ? ({ nativeEvent: { layout } }) => setContentWidth(layout.width) : undefined
+        }
+        disabled={waitingForWidth}
         onPress={onPress}
         accessibilityLabel={
           item.accessibilityLabel
@@ -240,13 +242,8 @@ export const ServiceTile = ({
                 !!item.icon && {
                   height: serviceIconSize
                 },
-                !!item.tile &&
-                  stylesWithProps({
-                    columns,
-                    dimensions,
-                    safeAreaInsets,
-                    tileSizeFactor
-                  }).bigTile
+                bigTileContentStyle,
+                !!item.tile && { height: imageSize }
               ]}
               PlaceholderContent={null}
               resizeMode="contain"
@@ -265,16 +262,7 @@ export const ServiceTile = ({
               center
               accessibilityLabel={`(${item.title}) ${consts.a11yLabel.button}`}
               numberOfLines={itemNumberOfLines || numberOfLines}
-              style={[
-                normalizedFontStyle,
-                !!item.tile &&
-                  stylesWithProps({
-                    columns,
-                    dimensions,
-                    safeAreaInsets,
-                    tileSizeFactor
-                  }).bigTileTitle
-              ]}
+              style={[normalizedFontStyle, bigTileContentStyle]}
             >
               {item.title}
             </BoldText>
@@ -298,6 +286,10 @@ const createStyles = (colors) => ({
     flex: 1,
     marginBottom: 0,
     width: '100%'
+  },
+
+  bigTileContent: {
+    marginBottom: 0
   },
 
   squareTile: {
@@ -327,47 +319,11 @@ const createStyles = (colors) => ({
     top: normalize(2)
   },
 
+  unmeasured: {
+    opacity: 0
+  },
+
   invisible: {
     opacity: 0.2
   }
 });
-
-/* eslint-disable react-native/no-unused-styles */
-/* this works properly, we do not want that warning */
-const stylesWithProps = ({
-  columns,
-  dimensions,
-  safeAreaInsets,
-  tileSizeFactor = 1
-}: {
-  columns: number;
-  dimensions: { width: number; height: number };
-  safeAreaInsets: EdgeInsets;
-  tileSizeFactor?: number;
-}) => {
-  const containerPadding = normalize(14);
-  const safeColumns = Math.max(1, columns);
-  const availableWidth =
-    dimensions.width - safeAreaInsets.left - safeAreaInsets.right - 2 * containerPadding;
-
-  // calculate tile sizes based on live window dimensions, safe area insets and padding
-  const tileSize = Math.max(0, availableWidth) / safeColumns;
-  const computedBigTileSize = Math.min(
-    tileSize,
-    (tileSize - containerPadding / 2) * tileSizeFactor
-  );
-  const bigTileSize = Math.max(0, computedBigTileSize);
-
-  return StyleSheet.create({
-    bigTile: {
-      height: bigTileSize,
-      marginBottom: 0,
-      width: bigTileSize
-    },
-    bigTileTitle: {
-      marginBottom: 0,
-      width: bigTileSize
-    }
-  });
-};
-/* eslint-enable react-native/no-unused-styles */

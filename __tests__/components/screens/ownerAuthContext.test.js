@@ -1,7 +1,11 @@
 /* eslint-disable react/prop-types */
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
+import { DeviceEventEmitter } from 'react-native';
 
+import { SettingsContext } from '../../../src/SettingsProvider';
+import { useOpenWebScreen } from '../../../src/hooks';
+import { DETAIL_REFRESH_EVENT } from '../../../src/hooks/DetailRefresh';
 import { AUTH_MODE_USER, getApolloAuthContext } from '../../../src/graphqlAuth';
 import { EventRecord } from '../../../src/components/screens/EventRecord';
 import { NewsItem } from '../../../src/components/screens/NewsItem';
@@ -64,6 +68,7 @@ jest.mock('../../../src/helpers', () => ({
   filterGenericItems: jest.fn(() => true),
   getGenericItemMatomoName: jest.fn(() => 'noticeboard'),
   isTodayOrLater: jest.fn(() => true),
+  isValidGeoLocation: jest.fn(() => false),
   matomoTrackingString: jest.fn(() => 'tracking'),
   momentFormatUtcToLocal: jest.fn(() => ''),
   openLink: jest.fn(),
@@ -376,7 +381,7 @@ const renderComponent = async (component) => {
   });
 };
 
-describe('owner auth context for detail screen actions', () => {
+describe('content detail screen actions', () => {
   beforeEach(() => {
     jest.clearAllMocks();
 
@@ -397,9 +402,38 @@ describe('owner auth context for detail screen actions', () => {
     mockUseFocusEffect.mockImplementation(() => undefined);
   });
 
+  it.each([undefined, true, false])(
+    'applies the news sharing setting (%s) when opening the source in the in-app browser',
+    async (showShare) => {
+      const shareContent = { message: 'Share this news item' };
+      const url = 'https://example.com/news-1';
+
+      await renderComponent(
+        <SettingsContext.Provider value={{ globalSettings: { settings: { news: { showShare } } } }}>
+          <NewsItem
+            data={{ id: 'news-1', sourceUrl: { url } }}
+            navigation={navigation}
+            route={{ params: { title: 'News', rootRouteName: 'NewsItems', shareContent } }}
+          />
+        </SettingsContext.Provider>
+      );
+
+      expect(useOpenWebScreen).toHaveBeenCalledWith(
+        'News',
+        url,
+        'NewsItems',
+        showShare === false ? undefined : shareContent
+      );
+    }
+  );
+
   it('passes user auth context to owner delete mutations for content detail screens', async () => {
     await renderComponent(
-      <EventRecord data={{ id: 'event-1', dataProvider: { id: 'provider-1' } }} navigation={navigation} route={route} />
+      <EventRecord
+        data={{ id: 'event-1', dataProvider: { id: 'provider-1' } }}
+        navigation={navigation}
+        route={route}
+      />
     );
     await renderComponent(
       <NewsItem
@@ -443,6 +477,37 @@ describe('owner auth context for detail screen actions', () => {
       })
     );
   });
+
+  it.each([
+    [PointOfInterest, DELETE_POINT_OF_INTEREST],
+    [NewsItem, DELETE_NEWS_ITEM],
+    [EventRecord, DELETE_EVENT_RECORD],
+    [NoticeboardDetail, DELETE_GENERIC_ITEM]
+  ])(
+    'invalidates loaded overview rows before returning after successful deletion (%#)',
+    async (Component, mutation) => {
+      const emit = jest.spyOn(DeviceEventEmitter, 'emit');
+      const goBack = jest.fn(() => {
+        expect(emit).toHaveBeenCalledWith(DETAIL_REFRESH_EVENT);
+      });
+      try {
+        await renderComponent(
+          <Component
+            data={{ id: 'deleted' }}
+            navigation={{ ...navigation, goBack }}
+            route={route}
+          />
+        );
+        expect(emit).not.toHaveBeenCalledWith(DETAIL_REFRESH_EVENT);
+        const options = mockUseMutation.mock.calls.find(([query]) => query === mutation)[1];
+        act(() => options.onCompleted());
+        expect(emit).toHaveBeenCalledTimes(1);
+        expect(goBack).toHaveBeenCalledTimes(1);
+      } finally {
+        emit.mockRestore();
+      }
+    }
+  );
 
   it('passes user auth context only to noticeboard conversation hooks', async () => {
     await renderComponent(
