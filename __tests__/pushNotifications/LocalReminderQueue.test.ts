@@ -68,6 +68,32 @@ it('adopts existing requests, retains delayed native deliveries and retires over
   expect((await read()).entries).toEqual([{ source: 'event', ...upcoming }]);
 });
 
+it('does not recreate a delivered gift reminder when its local time moves west', async () => {
+  const originalTime = now - 60 * 60 * 1000;
+  const delivered = {
+    identifier: 'detmold-gift:child:12:0:' + originalTime,
+    content: {},
+    trigger: { type: 'date' }
+  } as unknown as NotificationRequest;
+  await reconcileReminderDates([], [delivered]);
+  await reconcileReminderDates([], []);
+
+  const westwardTime = now + 8 * 60 * 60 * 1000;
+  const reminders = [
+    { identifier: 'gift-series:child:12:0:' + westwardTime, when: westwardTime },
+    { identifier: 'gift-series:child:12:1:' + westwardTime, when: westwardTime },
+    { identifier: 'gift-series:other:12:0:' + westwardTime, when: westwardTime }
+  ];
+  await replaceReminderDates('gift', reminders);
+  expect((await read()).entries).toEqual(
+    reminders.slice(1).map((reminder) => ({ source: 'gift', ...reminder }))
+  );
+
+  jest.setSystemTime(now + 4 * 24 * 60 * 60 * 1000);
+  await reconcileReminderDates([], []);
+  expect((await read()).receipts).toEqual([]);
+});
+
 it('keeps the prior snapshot on a write error and retries the same change without duplicates', async () => {
   const old = { identifier: 'event-reminder:a', when: now + 1 };
   const moved = { ...old, when: now + 2 };

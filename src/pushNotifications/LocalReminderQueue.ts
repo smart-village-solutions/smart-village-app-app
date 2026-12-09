@@ -43,6 +43,17 @@ export const nativeReminderDate = ({
 const key = (entry: QueuedReminder) => JSON.stringify([entry.source, entry.identifier]);
 const occurrence = (entry: QueuedReminder) =>
   JSON.stringify([entry.source, entry.identifier, entry.when]);
+const deliveryKey = (entry: QueuedReminder) => {
+  if (entry.source !== 'gift') return occurrence(entry);
+  // The same gift occurrence can have a different timestamp after a time-zone change.
+  const [, childId, age, leadDays] = entry.identifier.split(':');
+  return JSON.stringify([entry.source, childId, age, leadDays]);
+};
+const giftReceiptRetentionMs = 3 * 24 * 60 * 60 * 1000;
+
+const keepsGiftReceipt = (entry: QueuedReminder, now: number) =>
+  entry.source === 'gift' && entry.when > now - giftReceiptRetentionMs;
+
 const validEntry = (entry: QueuedReminder) =>
   !!entry &&
   ['event', 'gift', 'waste'].includes(entry.source) &&
@@ -93,12 +104,12 @@ const saveQueue = async (raw: string | null, queue: Queue) => {
 // snapshot: moving one occurrence cannot overwrite a different one at the same time.
 export const replaceReminderDates = async (source: ReminderSource, dates: ReminderDate[]) => {
   const { raw, entries, receipts } = await readQueue();
-  const acknowledged = new Set(receipts.map(occurrence));
+  const acknowledged = new Set(receipts.map(deliveryKey));
   const retained = entries.filter((entry) => entry.source !== source);
   const updated = new Map<string, QueuedReminder>();
   for (const date of dates) {
     const entry = { source, identifier: date.identifier, when: date.when };
-    if (validEntry(entry) && !acknowledged.has(occurrence(entry)))
+    if (validEntry(entry) && !acknowledged.has(deliveryKey(entry)))
       updated.set(entry.identifier, entry);
   }
   const selected = [...updated.values()].sort(compareReminderDates);
@@ -128,7 +139,7 @@ export const reconcileReminderDates = async (
     .map(nativeReminderDate)
     .filter((entry): entry is QueuedReminder => !!entry && validEntry(entry));
   const acknowledged = new Map(
-    [...receipts, ...confirmations].map((entry) => [occurrence(entry), entry])
+    [...receipts, ...confirmations].map((entry) => [deliveryKey(entry), entry])
   );
   // A stale native request or a late callback must never replace a newer date for the same key.
   const previous = raw === null && recoverWasteDates ? await recoverWasteDates() : entries;
@@ -137,10 +148,14 @@ export const reconcileReminderDates = async (
   );
   const candidates = new Map([...pending, ...surviving].map((entry) => [key(entry), entry]));
   const outstanding = [...candidates.values()].filter(
-    (entry) => !acknowledged.has(occurrence(entry))
+    (entry) => !acknowledged.has(deliveryKey(entry))
   );
   const activeReceipts = [...acknowledged.values()].filter(
-    (entry) => !inventory || entry.when > now || pendingOccurrences.has(occurrence(entry))
+    (entry) =>
+      !inventory ||
+      entry.when > now ||
+      keepsGiftReceipt(entry, now) ||
+      pendingOccurrences.has(occurrence(entry))
   );
   await saveQueue(raw, { entries: outstanding, receipts: activeReceipts });
 };
