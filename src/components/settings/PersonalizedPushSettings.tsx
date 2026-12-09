@@ -12,6 +12,7 @@ import React, {
 import { AppState, DeviceEventEmitter, FlatList } from 'react-native';
 import { useQuery } from 'react-query';
 
+import { NetworkContext } from '../../NetworkProvider';
 import { ReactQueryClient } from '../../ReactQueryClient';
 import { SettingsContext } from '../../SettingsProvider';
 import { texts } from '../../config';
@@ -122,6 +123,8 @@ export const PersonalizedPushSettings = ({
   footer?: (notificationsAllowed: boolean) => React.ReactElement;
   showRemotePush?: boolean;
 }) => {
+  const { isConnected, isMainserverUp } = useContext(NetworkContext);
+  const online = !!isConnected && !!isMainserverUp;
   const { globalSettings } = useContext(SettingsContext);
   const { settings = {} } = globalSettings;
   const { personalizedPush = {}, settingsScreenListItemTitles = {} } = settings;
@@ -143,7 +146,7 @@ export const PersonalizedPushSettings = ({
   const notificationsAllowed = permission && systemPermission;
   const categoryToken = hasRemoteCategories && permission ? pushToken : null;
   const preferencesLoaded = !!categoryToken && preferencesToken === categoryToken;
-  const loadingPreferences = !!categoryToken && settledPreferencesToken !== categoryToken;
+  const loadingPreferences = online && !!categoryToken && settledPreferencesToken !== categoryToken;
   const operationInProgress = useRef(false);
   const [excludeCategoryIds, setExcludeCategoryIds] = useState<ExcludeMap>({});
 
@@ -217,7 +220,7 @@ export const PersonalizedPushSettings = ({
   }, [showPushToggle]);
 
   useEffect(() => {
-    if (!categoryToken) return;
+    if (!categoryToken || !online || preferencesLoaded) return;
     let revision = 0;
 
     const refresh = async () => {
@@ -245,7 +248,7 @@ export const PersonalizedPushSettings = ({
       ++revision;
       subscription?.remove();
     };
-  }, [categoryToken, configuredTags, hasEventReminders]);
+  }, [categoryToken, configuredTags, hasEventReminders, online, preferencesLoaded]);
 
   const selectedCategoryIds = useMemo(
     () => toCategoryPreferences(excludeCategoryIds),

@@ -3,6 +3,7 @@ import { AppState, DeviceEventEmitter, FlatList, View } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { useQuery } from 'react-query';
 
+import { NetworkContext } from '../../src/NetworkProvider';
 import { SettingsContext } from '../../src/SettingsProvider';
 import { addToStore, readFromStore, removeFromStore } from '../../src/helpers';
 import {
@@ -27,6 +28,12 @@ jest.mock('../../src/config', () => ({
       personalizedPush: { sectionTitle: 'News categories', eventSectionTitle: 'Event categories' }
     }
   }
+}));
+jest.mock('../../src/NetworkProvider', () => ({
+  NetworkContext: jest.requireActual('react').createContext({
+    isConnected: true,
+    isMainserverUp: true
+  })
 }));
 jest.mock('../../src/pushNotifications', () => ({
   addExcludeNotificationConfigurationOnServer: jest.fn(),
@@ -388,6 +395,28 @@ it('reloads exclusions when a background retry succeeds with the same token', as
   await act(async () => DeviceEventEmitter.emit(PUSH_NOTIFICATION_PREFERENCES_RESTORED_EVENT));
 
   expect(loadRegisteredPushPreferences).toHaveBeenLastCalledWith('token-a');
+  expect(toggle(1)).toMatchObject({ value: false, isDisabled: false });
+});
+
+it('reloads remote preferences after connectivity returns while the settings screen stays open', async () => {
+  const footer = () => <View />;
+  const screen = (online: boolean) => (
+    <NetworkContext.Provider value={{ isConnected: online, isMainserverUp: online }}>
+      <SettingsContext.Provider value={settings as never}>
+        <PersonalizedPushSettings footer={footer} />
+      </SettingsContext.Provider>
+    </NetworkContext.Provider>
+  );
+  jest.mocked(loadRegisteredPushPreferences).mockResolvedValueOnce(undefined);
+  await act(async () => {
+    tree = renderer.create(screen(true));
+  });
+  expect(toggle(1).isDisabled).toBe(true);
+
+  await act(async () => tree.update(screen(false)));
+  await act(async () => tree.update(screen(true)));
+
+  expect(loadRegisteredPushPreferences).toHaveBeenCalledTimes(2);
   expect(toggle(1)).toMatchObject({ value: false, isDisabled: false });
 });
 
