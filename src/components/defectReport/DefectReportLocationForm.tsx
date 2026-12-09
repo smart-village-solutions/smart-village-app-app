@@ -4,6 +4,7 @@ import { Platform, StyleSheet } from 'react-native';
 import Collapsible from 'react-native-collapsible';
 
 import { device, normalize, texts } from '../../config';
+import { requestLocationPermission } from '../../helpers/locationPermission';
 import { useLocationSettings } from '../../hooks';
 import { Button } from '../Button';
 import { LoadingSpinner } from '../LoadingSpinner';
@@ -42,7 +43,7 @@ export const DefectReportLocationForm = ({
     setLocationError(false);
 
     try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
+      const { status } = await requestLocationPermission();
       await setAndSyncLocationSettings({
         locationService: status === Location.PermissionStatus.GRANTED
       });

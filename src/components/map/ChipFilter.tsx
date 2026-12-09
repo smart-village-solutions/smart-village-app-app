@@ -146,6 +146,12 @@ export const ChipFilter = ({
             ? !!item.selected
             : activeCategoryIds.includes(item.id.toString());
           const foregroundColor = isActive ? colors.onPrimary : colors.text;
+          let chipIcon = null;
+          if (item.icon) {
+            chipIcon = React.cloneElement(item.icon, { color: foregroundColor });
+          } else if (item.iconName?.trim()) {
+            chipIcon = <IconUrl color={foregroundColor} fallback={null} iconName={item.iconName} />;
+          }
 
           return (
             <TouchableOpacity
@@ -163,11 +169,7 @@ export const ChipFilter = ({
                   index === filter?.length - 1 && styles.lastChip
                 ]}
               >
-                {item.icon ? (
-                  React.cloneElement(item.icon, { color: foregroundColor })
-                ) : item.iconName?.trim() ? (
-                  <IconUrl color={foregroundColor} fallback={null} iconName={item.iconName} />
-                ) : null}
+                {chipIcon}
                 <BoldText small style={[styles.category, isActive && styles.categoryActive]}>
                   {item.name}
                 </BoldText>

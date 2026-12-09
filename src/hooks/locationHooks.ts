@@ -5,13 +5,16 @@ import {
   LocationAccuracy,
   LocationObject,
   LocationPermissionResponse,
-  PermissionStatus,
-  requestForegroundPermissionsAsync
+  PermissionStatus
 } from 'expo-location';
 import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { AppState, Platform } from 'react-native';
+import { AppState, DeviceEventEmitter, Platform } from 'react-native';
 
 import { storageHelper } from '../helpers';
+import {
+  LOCATION_PERMISSION_CHANGED_EVENT,
+  requestLocationPermission
+} from '../helpers/locationPermission';
 import { resolveReferencePosition } from '../helpers/locationReference';
 import { SettingsContext } from '../SettingsProvider';
 import { LocationSettings } from '../types';
@@ -25,7 +28,7 @@ const LOCATION_TIMEOUT = 6000;
 const requestAndFetchPosition: RequestPermissionAndFetchFunction = async (
   setAndSyncLocationSettings: (arg: LocationSettings) => Promise<void>
 ) => {
-  const { status } = await requestForegroundPermissionsAsync();
+  const { status } = await requestLocationPermission();
 
   await setAndSyncLocationSettings({
     locationService: status === PermissionStatus.GRANTED
@@ -64,7 +67,7 @@ const requestAndFetchPosition: RequestPermissionAndFetchFunction = async (
 const requestAndFetchLastKnownPosition: RequestPermissionAndFetchFunction = async (
   setAndSyncLocationSettings: (arg: LocationSettings) => Promise<void>
 ) => {
-  const { status } = await requestForegroundPermissionsAsync();
+  const { status } = await requestLocationPermission();
 
   await setAndSyncLocationSettings({
     locationService: status === PermissionStatus.GRANTED
@@ -94,13 +97,21 @@ export const useSystemPermission = () => {
         // Keep the last confirmed permission when a temporary lookup fails.
       }
     };
+    const permissionSubscription = DeviceEventEmitter.addListener(
+      LOCATION_PERMISSION_CHANGED_EVENT,
+      (permission: LocationPermissionResponse) => {
+        latestRequest += 1;
+        setSystemPermission(permission);
+      }
+    );
     void refresh();
-    const subscription = AppState.addEventListener('change', (state) => {
+    const appStateSubscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') void refresh();
     });
     return () => {
       mounted = false;
-      subscription.remove();
+      appStateSubscription.remove();
+      permissionSubscription.remove();
     };
   }, []);
 

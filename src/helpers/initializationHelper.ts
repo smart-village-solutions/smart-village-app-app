@@ -3,6 +3,7 @@ import * as Location from 'expo-location';
 import { TERMS_AND_CONDITIONS_STORE_KEY } from '../OnboardingManager';
 import { handleSystemPermissions } from '../pushNotifications/PermissionHandling';
 
+import { requestLocationPermission } from './locationPermission';
 import { showMatomoAlert } from './matomoHelper';
 import { addToStore } from './storageHelper';
 
@@ -17,7 +18,7 @@ const initializeLocationServices = async () => {
   const { status } = await Location.getForegroundPermissionsAsync();
 
   if (status === Location.PermissionStatus.UNDETERMINED) {
-    await Location.requestForegroundPermissionsAsync();
+    await requestLocationPermission();
   }
 };
 

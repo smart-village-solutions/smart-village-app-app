@@ -42,7 +42,7 @@ const useVoucherAction = ({
       if (providerOffer) {
         void open();
       } else {
-        navigation && navigation.push(item.routeName, item.params);
+        navigation?.push(item.routeName, item.params);
       }
     }
   };

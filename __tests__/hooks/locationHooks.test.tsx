@@ -8,6 +8,7 @@ import React, { createContext } from 'react';
 import { AppState } from 'react-native';
 
 import { storageHelper } from '../../src/helpers';
+import { requestLocationPermission } from '../../src/helpers/locationPermission';
 import {
   useLocationSettings,
   usePosition,
@@ -137,6 +138,38 @@ test('a denied system permission enables the fallback without changing the saved
   expect(storageHelper.setLocationSettings).not.toHaveBeenCalled();
   (getForegroundPermissionsAsync as jest.Mock).mockResolvedValue({ status: 'granted' });
   await act(async () => onAppStateChange('active'));
+  expect(result.current.locationSettings.locationService).toBe(true);
+});
+
+test('an in-app grant reaches mounted consumers and supersedes a pending permission check', async () => {
+  const denied = { status: 'denied', canAskAgain: true };
+  (getForegroundPermissionsAsync as jest.Mock).mockResolvedValue(denied);
+  const { result, rerender } = renderHook(
+    () => ({ ...useLocationSettings(), systemPermission: useSystemPermission() }),
+    { wrapper }
+  );
+  await waitFor(() => expect(result.current.systemPermission).toEqual(denied));
+
+  let completePermissionCheck: (response: typeof denied) => void = () => undefined;
+  (getForegroundPermissionsAsync as jest.Mock).mockReturnValueOnce(
+    new Promise((resolve) => {
+      completePermissionCheck = resolve;
+    })
+  );
+  act(() => onAppStateChange('active'));
+
+  await act(async () => {
+    await requestLocationPermission();
+    await result.current.setAndSyncLocationSettings({ locationService: true });
+  });
+  settings = { ...settings, locationService: true };
+  rerender({});
+
+  expect(result.current.systemPermission?.status).toBe('granted');
+  expect(result.current.locationSettings.locationService).toBe(true);
+  expect(result.current.locationSettings.alternativePosition).toBe(alternative);
+  await act(async () => completePermissionCheck(denied));
+  expect(result.current.systemPermission?.status).toBe('granted');
   expect(result.current.locationSettings.locationService).toBe(true);
 });
 
