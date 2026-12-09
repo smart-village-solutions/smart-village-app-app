@@ -39,6 +39,15 @@ cd android
 ./gradlew :expo-changers:testDebugUnitTest
 ```
 
+The Expo-generated Android project locks the compile and runtime classpaths separately for the
+production and stage SDKs. After changing Android dependencies or upgrading Expo/React Native, regenerate and
+commit both locks from the generated Android project:
+
+```sh
+./gradlew :expo-changers:dependencies --write-locks --configure-on-demand -Pexpo.changers.environment=production
+./gradlew :expo-changers:dependencies --write-locks --configure-on-demand -Pexpo.changers.environment=stage
+```
+
 ## Registration recovery
 
 SDK activation and successful account creation are separate states. The iOS adapter persists a registration journal before dispatching signup. A known offline failure before dispatch remains retryable, including after restarting the app. An ambiguous response after dispatch, an existing identity, or an older activated installation must not cause automatic creation of a second account; the entry explains when provider support is required.

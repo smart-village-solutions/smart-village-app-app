@@ -9,6 +9,14 @@ if (!(changersEnvironment in ['stage', 'production'])) {
   throw new GradleException('Changers environment must be stage or production.')
 }
 def changersArtifact = changersEnvironment == 'production' ? 'sdk' : 'sdkstaging'
+dependencyLocking {
+  lockFile = file(changersEnvironment == 'production' ? 'gradle.lockfile' : 'gradle.stage.lockfile')
+}
+configurations.configureEach {
+  if (name.endsWith('CompileClasspath') || name.endsWith('RuntimeClasspath')) {
+    resolutionStrategy.activateDependencyLocking()
+  }
+}
 android {
   namespace 'expo.modules.changers'
   buildFeatures { buildConfig true }
