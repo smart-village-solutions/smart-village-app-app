@@ -99,6 +99,20 @@ export const getCategoryReminderTimestamp = (
   return rule.leadDays === 0 && !rule.time && occurrence.time ? when - 60 * 60 * 1000 : when;
 };
 
+export const newlyCoveredCategoryOccurrences = (
+  subscription: CategorySubscription,
+  coverageThrough: string,
+  now: number
+) => {
+  const previousEnd = categoryReminderCoverageEnd(subscription.sourceCoverageThrough);
+  const nextEnd = categoryReminderCoverageEnd(coverageThrough);
+  if (nextEnd <= previousEnd) return [];
+  return Object.entries(subscription.occurrences).filter(([, occurrence]) => {
+    const when = getCategoryReminderTimestamp(occurrence, subscription.rule);
+    return when >= previousEnd && when < nextEnd && when > now;
+  });
+};
+
 export const previewCategoryReminders = (
   occurrences: EventOccurrence[],
   rule: RelativeEventReminderRule,

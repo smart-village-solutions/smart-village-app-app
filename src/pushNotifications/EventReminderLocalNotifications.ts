@@ -17,6 +17,7 @@ import {
   buildReminderCandidates,
   categoryReminderCoverageEnd,
   getCategoryReminderTimestamp,
+  newlyCoveredCategoryOccurrences,
   rememberElapsedCategoryPlans
 } from '../helpers/eventReminderPlan';
 import {
@@ -598,14 +599,36 @@ export const pauseEventReminder = (occurrence: EventOccurrence, modes = allEvent
 export const pauseEventRemindersForEvent = (eventId: string, modes: EventReminderModes) =>
   pauseSingleEventReminders(({ occurrence }) => occurrence.eventId === eventId, modes);
 
+const discardUnconfirmedNewlyCovered = (
+  subscription: CategorySubscription,
+  newlyCovered: [string, EventOccurrence][],
+  records: EventReminderRecord[]
+) => {
+  if (!newlyCovered.length) return;
+  const confirmed = byOccurrenceKey(records);
+  for (const [key, cached] of newlyCovered) {
+    const occurrence = confirmed.get(key);
+    if (!occurrence || (occurrence.sourceUpdatedAt ?? 0) < (cached.sourceUpdatedAt ?? 0)) {
+      delete subscription.occurrences[key];
+    }
+  }
+};
+
 const mergeCategorySnapshot = (
   subscription: CategorySubscription,
-  snapshot: CategorySourceSnapshot
+  snapshot: CategorySourceSnapshot,
+  verifiedRecords: EventReminderRecord[] = []
 ) => {
   if ((subscription.syncedAt ?? 0) > snapshot.syncedAt) return;
 
-  const matched = snapshot.records.filter((record) =>
-    getEventReminderCategories(record).some(({ id }) => id === subscription.category.id)
+  const matchesCategory = (record: EventReminderRecord) =>
+    record.visible !== false &&
+    getEventReminderCategories(record).some(({ id }) => id === subscription.category.id);
+  const matched = snapshot.records.filter(matchesCategory);
+  const newlyCovered = newlyCoveredCategoryOccurrences(
+    subscription,
+    snapshot.coverageThrough,
+    Date.now()
   );
   for (const occurrence of matched.flatMap(getEventOccurrences)) {
     const key = eventOccurrenceKey(occurrence);
@@ -613,6 +636,11 @@ const mergeCategorySnapshot = (
     if (prior && (prior.sourceUpdatedAt ?? 0) > (occurrence.sourceUpdatedAt ?? 0)) continue;
     subscription.occurrences[key] = occurrence;
   }
+  // Extending coverage must not make unverified cached occurrences eligible for the first time.
+  discardUnconfirmedNewlyCovered(subscription, newlyCovered, [
+    ...matched,
+    ...verifiedRecords.filter(matchesCategory)
+  ]);
   subscription.syncStatus = 'synced';
   subscription.syncedAt = snapshot.syncedAt;
   subscription.sourceCoverageThrough = snapshot.coverageThrough;
@@ -633,7 +661,7 @@ export const applyEventCategorySourceResults = (
       if (subscription?.revision !== revision) continue;
       if (snapshot) {
         if ((subscription.syncedAt ?? 0) > snapshot.syncedAt) continue;
-        mergeCategorySnapshot(subscription, snapshot);
+        mergeCategorySnapshot(subscription, snapshot, verifiedRecords);
         records.push(...snapshot.records);
       } else subscription.syncStatus = 'failed';
       changed = true;

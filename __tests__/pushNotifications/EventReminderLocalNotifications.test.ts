@@ -541,6 +541,44 @@ describe('event reminders scheduling', () => {
     expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
   });
 
+  it('schedules cached occurrences entering coverage only when the category membership is confirmed', async () => {
+    const snapshot = eventSnapshot();
+    const [stillInCategory, removed, unverified] = ['e1', 'e2', 'e3'].map((id) => ({
+      ...snapshot.records[0],
+      id
+    }));
+    await saveEventCategorySubscription(
+      categories[0],
+      rule,
+      {
+        ...snapshot,
+        records: [stillInCategory, removed, unverified],
+        coverageThrough: '2026-11-16'
+      },
+      categoryOnly
+    );
+    const { subscriptions, categoryPlan } = await readEventReminderSettings();
+    expect(categoryPlan).toEqual({});
+    expect(Object.keys(subscriptions.a.occurrences)).toEqual(['e1:d1', 'e2:d1', 'e3:d1']);
+
+    await applyEventCategorySourceResults(
+      [
+        {
+          categoryId: 'a',
+          revision: subscriptions.a.revision,
+          snapshot: { ...snapshot, records: [], syncedAt: snapshot.syncedAt + 1 }
+        }
+      ],
+      categoryOnly,
+      [stillInCategory, { ...removed, categories: [] }]
+    );
+
+    expect([...native.keys()]).toEqual(['event-reminder:e1:d1']);
+    expect(Object.keys((await readEventReminderSettings()).subscriptions.a.occurrences)).toEqual([
+      'e1:d1'
+    ]);
+  });
+
   it('keeps a delayed category request and skips overlapping rules once it leaves the queue', async () => {
     await saveEventCategorySubscription(categories[0], rule, eventSnapshot());
     await saveEventCategorySubscription(categories[1], { ...rule, leadDays: 1 }, eventSnapshot());

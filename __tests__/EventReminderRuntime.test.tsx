@@ -41,15 +41,20 @@ jest.mock('../src/queries/eventReminderRecords', () => ({
   fetchEventReminderRecords: jest.fn()
 }));
 
-test('revalidates uncovered category plans blocked by capacity or permission before applying source results', async () => {
+test('revalidates pending plans and occurrences entering the expanded coverage window', async () => {
   const previousAppState = AppState.currentState;
   AppState.currentState = 'active';
   try {
-    const occurrences = ['capacity', 'permission'].map((status) => ({
-      eventId: status,
+    const occurrences = [
+      ['capacity', '2099-06-15'],
+      ['permission', '2099-06-15'],
+      ['newly-covered', '2099-06-18'],
+      ['beyond-coverage', '2099-06-30']
+    ].map(([eventId, date]) => ({
+      eventId,
       occurrenceId: 'date',
-      title: status,
-      date: '2099-06-15',
+      title: eventId,
+      date,
       time: '20:00'
     }));
     const states = ['capacity', 'permission'] as const;
@@ -61,6 +66,7 @@ test('revalidates uncovered category plans blocked by capacity or permission bef
           rule: { kind: 'relative', leadDays: 3 },
           revision: 1,
           syncStatus: 'synced',
+          sourceCoverageThrough: '2099-06-14',
           occurrences: Object.fromEntries(
             occurrences.map((occurrence) => [occurrence.eventId, occurrence])
           )
@@ -77,7 +83,7 @@ test('revalidates uncovered category plans blocked by capacity or permission bef
       revision: 1
     };
     const snapshot = { records: [], coverageThrough: '2099-06-20', syncedAt: 2 };
-    const records = occurrences.map(({ eventId: id, title }) => ({
+    const records = occurrences.slice(0, 3).map(({ eventId: id, title }) => ({
       id,
       title,
       categories: [],
@@ -96,7 +102,11 @@ test('revalidates uncovered category plans blocked by capacity or permission bef
         records
       )
     );
-    expect(fetchEventReminderRecords).toHaveBeenCalledWith(['capacity', 'permission']);
+    expect(fetchEventReminderRecords).toHaveBeenCalledWith([
+      'capacity',
+      'permission',
+      'newly-covered'
+    ]);
   } finally {
     AppState.currentState = previousAppState;
   }

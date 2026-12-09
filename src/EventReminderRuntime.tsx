@@ -5,7 +5,8 @@ import { AppState, DeviceEventEmitter } from 'react-native';
 import {
   CategorySourceResult,
   EventReminderModes,
-  EventReminderSettingsState
+  EventReminderSettingsState,
+  newlyCoveredCategoryOccurrences
 } from './helpers/eventReminderPlan';
 import { forEachSequential } from './helpers/forEachSequential';
 import { NetworkContext } from './NetworkProvider';
@@ -30,7 +31,7 @@ import {
 } from './queries/eventReminderRecords';
 
 const eventIdsToVerify = (
-  { singles, categoryPlan }: EventReminderSettingsState,
+  { singles, categoryPlan, subscriptions }: EventReminderSettingsState,
   results: CategorySourceResult[],
   { singleEnabled, categoryEnabled }: EventReminderModes
 ) => {
@@ -44,6 +45,18 @@ const eventIdsToVerify = (
   );
   for (const { occurrence } of Object.values(categoryEnabled ? categoryPlan : {})) {
     if (!coveredIds.has(occurrence.eventId)) ids.add(occurrence.eventId);
+  }
+  const now = Date.now();
+  for (const { categoryId, snapshot } of results) {
+    if (!snapshot) continue;
+    const categoryIds = new Set(snapshot.records.map(({ id }) => String(id)));
+    for (const [, occurrence] of newlyCoveredCategoryOccurrences(
+      subscriptions[categoryId],
+      snapshot.coverageThrough,
+      now
+    )) {
+      if (!categoryIds.has(occurrence.eventId)) ids.add(occurrence.eventId);
+    }
   }
   return [...ids];
 };
