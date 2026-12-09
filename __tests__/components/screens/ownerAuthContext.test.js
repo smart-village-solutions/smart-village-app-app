@@ -3,6 +3,8 @@ import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { DeviceEventEmitter } from 'react-native';
 
+import { SettingsContext } from '../../../src/SettingsProvider';
+import { useOpenWebScreen } from '../../../src/hooks';
 import { DETAIL_REFRESH_EVENT } from '../../../src/hooks/DetailRefresh';
 import { AUTH_MODE_USER, getApolloAuthContext } from '../../../src/graphqlAuth';
 import { EventRecord } from '../../../src/components/screens/EventRecord';
@@ -381,7 +383,7 @@ const renderComponent = async (component) => {
   });
 };
 
-describe('owner auth context for detail screen actions', () => {
+describe('content detail screen actions', () => {
   beforeEach(() => {
     jest.clearAllMocks();
 
@@ -401,6 +403,31 @@ describe('owner auth context for detail screen actions', () => {
     });
     mockUseFocusEffect.mockImplementation(() => undefined);
   });
+
+  it.each([undefined, true, false])(
+    'applies the news sharing setting (%s) when opening the source in the in-app browser',
+    async (showShare) => {
+      const shareContent = { message: 'Share this news item' };
+      const url = 'https://example.com/news-1';
+
+      await renderComponent(
+        <SettingsContext.Provider value={{ globalSettings: { settings: { news: { showShare } } } }}>
+          <NewsItem
+            data={{ id: 'news-1', sourceUrl: { url } }}
+            navigation={navigation}
+            route={{ params: { title: 'News', rootRouteName: 'NewsItems', shareContent } }}
+          />
+        </SettingsContext.Provider>
+      );
+
+      expect(useOpenWebScreen).toHaveBeenCalledWith(
+        'News',
+        url,
+        'NewsItems',
+        showShare === false ? undefined : shareContent
+      );
+    }
+  );
 
   it('passes user auth context to owner delete mutations for content detail screens', async () => {
     await renderComponent(
