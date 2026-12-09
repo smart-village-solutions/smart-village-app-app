@@ -13,9 +13,15 @@ import { HEADER_RIGHT_ICON_SIZE } from '../headerIconConfig';
 
 import { ConfiguredBookmarkIcon } from './BookmarkIcon';
 
+export type BookmarkPress = (
+  isBookmarked: boolean,
+  setBookmarked: (bookmarked: boolean, syncPushAssignment?: boolean) => Promise<void>
+) => void;
+
 type Props = {
   buttonStyle?: StyleProp<ViewStyle>;
   label?: string;
+  onBookmarkPress?: BookmarkPress;
   route: RouteProp<Record<string, BookmarkRouteParams | undefined>, string>;
   style?: StyleProp<ViewStyle>;
   suffix?: number | string;
@@ -39,6 +45,7 @@ const getIconColor = (label: string | undefined, colors: ReturnType<typeof useTh
 export const BookmarkHeader = ({
   buttonStyle,
   label,
+  onBookmarkPress,
   route,
   style,
   suffix: suffixOverride
@@ -55,14 +62,24 @@ export const BookmarkHeader = ({
 
   const isBookmarked = useBookmarkedStatus(query, id, suffix);
 
-  const onPress = useCallback(() => {
-    toggleBookmark(query, id, suffix);
-    togglePushDeviceAssignment(
-      id,
-      query.charAt(0).toUpperCase() + query.slice(1), // convert first character to uppercase
-      isBookmarked ? 'DELETE' : 'POST'
-    );
-  }, [id, isBookmarked, query, suffix, toggleBookmark]);
+  const setBookmarked = useCallback(
+    async (bookmarked: boolean, syncPushAssignment = true) => {
+      await toggleBookmark(query, id, suffix, bookmarked);
+      if (syncPushAssignment) {
+        void togglePushDeviceAssignment(
+          id,
+          query.charAt(0).toUpperCase() + query.slice(1),
+          bookmarked ? 'POST' : 'DELETE'
+        );
+      }
+    },
+    [id, query, suffix, toggleBookmark]
+  );
+
+  const onPress = () => {
+    if (onBookmarkPress) onBookmarkPress(isBookmarked, setBookmarked);
+    else void setBookmarked(!isBookmarked);
+  };
 
   if (!(bookmarkable && query && id)) {
     return null;
