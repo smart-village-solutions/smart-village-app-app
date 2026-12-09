@@ -20,6 +20,7 @@ import {
 } from '../helpers';
 import { useRenderItem } from '../hooks';
 import { getQuery, QUERY_TYPES } from '../queries';
+import { useReadAloudScrollContentContainerStyle } from '../ReadAloudAvailabilityProvider';
 import { ReactQueryClient } from '../ReactQueryClient';
 import { SettingsContext } from '../SettingsProvider';
 import { useThemeStyles } from '../hooks/useThemeStyles';
@@ -50,6 +51,7 @@ export const SearchScreen = ({ navigation }) => {
   } = searchSettings;
   const searchTexts = { ...texts.search, ...searchSettingsTexts };
   const flashListRef = useRef();
+  const listContentContainerStyle = useReadAloudScrollContentContainerStyle();
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const debounceTimeoutRef = useRef(null);
@@ -227,6 +229,7 @@ export const SearchScreen = ({ navigation }) => {
           value={search}
         />
         <FlashList
+          contentContainerStyle={listContentContainerStyle}
           data={sectionedData}
           estimatedItemSize={MAX_INITIAL_NUM_TO_RENDER}
           ItemSeparatorComponent={null}

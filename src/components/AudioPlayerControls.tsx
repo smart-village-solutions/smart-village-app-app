@@ -43,9 +43,11 @@ const openAudioSource = (source: NonNullable<AudioTrack['source']>) => {
 
   navigationRef.navigate(rootRoute, {
     params: {
+      bookmarkable: source.bookmarkable,
       query: source.query,
       queryVariables: { id: source.id },
       rootRouteName: source.rootRouteName,
+      suffix: source.suffix,
       title: source.title
     },
     screen: ScreenName.Detail
@@ -110,10 +112,11 @@ export const AudioPlayerControls = ({ track }: { track: AudioTrack }) => {
     currentTrack?.source?.id === track.source?.id &&
     currentTrack?.source?.query === track.source?.query;
   const title = track.title.trim().toLowerCase() === 'audio' ? 'Anhören' : track.title;
+  const actionLabel = isCurrentTrack ? 'Audioplayer öffnen' : 'Audio abspielen';
 
   return (
     <Pressable
-      accessibilityLabel={isCurrentTrack ? 'Audioplayer öffnen' : 'Audio abspielen'}
+      accessibilityLabel={`${actionLabel}: ${title}`}
       accessibilityRole="button"
       onPress={() => {
         if (!isCurrentTrack) void play(track);

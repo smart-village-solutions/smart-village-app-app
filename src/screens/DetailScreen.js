@@ -233,10 +233,12 @@ export const DetailScreen = ({ navigation, route }) => {
 
   return (
     <AudioTrackSourceProvider
+      bookmarkable={route.params?.bookmarkable}
       id={String(queryVariables.id)}
       imageUrl={imageUrl}
       query={query}
       rootRouteName={route.params?.rootRouteName}
+      suffix={route.params?.suffix}
       title={title}
     >
       <SafeAreaViewFlex>

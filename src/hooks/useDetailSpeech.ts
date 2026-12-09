@@ -101,6 +101,7 @@ export const useDetailSpeech = (items: DetailSpeechItem[], enabled = true, speec
   const pauseAudio = useOptionalAudioPlayback()?.pauseForReadAloud;
   const queue = useMemo(() => (enabled ? buildQueue(items) : []), [enabled, items]);
   const queueKey = useMemo(() => items.map((item) => `${item.id}:${item.text}`).join('|'), [items]);
+  const previousQueueKeyRef = useRef(queueKey);
   const generationRef = useRef(0);
   const activeChunkIndexRef = useRef(0);
   const activeChunkResumeOffsetRef = useRef(0);
@@ -360,13 +361,12 @@ export const useDetailSpeech = (items: DetailSpeechItem[], enabled = true, speec
   }, [isPaused, isSpeaking, queue.length]);
 
   useEffect(() => {
-    return () => {
-      generationRef.current += 1;
-      pausedByUserRef.current = true;
-      speechRequestedRef.current = false;
-      void stopNativeSpeech();
-    };
-  }, [queueKey]);
+    if (previousQueueKeyRef.current === queueKey) return;
+
+    previousQueueKeyRef.current = queueKey;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void stop();
+  }, [queueKey, stop]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {

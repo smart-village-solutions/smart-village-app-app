@@ -13,9 +13,11 @@ import {
 } from '../../components';
 import { normalize, texts } from '../../config';
 import { QUERY_TYPES } from '../../queries';
+import { useReadAloudScrollContentContainerStyle } from '../../ReadAloudAvailabilityProvider';
 
 export const ProfileCreateContentFormScreen = ({ route }: StackScreenProps<any>) => {
   const scrollViewRef = useRef<ScrollView>(null);
+  const scrollContentContainerStyle = useReadAloudScrollContentContainerStyle(styles.paddingBottom);
   const query = route.params?.query;
   const headlineInfo = route.params?.headlineInfo;
   const initialData = route.params?.initialData;
@@ -43,7 +45,7 @@ export const ProfileCreateContentFormScreen = ({ route }: StackScreenProps<any>)
         <ScrollView
           ref={scrollViewRef}
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={styles.paddingBottom}
+          contentContainerStyle={scrollContentContainerStyle}
         >
           {!!headlineInfo && (
             <Wrapper>

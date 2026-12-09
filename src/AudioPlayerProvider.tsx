@@ -13,26 +13,30 @@ import React, {
 import { useAudioPlayerSettings } from './AudioPlayerSettings';
 
 export type AudioTrackSource = {
+  bookmarkable?: boolean;
   id: string;
   imageUrl?: string;
   query?: string;
   rootRouteName?: string;
+  suffix?: number | string;
   title: string;
 };
 
 export const AudioTrackSourceContext = createContext<AudioTrackSource | null>(null);
 
 export const AudioTrackSourceProvider = ({
+  bookmarkable,
   children,
   id,
   imageUrl,
   query,
   rootRouteName,
+  suffix,
   title
 }: React.PropsWithChildren<AudioTrackSource>) => {
   const source = useMemo(
-    () => ({ id, imageUrl, query, rootRouteName, title }),
-    [id, imageUrl, query, rootRouteName, title]
+    () => ({ bookmarkable, id, imageUrl, query, rootRouteName, suffix, title }),
+    [bookmarkable, id, imageUrl, query, rootRouteName, suffix, title]
   );
 
   return (

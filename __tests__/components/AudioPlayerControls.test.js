@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-var-requires, react/prop-types */
-import React, { useEffect } from 'react';
+import React, { useContext, useEffect } from 'react';
 import { act, fireEvent, render, renderHook, waitFor } from '@testing-library/react-native';
 import { setAudioModeAsync } from 'expo-audio';
 
@@ -67,7 +67,12 @@ jest.mock('../../src/components/Text', () => {
   return { RegularText: ({ children, ...props }) => <Text {...props}>{children}</Text> };
 });
 
-import { AudioPlayerProvider, useAudioPlayback } from '../../src/AudioPlayerProvider';
+import {
+  AudioPlayerProvider,
+  AudioTrackSourceContext,
+  AudioTrackSourceProvider,
+  useAudioPlayback
+} from '../../src/AudioPlayerProvider';
 import {
   AudioPlayerControls,
   FloatingAudioControls,
@@ -109,7 +114,7 @@ describe('AudioPlayerControls', () => {
       </AudioPlayerProvider>
     );
 
-    fireEvent.press(tree.getByLabelText('Audio abspielen'));
+    fireEvent.press(tree.getByLabelText(/^Audio abspielen: /));
     await waitFor(() => expect(tree.getByLabelText('Zur Tour')).toBeTruthy());
     expect(mockPlayer.setActiveForLockScreen).toHaveBeenCalledWith(
       true,
@@ -155,7 +160,7 @@ describe('AudioPlayerControls', () => {
       </AudioPlayerProvider>
     );
 
-    fireEvent.press(tree.getByLabelText('Audio abspielen'));
+    fireEvent.press(tree.getByLabelText(/^Audio abspielen: /));
     await waitFor(() => expect(tree.getByLabelText('Zum Ort')).toBeTruthy());
     fireEvent.press(tree.getByLabelText('Zum Ort'));
 
@@ -170,6 +175,59 @@ describe('AudioPlayerControls', () => {
     });
   });
 
+  it('reopens news with its original bookmark options', async () => {
+    const NewsAudio = () => {
+      const source = useContext(AudioTrackSourceContext);
+      return (
+        <AudioPlayerControls
+          track={{ source, title: 'Interview', url: 'https://example.org/news.mp3' }}
+        />
+      );
+    };
+    const tree = render(
+      <AudioPlayerProvider>
+        <AudioTrackSourceProvider
+          bookmarkable={false}
+          id="42"
+          query="newsItem"
+          rootRouteName="NewsItems"
+          suffix="custom-category"
+          title="Nachricht"
+        >
+          <NewsAudio />
+        </AudioTrackSourceProvider>
+        <FloatingAudioControls onCollapse={jest.fn()} />
+      </AudioPlayerProvider>
+    );
+
+    fireEvent.press(tree.getByLabelText('Audio abspielen: Interview'));
+    fireEvent.press(await tree.findByLabelText('Zur Nachricht'));
+
+    expect(mockNavigate).toHaveBeenCalledWith('Stack0', {
+      params: {
+        bookmarkable: false,
+        query: 'newsItem',
+        queryVariables: { id: '42' },
+        rootRouteName: 'NewsItems',
+        suffix: 'custom-category',
+        title: 'Nachricht'
+      },
+      screen: 'Detail'
+    });
+  });
+
+  it('announces each recording title alongside its playback action', () => {
+    const tree = render(
+      <AudioPlayerProvider>
+        <AudioPlayerControls track={{ title: 'Interview', url: 'https://example.org/one.mp3' }} />
+        <AudioPlayerControls track={{ title: 'Bericht', url: 'https://example.org/two.mp3' }} />
+      </AudioPlayerProvider>
+    );
+
+    expect(tree.getByRole('button', { name: 'Audio abspielen: Interview' })).toBeTruthy();
+    expect(tree.getByRole('button', { name: 'Audio abspielen: Bericht' })).toBeTruthy();
+  });
+
   it('starts MP3 from a compact detail action and keeps one floating control after navigation', async () => {
     const track = { title: 'Stadtrundgang', url: 'https://example.org/tour.mp3' };
     const tree = render(
@@ -180,7 +238,7 @@ describe('AudioPlayerControls', () => {
     );
 
     expect(tree.getByText('Stadtrundgang')).toBeTruthy();
-    fireEvent.press(tree.getByLabelText('Audio abspielen'));
+    fireEvent.press(tree.getByLabelText(/^Audio abspielen: /));
 
     await waitFor(() => expect(mockPlayer.play).toHaveBeenCalledTimes(1));
     expect(mockPlayer.replace).toHaveBeenCalledWith({ uri: track.url });
@@ -192,7 +250,7 @@ describe('AudioPlayerControls', () => {
     expect(mockPlayer.play.mock.invocationCallOrder[0]).toBeLessThan(
       mockPlayer.setActiveForLockScreen.mock.invocationCallOrder[0]
     );
-    expect(tree.getByLabelText('Audioplayer öffnen')).toBeTruthy();
+    expect(tree.getByLabelText('Audioplayer öffnen: Stadtrundgang')).toBeTruthy();
     expect(tree.getByLabelText('Audio fortsetzen')).toBeTruthy();
 
     tree.rerender(
@@ -214,7 +272,7 @@ describe('AudioPlayerControls', () => {
       </AudioPlayerProvider>
     );
 
-    fireEvent.press(tree.getByLabelText('Audio abspielen'));
+    fireEvent.press(tree.getByLabelText(/^Audio abspielen: /));
     await waitFor(() => expect(mockPlayer.play).toHaveBeenCalledTimes(1));
     fireEvent.press(tree.getByLabelText('10 Sekunden zurück'));
     await waitFor(() => expect(mockPlayer.seekTo).toHaveBeenCalledWith(15));
@@ -257,7 +315,7 @@ describe('AudioPlayerControls', () => {
     );
 
     expect(tree.getByText('Audioguide')).toBeTruthy();
-    fireEvent.press(tree.getByLabelText('Audio abspielen'));
+    fireEvent.press(tree.getByLabelText(/^Audio abspielen: /));
     await waitFor(() => expect(mockPlayer.play).toHaveBeenCalledTimes(1));
     expect(tree.queryByLabelText('10 Sekunden zurück')).toBeNull();
     expect(tree.queryByLabelText('Wiedergabegeschwindigkeit 1x')).toBeNull();
@@ -286,7 +344,7 @@ describe('AudioPlayerControls', () => {
       </AudioPlayerProvider>
     );
 
-    fireEvent.press(tree.getByLabelText('Audio abspielen'));
+    fireEvent.press(tree.getByLabelText(/^Audio abspielen: /));
     await waitFor(() => expect(mockPlayer.play).toHaveBeenCalledTimes(1));
     expect(mockPlayer.setActiveForLockScreen).toHaveBeenCalledWith(
       true,
@@ -306,7 +364,7 @@ describe('AudioPlayerControls', () => {
       </AudioPlayerProvider>
     );
 
-    fireEvent.press(tree.getByLabelText('Audio abspielen'));
+    fireEvent.press(tree.getByLabelText(/^Audio abspielen: /));
     await waitFor(() =>
       expect(mockPlayer.updateLockScreenMetadata).toHaveBeenCalledWith({
         title: 'Audio',
@@ -329,7 +387,7 @@ describe('AudioPlayerControls', () => {
       </AudioPlayerProvider>
     );
 
-    fireEvent.press(tree.getByLabelText('Audio abspielen'));
+    fireEvent.press(tree.getByLabelText(/^Audio abspielen: /));
     await waitFor(() =>
       expect(mockPlayer.setActiveForLockScreen).toHaveBeenCalledWith(
         true,
@@ -396,7 +454,7 @@ describe('AudioPlayerControls', () => {
       </AudioPlayerProvider>
     );
 
-    fireEvent.press(tree.getByLabelText('Audio abspielen'));
+    fireEvent.press(tree.getByLabelText(/^Audio abspielen: /));
     await waitFor(() => expect(mockPlayer.play).toHaveBeenCalledTimes(1));
     expect(pauseSpeech).toHaveBeenCalledTimes(1);
     expect(pauseSpeech.mock.invocationCallOrder[0]).toBeLessThan(
