@@ -138,6 +138,25 @@ it('honors the Android default channel independently of OS permission', async ()
   }
 });
 
+it.each([9, 11])(
+  'keeps only the current birthday request when the campaign hour is %s',
+  async (hour) => {
+    await addGiftSeries('Ada', '2008-06-15');
+    const birthdayRequests = () =>
+      [...mockPending.values()].filter(({ identifier }) => identifier.includes(':18:0:'));
+    const [original] = birthdayRequests();
+    expect(original.trigger.date).toEqual(new Date(2026, 5, 15, 9));
+
+    jest.setSystemTime(new Date(2026, 5, 15, 10));
+    configureGiftSeries({ ...defaultGiftSeriesConfig, hour });
+    expect((await refreshGiftSeries()).status).toBe('ready');
+
+    expect(birthdayRequests()).toHaveLength(1);
+    expect(birthdayRequests()[0].trigger.date).toEqual(new Date(2026, 5, 15, hour));
+    expect(mockPending.has(original.identifier)).toBe(hour === 9);
+  }
+);
+
 it('removes orphaned gift requests after a local reset while preserving unrelated requests', async () => {
   await addGiftSeries('Ada', '2008-06-15');
   await AsyncStorage.clear();

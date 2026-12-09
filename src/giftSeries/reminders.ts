@@ -21,7 +21,7 @@ import {
   GiftReminderTiming,
   GiftSeries,
   giftNotificationPlan,
-  giftReminderDays,
+  matchesGiftReminderTime,
   nextBirthday,
   parseBirthDate
 } from './plan';
@@ -101,16 +101,20 @@ const pendingGiftDeliveries = (
 ) => {
   // Android can still be holding an inexact alarm after its due time.
   const delayed: ReturnType<typeof giftNotificationPlan> = [];
-  const daysByChild = new Map(
-    children.map((child) => [child.id, giftReminderDays(child.timing, config)])
-  );
+  const childrenById = new Map(children.map((child) => [child.id, child]));
   for (const request of ours) {
     const date = nativeReminderDate(request);
-    const [, childId, , leadDays] = request.identifier.split(':');
+    const [, childId, age, leadDays] = request.identifier.split(':');
+    const child = childrenById.get(childId);
     if (
+      child &&
       date &&
       date.when <= now.getTime() &&
-      daysByChild.get(childId)?.includes(Number(leadDays)) &&
+      matchesGiftReminderTime(
+        child,
+        { age: Number(age), leadDays: Number(leadDays), when: date.when },
+        config
+      ) &&
       request.content.title != null &&
       request.content.body != null
     ) {

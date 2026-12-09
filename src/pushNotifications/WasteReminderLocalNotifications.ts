@@ -159,10 +159,9 @@ const applyWasteBatch = async (
   const retained = requests.map((request) => {
     const old = reusable.get(request.content.data.reminderKey);
     if (
-      !old?.content ||
+      old?.trigger.date !== request.trigger.date.getTime() ||
       old.content.body !== request.content.body ||
-      old.content.title !== request.content.title ||
-      old.trigger.date !== request.trigger.date.getTime()
+      old.content.title !== request.content.title
     )
       return;
     undo.backups.delete(old.identifier);

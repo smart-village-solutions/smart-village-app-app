@@ -47,6 +47,19 @@ export const giftReminderDays = (
   return advance > 0 && timing?.onBirthday !== false ? [advance, 0] : [advance];
 };
 
+export const matchesGiftReminderTime = (
+  child: GiftSeries,
+  { age, leadDays, when }: { age: number; leadDays: number; when: number },
+  config: GiftSeriesConfig
+) => {
+  if (!Number.isInteger(age) || age < child.firstGiftAge || age > config.maxAge) return false;
+  if ((age - child.firstGiftAge) % config.intervalYears !== 0) return false;
+  if (!giftReminderDays(child.timing, config).includes(leadDays)) return false;
+  return (
+    birthdayAt(child.birthDate, age, config.hour).subtract(leadDays, 'days').valueOf() === when
+  );
+};
+
 export const giftNotificationPlan = (
   child: GiftSeries,
   now: Date,

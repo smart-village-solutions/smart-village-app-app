@@ -297,9 +297,9 @@ export const loadRegisteredPushPreferences = (token: string) =>
     return readAndRestorePushPreferences(token, backup, true);
   });
 
-const restorePendingPushPreferences = async (token: string) => {
+const restorePendingPushPreferences = async (token: string, justRegistered = false) => {
   const backup = await readFromStore(PERSONALIZED_PUSH_SETTINGS);
-  if (!Array.isArray(backup) && !isExcludeMap(backup)) return true;
+  if (justRegistered && !Array.isArray(backup) && !isExcludeMap(backup)) return true;
   return !!(await readAndRestorePushPreferences(token, backup, false));
 };
 
@@ -310,7 +310,7 @@ const registerAndRestorePushPreferences = async (storedToken: string | null) => 
   const token = await registerForPushNotificationsAsync();
   if (!(await getInAppPermission())) return false;
   if (!(await handleIncomingToken(token, false))) return false;
-  return restorePendingPushPreferences(token);
+  return restorePendingPushPreferences(token, true);
 };
 
 export const syncInAppPushRegistration = () =>

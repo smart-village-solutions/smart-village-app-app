@@ -542,6 +542,25 @@ describe('push preferences with local event reminders', () => {
     expect(handleIncomingToken).not.toHaveBeenCalled();
   });
 
+  it('verifies a stored token even without a local preference backup', async () => {
+    permission = true;
+    jest.mocked(getPushTokenFromStorage).mockResolvedValue('stored-token');
+    jest
+      .mocked(getExcludeNotificationConfigurationFromServer)
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({});
+    jest.mocked(registerPushDeviceOnServer).mockResolvedValue(true);
+
+    await expect(syncInAppPushRegistration()).resolves.toBe(false);
+    expect(registerPushDeviceOnServer).not.toHaveBeenCalled();
+
+    await expect(syncInAppPushRegistration()).resolves.toBe(true);
+    expect(registerPushDeviceOnServer).toHaveBeenCalledWith('stored-token', false);
+    expect(addExcludeNotificationConfigurationOnServer).not.toHaveBeenCalled();
+    expect(removeFromStore).not.toHaveBeenCalled();
+  });
+
   it('does not register a token received after local consent was revoked', async () => {
     let finishToken: ((value: { data: string }) => void) | undefined;
     (Notifications.getExpoPushTokenAsync as jest.Mock).mockImplementationOnce(
