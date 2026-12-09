@@ -26,20 +26,25 @@ const navigationTarget = {
   params: { title: 'Abfallkalender' }
 };
 
-const settingsValue = (navigation: string, pushNotifications: boolean) => ({
+const settingsValue = (
+  navigation: string,
+  pushNotifications: boolean,
+  giftSeriesEnabled = false
+) => ({
   ...initialContext,
   globalSettings: {
     ...initialContext.globalSettings,
     navigation,
     settings: {
       ...initialContext.globalSettings.settings,
-      pushNotifications
+      pushNotifications,
+      giftSeries: { enabled: giftSeriesEnabled }
     }
   }
 });
 
-const runtime = (navigation: string, pushNotifications: boolean) => (
-  <SettingsContext.Provider value={settingsValue(navigation, pushNotifications)}>
+const runtime = (navigation: string, pushNotifications: boolean, giftSeriesEnabled = false) => (
+  <SettingsContext.Provider value={settingsValue(navigation, pushNotifications, giftSeriesEnabled)}>
     <WasteReminderRuntime />
   </SettingsContext.Provider>
 );
@@ -63,6 +68,7 @@ describe('WasteReminderRuntime', () => {
       expect.any(Function),
       undefined,
       true,
+      false,
       false
     );
 
@@ -119,7 +125,7 @@ describe('WasteReminderRuntime', () => {
     expect(navigateToNotificationTarget).not.toHaveBeenCalled();
 
     act(() => {
-      testRenderer.update(runtime('tab', false));
+      testRenderer.update(runtime('tab', false, true));
     });
 
     expect(usePushNotifications).toHaveBeenLastCalledWith(
@@ -127,7 +133,8 @@ describe('WasteReminderRuntime', () => {
       expect.any(Function),
       undefined,
       false,
-      false
+      false,
+      true
     );
 
     const currentInteractionHandler = (usePushNotifications as jest.Mock).mock.calls.at(-1)[1];

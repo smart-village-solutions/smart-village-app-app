@@ -28,10 +28,13 @@ export const storageHelper = {
 };
 
 export const logCurrentStorage = (withoutApollo = false) => {
-  AsyncStorage.getAllKeys().then((keyArray) => {
-    // Child records must also stay out of diagnostic console captures.
-    const diagnosticKeys = keyArray.filter((key) => !isGiftStorageKey(key));
-    AsyncStorage.multiGet(diagnosticKeys).then((keyValArray) => {
+  AsyncStorage.getAllKeys()
+    .then((keyArray) => {
+      // Child records must also stay out of diagnostic console captures.
+      const diagnosticKeys = keyArray.filter((key) => !isGiftStorageKey(key));
+      return AsyncStorage.multiGet(diagnosticKeys);
+    })
+    .then((keyValArray) => {
       let myStorage = {};
       for (let keyVal of keyValArray) {
         if (withoutApollo && keyVal.includes('apollo-cache-persist')) {
@@ -45,5 +48,4 @@ export const logCurrentStorage = (withoutApollo = false) => {
       // eslint-disable-next-line no-console
       console.log('CURRENT STORAGE: ', myStorage);
     });
-  });
 };

@@ -53,8 +53,20 @@ const coldStartResponse = {
   }
 };
 
-const TestPushNotifications = ({ active, onInteraction, eventRemindersEnabled = false }) => {
-  usePushNotifications(undefined, onInteraction, undefined, active, eventRemindersEnabled);
+const TestPushNotifications = ({
+  active,
+  onInteraction,
+  eventRemindersEnabled = false,
+  giftSeriesEnabled = false
+}) => {
+  usePushNotifications(
+    undefined,
+    onInteraction,
+    undefined,
+    active,
+    eventRemindersEnabled,
+    giftSeriesEnabled
+  );
 
   return null;
 };
@@ -62,6 +74,7 @@ const TestPushNotifications = ({ active, onInteraction, eventRemindersEnabled = 
 TestPushNotifications.propTypes = {
   active: PropTypes.bool,
   eventRemindersEnabled: PropTypes.bool,
+  giftSeriesEnabled: PropTypes.bool,
   onInteraction: PropTypes.func.isRequired
 };
 
@@ -133,6 +146,40 @@ describe('usePushNotifications', () => {
       ).resolves.toMatchObject({ shouldShowBanner: false, shouldShowList: false });
       expect(Notifications.addPushTokenListener).not.toHaveBeenCalled();
       act(() => tree.unmount());
+    }
+  );
+
+  it.each([false, true])(
+    'shows local gifts without registering remote tokens when event reminders are %s',
+    async (eventRemindersEnabled) => {
+      let tree;
+      act(() => {
+        tree = renderer.create(
+          <TestPushNotifications
+            active={false}
+            eventRemindersEnabled={eventRemindersEnabled}
+            giftSeriesEnabled
+            onInteraction={jest.fn()}
+          />
+        );
+      });
+
+      const { handleNotification } = Notifications.setNotificationHandler.mock.calls[0][0];
+      for (const id of ['gift-series:child:2026:0', 'detmold-gift:child:2026:0']) {
+        await expect(handleNotification({ request: { identifier: id } })).resolves.toMatchObject({
+          shouldShowBanner: true,
+          shouldShowList: true
+        });
+      }
+      await expect(
+        handleNotification({ request: { identifier: 'remote' } })
+      ).resolves.toMatchObject({
+        shouldShowBanner: false,
+        shouldShowList: false
+      });
+      expect(Notifications.addPushTokenListener).not.toHaveBeenCalled();
+      act(() => tree.unmount());
+      expect(Notifications.setNotificationHandler).toHaveBeenLastCalledWith(null);
     }
   );
 

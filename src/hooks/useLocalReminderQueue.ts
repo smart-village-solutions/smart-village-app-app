@@ -4,6 +4,7 @@ import { AppState, DeviceEventEmitter } from 'react-native';
 
 import { refreshCachedGiftSeries } from '../giftSeries/reminders';
 import { getGiftSeriesConfig } from '../giftSeries/settings';
+import { forEachSequential } from '../helpers/forEachSequential';
 import { storageHelper } from '../helpers/storageHelper';
 import {
   getEventReminderModes,
@@ -58,10 +59,10 @@ const reconcile = async (
     await reconcileReminderDates(pending, local, readConfirmedWasteDates);
     return local;
   });
-  for (const request of confirmations) {
+  await forEachSequential(confirmations, async (request) => {
     if (nativeReminderDate(request)?.source === 'event')
       await recordEventReminderDelivery(request.content.data);
-  }
+  });
   await refreshCachedRules(stillStarting);
   if (received) {
     if (nativeReminderDate(received)?.source === 'waste')

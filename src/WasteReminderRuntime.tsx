@@ -1,6 +1,7 @@
 import * as Notifications from 'expo-notifications';
 import { useCallback, useContext } from 'react';
 
+import { useGiftSeriesConfig } from './giftSeries/useGiftSeriesConfig';
 import { getNotificationNavigationTarget, getPushNotificationNavigationData } from './helpers';
 import { navigateToNotificationTarget } from './helpers/notificationNavigationHelper';
 import { usePushNotifications, useWasteReminderSync } from './hooks';
@@ -9,6 +10,7 @@ import { SettingsContext } from './SettingsProvider';
 
 export const WasteReminderRuntime = () => {
   const { globalSettings } = useContext(SettingsContext);
+  const giftSeriesEnabled = !!useGiftSeriesConfig();
   const navigationType = globalSettings.navigation;
 
   const interactionHandler = useCallback(
@@ -40,7 +42,8 @@ export const WasteReminderRuntime = () => {
     interactionHandler,
     undefined,
     globalSettings?.settings?.pushNotifications,
-    getEventRemindersEnabled(globalSettings)
+    getEventRemindersEnabled(globalSettings),
+    giftSeriesEnabled
   );
   useWasteReminderSync();
 

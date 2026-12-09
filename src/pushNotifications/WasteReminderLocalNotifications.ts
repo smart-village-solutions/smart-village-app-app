@@ -2,6 +2,7 @@ import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
 import { texts } from '../config';
+import { forEachSequential } from '../helpers/forEachSequential';
 import { WasteTypeData } from '../types';
 
 import {
@@ -158,7 +159,7 @@ const applyWasteBatch = async (
   const retained = requests.map((request) => {
     const old = reusable.get(request.content.data.reminderKey);
     if (
-      !old ||
+      !old?.content ||
       old.content.body !== request.content.body ||
       old.content.title !== request.content.title ||
       old.trigger.date !== request.trigger.date.getTime()
@@ -174,18 +175,18 @@ const applyWasteBatch = async (
     undo.released
   );
   const scheduledNotificationIds: string[] = [];
-  for (const [index, request] of requests.entries()) {
+  await forEachSequential(requests.entries(), async ([index, request]) => {
     const id = retained[index] ?? (await Notifications.scheduleNotificationAsync(request));
     if (!retained[index]) undo.added.push(id);
     scheduledNotificationIds.push(id);
-  }
+  });
   return { oldIds, scheduledNotificationIds };
 };
 
 const rollBackWasteBatch = async ({ added, released, backups }: WasteBatchUndo) => {
   await cancelNotificationsBestEffort(added).catch(() => undefined);
   // Restore displaced waste requests with their original IDs on a failed replacement.
-  for (const identifier of released) {
+  await forEachSequential(released, async (identifier) => {
     const backup = backups.get(identifier);
     if (backup && backup.trigger.date > Date.now()) {
       try {
@@ -193,10 +194,10 @@ const rollBackWasteBatch = async ({ added, released, backups }: WasteBatchUndo) 
         await Notifications.scheduleNotificationAsync(backup);
       } catch {
         // The persisted failed state drives the existing waste retry.
-        continue;
+        return;
       }
     }
-  }
+  });
 };
 
 const syncWasteQueue = async (
@@ -443,14 +444,14 @@ export const restoreCoveredWasteReminders = (
     );
     if (!isCurrent()) return;
     if (missing.length) await reserveWasteSlots(missing.length, inventory, [], []);
-    for (const { identifier, content, when } of missing) {
+    await forEachSequential(missing, async ({ identifier, content, when }) => {
       if (when > Date.now())
         await Notifications.scheduleNotificationAsync({
           identifier,
           content,
           trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: when }
         });
-    }
+    });
   });
 
 export const scheduleWasteReminderNotifications = (

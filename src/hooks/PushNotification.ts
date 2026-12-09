@@ -2,6 +2,7 @@ import * as Notifications from 'expo-notifications';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, AppStateStatus } from 'react-native';
 
+import { isGiftNotification } from '../giftSeries/keys';
 import { readFromStore } from '../helpers';
 import {
   getNotificationResponseKey,
@@ -22,7 +23,8 @@ export const usePushNotifications = (
   interactionHandler?: ResponseHandler,
   behavior?: Notifications.NotificationBehavior,
   active?: boolean,
-  eventRemindersEnabled = false
+  eventRemindersEnabled = false,
+  giftSeriesEnabled = false
 ): void => {
   // this causes the active state to never change between rerenders.
   // like this enabling or disabling the pushNotifications requires an app restart.
@@ -107,15 +109,18 @@ export const usePushNotifications = (
   }, [handleNotificationResponse, lastNotificationResponse]);
 
   useEffect(() => {
-    const shouldHandlePushNotifications = eventRemindersEnabled ? !!isActive : isActive !== false;
+    const hasLocalReminders = eventRemindersEnabled || giftSeriesEnabled;
+    const shouldHandlePushNotifications = hasLocalReminders ? !!isActive : isActive !== false;
+    const shouldInstallHandler = shouldHandlePushNotifications || hasLocalReminders;
     let subscription: ReturnType<typeof AppState.addEventListener> | undefined;
 
-    if (shouldHandlePushNotifications || eventRemindersEnabled) {
+    if (shouldInstallHandler) {
       Notifications.setNotificationHandler({
         handleNotification: (notification) => {
           if (
-            eventRemindersEnabled &&
-            isEventReminderNotification(notification?.request?.content?.data)
+            (eventRemindersEnabled &&
+              isEventReminderNotification(notification?.request?.content?.data)) ||
+            (giftSeriesEnabled && isGiftNotification(notification?.request?.identifier ?? ''))
           ) {
             return Promise.resolve({
               shouldPlaySound: false,
@@ -173,7 +178,7 @@ export const usePushNotifications = (
     );
 
     return () => {
-      if (!shouldHandlePushNotifications && eventRemindersEnabled) {
+      if (shouldInstallHandler) {
         Notifications.setNotificationHandler(null);
       }
       notificationListener.current?.remove();
@@ -182,5 +187,5 @@ export const usePushNotifications = (
 
       subscription?.remove();
     };
-  }, [eventRemindersEnabled, handleNotificationResponse, isActive, onGetActive]);
+  }, [eventRemindersEnabled, giftSeriesEnabled, handleNotificationResponse, isActive, onGetActive]);
 };

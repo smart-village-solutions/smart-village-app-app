@@ -2,6 +2,7 @@ import { randomUUID } from 'expo-crypto';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
+import { forEachSequential } from '../helpers/forEachSequential';
 import { addToStore, readFromStore, removeFromStore } from '../helpers/storageHelper';
 import {
   getLocalNotificationPermission,
@@ -46,11 +47,10 @@ const readChildren = async (): Promise<GiftSeries[]> => {
 type Status = 'ready' | 'permission' | 'limited' | 'failed';
 export type GiftSeriesState = { children: GiftSeries[]; status: Status };
 
-const cancelRequests = async (requests: Notifications.NotificationRequest[]) => {
-  for (const { identifier } of requests) {
-    await Notifications.cancelScheduledNotificationAsync(identifier);
-  }
-};
+const cancelRequests = (requests: Notifications.NotificationRequest[]) =>
+  forEachSequential(requests, ({ identifier }) =>
+    Notifications.cancelScheduledNotificationAsync(identifier)
+  );
 
 const permissionAvailable = async (request: boolean) => {
   const granted = await (request
@@ -77,8 +77,8 @@ const replaceChangedPlans = async (
   if (obsolete.length) refreshCompetingReminders('gift');
   const additions = desired.filter((entry) => !retained.has(entry.identifier));
   await assertRoomForNotifications(additions.length);
-  for (const entry of additions) {
-    if (entry.date.getTime() <= Date.now()) continue;
+  await forEachSequential(additions, async (entry) => {
+    if (entry.date.getTime() <= Date.now()) return;
     await Notifications.scheduleNotificationAsync({
       identifier: entry.identifier,
       content: { title: entry.title, body: entry.body },
@@ -88,7 +88,7 @@ const replaceChangedPlans = async (
         channelId: 'default'
       }
     });
-  }
+  });
 
   return obsolete.length > 0 || additions.length > 0;
 };

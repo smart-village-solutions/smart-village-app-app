@@ -1,5 +1,7 @@
 import * as Notifications from 'expo-notifications';
 
+import { forEachSequential } from '../helpers/forEachSequential';
+
 import {
   QueuedReminder,
   compareReminderDates,
@@ -104,8 +106,9 @@ export const selectTimedNotifications = async <T>(
   const selected = selectReminderWindow(owner, peers, queue.entries, reserved);
   const displaced = peers.filter((slot) => !selected.has(slot.identifier));
   try {
-    for (const slot of displaced)
-      await Notifications.cancelScheduledNotificationAsync(slot.identifier);
+    await forEachSequential(displaced, ({ identifier }) =>
+      Notifications.cancelScheduledNotificationAsync(identifier)
+    );
   } finally {
     if (queue.changed || displaced.length) refreshCompetingReminders(owner);
   }
@@ -127,16 +130,17 @@ export const reserveWasteSlots = async (
       const slot = timedRequest(request);
       return slot && Number.isFinite(slot.when) ? [slot] : [];
     })
-    .sort((left, right) => compareReminderDates(right, left));
+    .sort((left, right) => -compareReminderDates(left, right));
   if (shortage > replaceable.length + peers.length) {
     throw new Error('Insufficient local notification capacity for waste reminders');
   }
-  for (const identifier of replaceable.slice(0, shortage)) {
+  await forEachSequential(replaceable.slice(0, shortage), async (identifier) => {
     await Notifications.cancelScheduledNotificationAsync(identifier);
     released.push(identifier);
-  }
-  for (const slot of peers.slice(0, Math.max(0, shortage - released.length))) {
-    await Notifications.cancelScheduledNotificationAsync(slot.identifier);
-  }
+  });
+  await forEachSequential(
+    peers.slice(0, Math.max(0, shortage - released.length)),
+    ({ identifier }) => Notifications.cancelScheduledNotificationAsync(identifier)
+  );
   await assertRoomForNotifications(count);
 };
