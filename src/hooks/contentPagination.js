@@ -27,6 +27,7 @@ export const useContentPagination = ({
     [fetchMore, getVisibleItems, pageSize, query, queryDocument, variables]
   );
   const paginationRef = useRef(pagination);
+  const latestRefetch = useRef(0);
   useEffect(() => {
     paginationRef.current = pagination;
     return () => {
@@ -46,9 +47,11 @@ export const useContentPagination = ({
     async (requestVariables) => {
       const currentPagination = paginationRef.current;
       if (!currentPagination) return;
+      const request = ++latestRefetch.current;
       currentPagination.reset();
       const result = await (requestVariables === undefined ? refetch() : refetch(requestVariables));
       if (
+        request === latestRefetch.current &&
         paginationRef.current === currentPagination &&
         currentPagination.shouldLoadMore(result?.data)
       ) {

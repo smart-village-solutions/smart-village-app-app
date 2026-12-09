@@ -31,11 +31,9 @@ const resourceCounts = (resources: Resource[], hierarchy: Category[]) => {
       ...(resource.category ? [resource.category] : [])
     ];
     categories.forEach((category) => {
-      let id = byId.has(String(category.id))
-        ? String(category.id)
-        : category.name
-        ? byName.get(category.name)
-        : undefined;
+      const categoryId = String(category.id);
+      const idByName = category.name ? byName.get(category.name) : undefined;
+      let id = byId.has(categoryId) ? categoryId : idByName;
       while (id && !visited.has(id)) {
         visited.add(id);
         const members = resourcesByCategory.get(id) || new Set<string>();

@@ -73,6 +73,28 @@ it('continues after refetch even when Apollo returns the identical cached data o
   expect(test.cache().newsItems.map(({ id }) => id)).toEqual(['1', '2', '3']);
 });
 
+it('ignores an older refetch that resolves after a newer refresh', async () => {
+  const test = setup([normal('current')]);
+  let finishOlderRefetch!: (result: { data: Data }) => void;
+  test.props.refetch.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finishOlderRefetch = resolve;
+      })
+  );
+  const hook = renderHook((props) => useContentPagination(props), { initialProps: test.props });
+
+  await act(async () => {
+    const olderRefetch = hook.result.current.refetchVisible();
+    await hook.result.current.refetchVisible();
+    finishOlderRefetch({ data: { newsItems: [hidden('1'), hidden('2')] } });
+    await olderRefetch;
+  });
+
+  expect(test.props.refetch).toHaveBeenCalledTimes(2);
+  expect(test.props.fetchMore).not.toHaveBeenCalled();
+});
+
 it('does not restart pagination when a refetch resolves after unmount', async () => {
   const test = setup([normal('1')]);
   let complete!: (result: { data: Data }) => void;
