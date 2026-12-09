@@ -4,11 +4,12 @@ import { Platform, TouchableOpacity, View, processColor } from 'react-native';
 
 import { Icon, normalize } from '../config';
 import { normalizeStyleValues } from '../helpers/normalizeStyleValues';
+import { getContrastRatio } from '../helpers/themeHelper';
 import { useAccessibilityPreferences, useHomeRefresh, useStaticContent } from '../hooks';
 import { navigationRef, type RootNavigationParamList } from '../navigation/navigationRef';
 import { useReadAloudAvailability } from '../ReadAloudAvailabilityProvider';
 import { SettingsContext } from '../SettingsProvider';
-import { ScreenName } from '../types';
+import { ScreenName, type ThemeColorPalette } from '../types';
 import { useThemeStyles } from '../hooks/useThemeStyles';
 import { useTheme } from '../hooks/useTheme';
 
@@ -33,8 +34,26 @@ type TButton = {
 const getButtonColor = (color: string | undefined, fallback: string) =>
   typeof color === 'string' && processColor(color) != null ? color : fallback;
 
-const getButtonAppearance = (style: TButton['style'], primaryColor: string) => {
+const getButtonIconColor = (background: ReturnType<typeof processColor>, fallback: string) => {
+  // processColor returns ARGB. Translucent colors depend on the underlying screen.
+  if (typeof background !== 'number' || background >>> 24 !== 0xff) return fallback;
+
+  const backgroundHex = `#${(background & 0xffffff).toString(16).padStart(6, '0')}`;
+  const black = '#000000';
+  const white = '#FFFFFF';
+  const blackContrast = getContrastRatio(black, backgroundHex) ?? 0;
+  const whiteContrast = getContrastRatio(white, backgroundHex) ?? 0;
+
+  return blackContrast >= whiteContrast ? black : white;
+};
+
+const getButtonAppearance = (
+  style: TButton['style'],
+  { primary, lightestText }: Pick<ThemeColorPalette, 'primary' | 'lightestText'>
+) => {
   const { backgroundColor, borderColor, borderWidth = 0, iconSize } = style ?? {};
+  const processedBackground =
+    typeof backgroundColor === 'string' ? processColor(backgroundColor) : undefined;
   const dimensions = normalizeStyleValues({
     borderWidth: Number.isFinite(borderWidth) && borderWidth >= 0 ? borderWidth : 0,
     iconSize:
@@ -45,11 +64,12 @@ const getButtonAppearance = (style: TButton['style'], primaryColor: string) => {
 
   return {
     buttonStyle: style && {
-      backgroundColor: getButtonColor(backgroundColor, primaryColor),
-      borderColor: getButtonColor(borderColor, primaryColor),
+      backgroundColor: processedBackground == null ? primary : backgroundColor,
+      borderColor: getButtonColor(borderColor, primary),
       borderWidth: dimensions.borderWidth
     },
-    configuredIconSize: dimensions.iconSize
+    configuredIconSize: dimensions.iconSize,
+    iconColor: getButtonIconColor(processedBackground, lightestText)
   };
 };
 
@@ -122,9 +142,9 @@ export const FloatingButton = ({
       {!!visibleItems.length && (
         <View pointerEvents="box-none" style={styles.additionalButtons}>
           {visibleItems.map((item, index) => {
-            const { buttonStyle, configuredIconSize } = getButtonAppearance(
+            const { buttonStyle, configuredIconSize, iconColor } = getButtonAppearance(
               item.style,
-              colors.primary
+              colors
             );
             const imageStyle =
               configuredIconSize === undefined
@@ -155,7 +175,7 @@ export const FloatingButton = ({
                 ) : item.iconName ? (
                   <Icon.NamedIcon
                     name={item.iconName}
-                    color={colors.lightestText}
+                    color={iconColor}
                     size={configuredIconSize ?? normalize(24)}
                   />
                 ) : null}

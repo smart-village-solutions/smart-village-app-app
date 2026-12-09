@@ -4,7 +4,8 @@ import renderer from 'react-test-renderer';
 
 import { FloatingButton } from '../../src/components/FloatingButton';
 import { Image } from '../../src/components/Image';
-import { lightColors } from '../../src/config/colors';
+import { Icon } from '../../src/config';
+import { darkColors, lightColors } from '../../src/config/colors';
 import { ThemeContext } from '../../src/ThemeContext';
 
 const themeColors = {
@@ -15,12 +16,12 @@ const themeColors = {
   shadow: '#000000'
 };
 
-const renderFloatingButton = (props) => {
+const renderFloatingButton = (props, mode = 'light', colors = themeColors) => {
   let testRenderer;
 
   renderer.act(() => {
     testRenderer = renderer.create(
-      <ThemeContext.Provider value={{ colors: themeColors, isDark: false, mode: 'light' }}>
+      <ThemeContext.Provider value={{ colors, isDark: mode === 'dark', mode }}>
         <FloatingButton publicJsonFile="floatingButton" {...props} />
       </ThemeContext.Provider>
     );
@@ -299,6 +300,37 @@ describe('FloatingButton', () => {
       resizeMode: 'cover',
       style: { width: 24, height: 24 }
     });
+  });
+
+  it.each([
+    ['light', lightColors],
+    ['dark', darkColors]
+  ])('uses a contrasting named icon on overrides in %s mode', (mode, colors) => {
+    const button = { iconName: 'search', routeName: 'Search' };
+    mockUseStaticContent.mockReturnValue({
+      data: [
+        { ...button, style: { backgroundColor: '#FFFFFF' } },
+        { ...button, style: { backgroundColor: 'hsl(0, 0%, 0%)' } },
+        button,
+        { ...button, style: { iconSize: 32 } },
+        { ...button, style: { backgroundColor: 'invalid' } },
+        { ...button, style: { backgroundColor: 'transparent' } }
+      ],
+      loading: false,
+      refetch: jest.fn()
+    });
+
+    const { root } = renderFloatingButton({}, mode, colors);
+    const icons = root.findAllByType(Icon.NamedIcon);
+    expect(icons.map(({ props }) => props.color)).toEqual([
+      '#000000',
+      '#FFFFFF',
+      colors.lightestText,
+      colors.lightestText,
+      colors.lightestText,
+      colors.lightestText
+    ]);
+    expect(icons[3].props.size).toBe(32);
   });
 
   it('keeps the always-active centered player visible when content is available', () => {

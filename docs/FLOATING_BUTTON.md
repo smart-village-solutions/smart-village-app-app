@@ -139,6 +139,10 @@ Set `style` on an individual entry in the `floatingButton` record. All fields ar
 | `borderWidth`     | Non-negative number before normalization       |
 | `iconSize`        | Positive number before normalization           |
 
+Named icons use black or white for maximum contrast on an opaque background override.
+They use the theme foreground for the default background and for translucent overrides,
+where contrast also depends on the content behind the button.
+
 Pull to refresh on the home screen to fetch the updated record.
 
 ## Testing
