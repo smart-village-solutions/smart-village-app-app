@@ -441,6 +441,59 @@ describe('event reminders scheduling', () => {
     expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
   });
 
+  it.each([true, false])(
+    'keeps another pending reminder through a cancellation failure (readable final inventory: %s)',
+    async (canVerify) => {
+      await saveEventReminder({ ...venue, eventId: 'e2' }, rule);
+      await saveEventReminder(venue, rule);
+      const id = 'event-reminder:e1:d1';
+      const original = native.get(id);
+      jest
+        .mocked(Notifications.cancelScheduledNotificationAsync)
+        .mockRejectedValueOnce(new Error('native cancellation failed'));
+      if (!canVerify) {
+        jest
+          .mocked(Notifications.getAllScheduledNotificationsAsync)
+          .mockResolvedValueOnce([...native.values()])
+          .mockRejectedValueOnce(new Error('final inventory unavailable'));
+      }
+
+      await expect(pauseEventRemindersForEvent('e2', singleOnly)).rejects.toThrow(
+        'Event reminder schedule could not be verified'
+      );
+      expect((await readEventReminders())['e1:d1'].status).toBe('scheduled');
+      expect((await readEventReminders())['e2:d1'].status).toBe('paused');
+
+      jest.mocked(Date.now).mockReturnValue(Date.parse('2026-11-18T10:00:00Z'));
+      await refreshEventReminders();
+      expect(native.get(id)).toBe(original);
+      expect(native.has('event-reminder:e2:d1')).toBe(false);
+    }
+  );
+
+  it('pauses an undelivered elapsed reminder after bookmark removal', async () => {
+    await saveEventReminder(venue, rule);
+    jest.mocked(getInAppPermission).mockResolvedValue(false);
+    await refreshEventReminders();
+    jest.mocked(Date.now).mockReturnValue(Date.parse('2026-11-18T10:00:00Z'));
+    await refreshEventReminders();
+    const elapsed = (await readEventReminders())['e1:d1'];
+    expect(elapsed.status).toBe('elapsed');
+    expect(elapsed.completedAt).toBeUndefined();
+
+    await pauseEventRemindersForEvent('e1', singleOnly);
+    jest.mocked(getInAppPermission).mockResolvedValue(true);
+    await applyEventReminderUpdates([
+      {
+        id: venue.eventId,
+        title: venue.title,
+        dates: [{ id: venue.occurrenceId, dateFrom: '2026-11-24', timeFrom: venue.time }]
+      }
+    ]);
+    expect((await readEventReminders())['e1:d1'].status).toBe('paused');
+    expect(native.size).toBe(0);
+  });
+
   it('validates and saves a stale editor rule against the latest confirmed occurrence', async () => {
     const original = { ...venue, sourceUpdatedAt: Date.parse('2026-11-02T12:00:00Z') };
     await saveEventReminder(original, rule);

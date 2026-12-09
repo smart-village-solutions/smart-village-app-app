@@ -162,8 +162,9 @@ const commitNativePlan = async (
   eventInventory: Notifications.NotificationRequest[],
   desired: Map<string, ReminderCandidate>
 ) => {
-  const current = new Set(eventInventory.map(({ identifier }) => identifier));
+  const unchanged = new Map(eventInventory.map((request) => [request.identifier, request]));
   const removedIds = new Set<string>();
+  let cancellationFailed = false;
   await forEachSequential(eventInventory, async ({ identifier, content }) => {
     const candidate = desired.get(identifier);
     if (
@@ -173,31 +174,28 @@ const commitNativePlan = async (
     )
       return;
 
-    await Notifications.cancelScheduledNotificationAsync(identifier);
-    current.delete(identifier);
+    unchanged.delete(identifier);
+    const cancelled = await Notifications.cancelScheduledNotificationAsync(identifier).then(
+      () => true,
+      () => false
+    );
+    if (!cancelled) cancellationFailed = true;
     if (!candidate) removedIds.add(identifier);
   });
 
-  await forEachSequential(desired, async ([identifier, candidate]) => {
-    if (!current.has(identifier) && candidate.when > Date.now()) {
-      await scheduleEventReminder(candidate).catch(() => undefined);
-    }
-  });
-
-  return verifyNativePlan(desired, removedIds);
-};
-
-const verifyNativePlan = async (
-  desired: Map<string, ReminderCandidate>,
-  removedIds: Set<string>
-) => {
-  if (!desired.size && !removedIds.size) return new Set<string>();
-  const verified = await Notifications.getAllScheduledNotificationsAsync();
-  if (verified.some(({ identifier }) => removedIds.has(identifier))) {
-    throw new Error('Event reminder cancellation could not be verified');
+  // A failed cancellation may leave the native budget full.
+  if (!cancellationFailed) {
+    await forEachSequential(desired, async ([identifier, candidate]) => {
+      if (!unchanged.has(identifier) && candidate.when > Date.now()) {
+        await scheduleEventReminder(candidate).catch(() => undefined);
+      }
+    });
   }
-  return new Set(
-    verified
+
+  const inventory = await readFinalInventory(desired.size > 0 || removedIds.size > 0);
+  // Fall back only to requests that the reconciliation did not touch.
+  const confirmed = new Set(
+    (inventory ?? [...unchanged.values()])
       .filter(({ identifier, content }) => {
         const candidate = desired.get(identifier);
         return (
@@ -208,7 +206,17 @@ const verifyNativePlan = async (
       })
       .map(({ identifier }) => identifier)
   );
+  const verified =
+    !cancellationFailed &&
+    !!inventory &&
+    !inventory.some(({ identifier }) => removedIds.has(identifier));
+  return { confirmed, verified };
 };
+
+const readFinalInventory = (needsVerification: boolean) =>
+  needsVerification
+    ? Notifications.getAllScheduledNotificationsAsync().catch(() => undefined)
+    : Promise.resolve([]);
 
 const planningStatus = (
   key: string,
@@ -373,7 +381,7 @@ const reconcileEventReminders = async (
       candidate
     ])
   );
-  const confirmed = await commitNativePlan(eventInventory, desired);
+  const { confirmed, verified } = await commitNativePlan(eventInventory, desired);
   if (!modes.singleEnabled) {
     for (const reminder of Object.values(state.singles)) {
       if (
@@ -387,39 +395,20 @@ const reconcileEventReminders = async (
   applyPlanStatus(state, now, candidates, modes, (key) =>
     planningStatus(key, canSchedule, desired, confirmed)
   );
+  if (!verified) throw new Error('Event reminder schedule could not be verified');
 };
 
 const updateEventReminders = async (
   state: EventReminderSettingsState,
   modes: EventReminderModes
 ) => {
-  const inventory = await Notifications.getAllScheduledNotificationsAsync().catch(async () => {
-    // Preserve the last confirmed schedule when no native changes have been attempted.
-    await writeEventReminders(state);
-    throw new Error('Event reminder schedule could not be verified');
-  });
   try {
+    const inventory = await Notifications.getAllScheduledNotificationsAsync();
     await reconcileEventReminders(state, modes, inventory);
-  } catch {
-    const now = Date.now();
-    // An unreadable native inventory cannot confirm delivery of scheduled category reminders.
-    const unverified = Object.fromEntries(
-      Object.entries(state.categoryPlan).filter(
-        ([, entry]) => entry.status === 'scheduled' && entry.when <= now
-      )
-    );
-    applyPlanStatus(state, now, buildReminderCandidates(state, now, modes), modes, (key) => {
-      const reminder = state.singles[key];
-      return reminder?.status === 'scheduled' &&
-        getReminderTimestamp(reminder.occurrence, reminder.rule) <= now
-        ? 'scheduled'
-        : 'failed';
-    });
-    state.categoryPlan = { ...state.categoryPlan, ...unverified };
+  } finally {
+    // Persist explicit changes and the status of each verifiable request, even on partial failure.
     await writeEventReminders(state);
-    throw new Error('Event reminder schedule could not be verified');
   }
-  await writeEventReminders(state);
 };
 
 export const refreshEventReminders = (modes = allEventReminderModes) =>
@@ -594,7 +583,7 @@ const pauseSingleEventReminders = (
     const reminders = Object.values(state.singles).filter(matches);
     if (!reminders.length) return;
     for (const reminder of reminders) {
-      if (reminder.completedAt == null && reminder.status !== 'elapsed') reminder.status = 'paused';
+      if (reminder.completedAt == null) reminder.status = 'paused';
     }
     await writeEventReminders(state);
     await updateEventReminders(state, modes);
