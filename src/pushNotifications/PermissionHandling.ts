@@ -7,7 +7,10 @@ import { colors, device, texts } from '../config';
 import { parseColorToHex } from '../helpers/colorHelper';
 import { addToStore, readFromStore } from '../helpers/storageHelper';
 
+import { PERSONALIZED_PUSH_SETTINGS, toCategoryPreferences } from './PersonalizedPushPreferences';
+
 import {
+  getExcludeNotificationConfigurationFromServer,
   getPushTokenFromStorage,
   handleIncomingToken,
   PushNotificationStorageKeys
@@ -230,14 +233,33 @@ export const updatePushToken = (devicePushToken?: Notifications.DevicePushToken)
     return handleIncomingToken(token);
   });
 
+const preservePushPreferences = async (token: string) => {
+  const backup = await readFromStore(PERSONALIZED_PUSH_SETTINGS);
+  if (Array.isArray(backup)) return true;
+
+  const preferences = await getExcludeNotificationConfigurationFromServer(token, {
+    reportFailure: false,
+    allowMissingDevice: true
+  });
+  if (preferences === undefined) return false;
+  if (preferences !== null) {
+    await addToStore(PERSONALIZED_PUSH_SETTINGS, toCategoryPreferences(preferences));
+  }
+  return true;
+};
+
 export const syncInAppPushRegistration = () =>
   enqueuePushOperation(async () => {
+    const revision = preferenceRevision;
     const permission = await readFromStore(PushNotificationStorageKeys.IN_APP_PERMISSION);
     if (permission !== true && permission !== false) return true;
 
     const storedToken = await getPushTokenFromStorage();
     if (!permission) {
-      return !storedToken || handleIncomingToken(undefined, false);
+      if (!storedToken) return true;
+      if (!(await preservePushPreferences(storedToken).catch(() => false))) return false;
+      if ((await getInAppPermission()) || revision !== preferenceRevision) return false;
+      return handleIncomingToken(undefined, false);
     }
     if (storedToken) return true;
     if (!(await handleSystemPermissions(false))) return false;

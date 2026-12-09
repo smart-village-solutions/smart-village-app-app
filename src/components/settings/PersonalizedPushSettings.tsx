@@ -26,6 +26,12 @@ import {
   PUSH_NOTIFICATION_PERMISSION_CHANGED_EVENT,
   PUSH_NOTIFICATION_TOKEN_CHANGED_EVENT
 } from '../../pushNotifications';
+import {
+  PERSONALIZED_PUSH_SETTINGS,
+  toCategoryPreferences,
+  type CategoryPreference,
+  type ExcludeMap
+} from '../../pushNotifications/PersonalizedPushPreferences';
 import { getQuery, QUERY_TYPES } from '../../queries';
 import { onActivatePushNotifications, onDeactivatePushNotifications } from '../../screens';
 import { LoadingSpinner } from '../LoadingSpinner';
@@ -36,16 +42,11 @@ import { addToStore, readFromStore, removeFromStore } from '../../helpers';
 
 const DEFAULT_QUERY_VARIABLES = { tagList: ['news_item'] };
 
-const PERSONALIZED_PUSH_SETTINGS = 'PERSONALIZED_PUSH_SETTINGS';
-
 type Category = {
   id: string | number | null;
   name: string | null;
   tagList: string[] | string | null;
 };
-
-type CategoryPreference = { id: string; tags: string[] };
-type ExcludeMap = Record<string, Record<string, unknown>>;
 
 const keyExtractor = ({ key }: { key: string }) => key;
 
@@ -274,10 +275,7 @@ export const PersonalizedPushSettings = ({
   }, [addIdsOnServer, categoryToken]);
 
   const selectedCategoryIds = useMemo(
-    () =>
-      Object.entries(excludeCategoryIds).flatMap(([tag, items]) =>
-        Object.keys(items).map((id) => ({ id, tags: [tag] }))
-      ),
+    () => toCategoryPreferences(excludeCategoryIds),
     [excludeCategoryIds]
   );
 
@@ -356,11 +354,9 @@ export const PersonalizedPushSettings = ({
     operationInProgress.current = true;
     setBusy(true);
     try {
-      // Preserve recoverable preferences before removing the device on the server.
-      if (preferencesLoaded) {
-        const backup = addToStore(PERSONALIZED_PUSH_SETTINGS, selectedCategoryIds);
-        if (hasEventReminders) await backup.catch(() => undefined);
-        else await backup;
+      // Event-reminder opt-out is local first. Remote sync backs up the server preferences.
+      if (!hasEventReminders && preferencesLoaded) {
+        await addToStore(PERSONALIZED_PUSH_SETTINGS, selectedCategoryIds);
       }
 
       const success = hasEventReminders

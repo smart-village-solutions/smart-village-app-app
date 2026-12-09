@@ -537,7 +537,7 @@ describe('SettingsScreen', () => {
     const pushToggle = () => modal().findByType(SettingsToggle).props.item;
     expect(tree.root.findAllByType(Modal)).toHaveLength(0);
     await act(async () => renderActions.mock.lastCall[0](false, toggleBookmark));
-    expect(toggleBookmark).toHaveBeenCalledWith(false);
+    expect(toggleBookmark).toHaveBeenCalledWith(true, false);
     expect(alert).not.toHaveBeenCalled();
     expect(pushToggle()).toMatchObject({ value: false, isDisabled: false, bottomDivider: false });
     expect(modal().findAllByType(TextListItem)).toHaveLength(0);
@@ -614,7 +614,7 @@ describe('SettingsScreen', () => {
     act(() => modalAction(removeText.bookmarkRemoveLabel).props.onPress());
     await act(async () => alert.mock.lastCall[2][1].onPress());
     expect(pause).toHaveBeenLastCalledWith('1', modes);
-    expect(toggleBookmark).toHaveBeenLastCalledWith();
+    expect(toggleBookmark).toHaveBeenLastCalledWith(false);
     expect(pause.mock.invocationCallOrder[1]).toBeLessThan(
       toggleBookmark.mock.invocationCallOrder[1]
     );
@@ -765,7 +765,7 @@ describe('SettingsScreen', () => {
       const toggle = jest.fn();
       await act(async () => renderActions.mock.lastCall[0](false, toggle));
       const modal = tree.root.findByType(Modal);
-      expect(toggle).toHaveBeenCalledWith(false);
+      expect(toggle).toHaveBeenCalledWith(true, false);
       expect(checkPermission).not.toHaveBeenCalled();
       expect(save).not.toHaveBeenCalled();
       expect(alert).not.toHaveBeenCalled();

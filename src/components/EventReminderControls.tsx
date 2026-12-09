@@ -1420,17 +1420,17 @@ export const EventBookmarkReminder = ({
     future.find((occurrence) => isActiveSingle(reminders[eventOccurrenceKey(occurrence)])) ??
     (future.length === 1 ? future[0] : undefined);
 
-  const onBookmarkPress: BookmarkPress = (isBookmarked, toggleBookmark) => {
+  const onBookmarkPress: BookmarkPress = (isBookmarked, setBookmarked) => {
     if (opening || editor) return;
     const open = async () => {
       setOpening(true);
       try {
-        if (!isBookmarked) await toggleBookmark(false);
+        if (!isBookmarked) await setBookmarked(true, false);
         if (!isBookmarked && !future.length) return;
         setEditor({
           remove: async () => {
             await pauseEventRemindersForEvent(eventId, modes);
-            await toggleBookmark();
+            await setBookmarked(false);
           }
         });
       } catch {
@@ -1553,10 +1553,11 @@ const EventCategoryReminderList = ({
     const { id } = category;
     const subscription = settings?.subscriptions[id];
     const status = subscription && !subscription.paused ? copy.categoryOn : undefined;
+    const label = status ? [title, status].join(', ') : title;
     return (
       <TextListItem
         key={id}
-        accessibilityLabel={`${title}${status ? `, ${status}` : ''} ${consts.a11yLabel.button}`}
+        accessibilityLabel={`${label} ${consts.a11yLabel.button}`}
         item={{
           bottomDivider: index < categories.length - 1,
           id,
@@ -1594,7 +1595,7 @@ const EventCategoryReminderList = ({
           </RegularText>
         )}
         {hint && <RegularText small>{hint}</RegularText>}
-        {categories.map(renderCategory)}
+        {categories.map((entry, index) => renderCategory(entry, index))}
       </WrapperHorizontal>
     </>
   );

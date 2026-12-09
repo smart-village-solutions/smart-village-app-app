@@ -171,7 +171,10 @@ export const addExcludeNotificationConfigurationOnServer = async (
   }
 };
 
-export const getExcludeNotificationConfigurationFromServer = async (token: string) => {
+export const getExcludeNotificationConfigurationFromServer = async (
+  token: string,
+  { reportFailure = true, allowMissingDevice = false } = {}
+) => {
   try {
     const accessToken = await SecureStore.getItemAsync(PushNotificationStorageKeys.ACCESS_TOKEN);
     const requestPath =
@@ -197,8 +200,8 @@ export const getExcludeNotificationConfigurationFromServer = async (token: strin
     const isSuccess = response.status === 200;
 
     if (!isSuccess) {
-      serverConnectionAlert(isSuccess);
-
+      if (allowMissingDevice && response.status === 404) return null;
+      if (reportFailure) serverConnectionAlert(false);
       return;
     }
 
@@ -213,13 +216,13 @@ export const getExcludeNotificationConfigurationFromServer = async (token: strin
         (items) => !items || typeof items !== 'object' || Array.isArray(items)
       )
     ) {
-      serverConnectionAlert(false);
+      if (reportFailure) serverConnectionAlert(false);
       return;
     }
 
     return configuration as Record<string, Record<string, unknown>>;
   } catch {
-    serverConnectionAlert(false);
+    if (reportFailure) serverConnectionAlert(false);
     return undefined;
   }
 };

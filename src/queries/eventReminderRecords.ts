@@ -74,12 +74,17 @@ const EVENT_REMINDER_RECORD = gql`
 `;
 
 const CATEGORY_REMINDER_RECORDS = gql`
-  query CategoryReminderRecords($categoryId: ID!, $limit: Int!, $skip: Int!) {
+  query CategoryReminderRecords(
+    $categoryId: ID!
+    $limit: Int!
+    $skip: Int!
+    $order: EventRecordsOrder!
+  ) {
     eventRecords(
       categoryId: $categoryId
       limit: $limit
       skip: $skip
-      order: "id_ASC"
+      order: $order
       onlyUniqEvents: true
     ) {
       ...EventReminderFields
@@ -107,7 +112,8 @@ export const fetchEventCategorySnapshot = async (
     const result = (await client.request(CATEGORY_REMINDER_RECORDS, {
       categoryId,
       limit,
-      skip
+      skip,
+      order: 'id_ASC'
     })) as {
       eventRecords?: unknown[];
     };

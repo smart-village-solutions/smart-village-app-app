@@ -42,8 +42,8 @@ const eventIdsToVerify = (
       .filter(({ completedAt }) => completedAt == null)
       .map(({ occurrence }) => occurrence.eventId)
   );
-  for (const { occurrence, status } of Object.values(categoryEnabled ? categoryPlan : {})) {
-    if (status === 'scheduled' && !coveredIds.has(occurrence.eventId)) ids.add(occurrence.eventId);
+  for (const { occurrence } of Object.values(categoryEnabled ? categoryPlan : {})) {
+    if (!coveredIds.has(occurrence.eventId)) ids.add(occurrence.eventId);
   }
   return [...ids];
 };
@@ -66,11 +66,12 @@ const synchronizeReminderSources = async (
     results.push({ categoryId: category.id, revision, snapshot });
   });
   if (!canApply()) return;
-  if (results.length) await applyEventCategorySourceResults(results, modes);
-  if (!online || !canApply()) return;
-
-  const records = await fetchEventReminderRecords(eventIdsToVerify(settings, results, modes));
-  if (canApply() && records.length) await applyEventReminderUpdates(records, modes);
+  const records = online
+    ? await fetchEventReminderRecords(eventIdsToVerify(settings, results, modes)).catch(() => [])
+    : [];
+  if (!canApply()) return;
+  if (results.length) await applyEventCategorySourceResults(results, modes, records);
+  else if (records.length) await applyEventReminderUpdates(records, modes);
 };
 
 export const EventReminderRuntime = () => {

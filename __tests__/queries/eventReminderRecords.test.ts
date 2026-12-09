@@ -1,3 +1,5 @@
+import { print } from 'graphql';
+
 import {
   fetchEventCategorySnapshot,
   fetchEventReminderCategories,
@@ -38,10 +40,13 @@ describe('category reminder source', () => {
       '2',
       '3'
     ]);
+    const query = print(request.mock.calls[0][0]);
+    expect(query).toContain('$order: EventRecordsOrder!');
+    expect(query).toContain('order: $order');
     expect(request.mock.calls.map(([, variables]) => variables)).toEqual([
-      { categoryId: 'category', limit: 50, skip: 0 },
-      { categoryId: 'category', limit: 50, skip: 2 },
-      { categoryId: 'category', limit: 50, skip: 3 }
+      { categoryId: 'category', limit: 50, skip: 0, order: 'id_ASC' },
+      { categoryId: 'category', limit: 50, skip: 2, order: 'id_ASC' },
+      { categoryId: 'category', limit: 50, skip: 3, order: 'id_ASC' }
     ]);
   });
 

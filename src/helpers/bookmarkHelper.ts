@@ -33,7 +33,12 @@ export const getListQueryType = (singleItemType: string) => {
 export const getKeyFromTypeAndSuffix = (itemType: string, suffix?: number | string) =>
   suffix ? `${itemType}-${suffix}` : itemType;
 
-export const toggleBookmark = async (itemType: string, id: string, suffix?: number | string) => {
+export const toggleBookmark = async (
+  itemType: string,
+  id: string,
+  suffix?: number | string,
+  target?: boolean
+) => {
   const bookmarks: BookmarkList | undefined = await readFromStore(BOOKMARKS_STORE_KEY);
   const listQueryType = getListQueryType(itemType);
 
@@ -42,30 +47,16 @@ export const toggleBookmark = async (itemType: string, id: string, suffix?: numb
 
   const key = getKeyFromTypeAndSuffix(listQueryType, suffix);
 
-  let newBookmarkList: BookmarkList;
+  const category = bookmarks?.[key] ?? [];
+  const isBookmarked = category.includes(id);
+  const nextBookmarked = target ?? !isBookmarked;
 
-  // if there is no entry yet, create one
-  if (!bookmarks) {
-    newBookmarkList = { [key]: [id] };
-    await addToStore(BOOKMARKS_STORE_KEY, newBookmarkList);
-    return newBookmarkList;
-  }
+  if (nextBookmarked === isBookmarked) return bookmarks;
 
-  newBookmarkList = { ...bookmarks };
-  let newCategory = bookmarks[key];
-
-  if (!newCategory) {
-    // if the category does not exist yet, create it
-    newBookmarkList[key] = [id];
-  } else {
-    // otherwise check, if the item is already bookmarked, and if so, unbookmark it
-    if (newCategory.find((item) => item === id)) {
-      newCategory = newCategory.filter((item) => item !== id);
-    } else {
-      newCategory.unshift(id);
-    }
-    newBookmarkList[key] = newCategory;
-  }
+  const newBookmarkList: BookmarkList = {
+    ...bookmarks,
+    [key]: nextBookmarked ? [id, ...category] : category.filter((item) => item !== id)
+  };
 
   await addToStore(BOOKMARKS_STORE_KEY, newBookmarkList);
   return newBookmarkList;

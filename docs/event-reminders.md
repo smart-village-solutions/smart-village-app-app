@@ -62,7 +62,10 @@ in-app push switch and the operating system's notification permission. Turning
 off either permission suspends pending reminders and keeps the saved rules.
 Choosing to set up a reminder while permissions are off directs
 the user to the relevant settings. Instances that enable event reminders
-without configuring remote push still offer the in-app switch for local reminders.
+without configuring remote push still offer the in-app switch for local reminders. With remote push enabled,
+the app records opt-out immediately and defers remote device removal until the news
+preferences have been backed up. If the preferences cannot be read or saved,
+background synchronization retries the backup before attempting removal.
 In instances that offer both, the switch saves local consent while offline or
 when remote device registration fails. The app retries remote registration or
 removal when it reconnects or returns to the foreground. Remote subscriptions

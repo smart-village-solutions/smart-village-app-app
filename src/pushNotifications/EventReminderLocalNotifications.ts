@@ -340,10 +340,10 @@ const waitingCategoryCandidates = (
 
 const reconcileEventReminders = async (
   state: EventReminderSettingsState,
-  modes: EventReminderModes
+  modes: EventReminderModes,
+  inventory: Notifications.NotificationRequest[]
 ) => {
   const now = Date.now();
-  const inventory = await Notifications.getAllScheduledNotificationsAsync();
   const eventInventory = inventory.filter(({ content }) =>
     isEventReminderNotification(content.data)
   );
@@ -393,8 +393,13 @@ const updateEventReminders = async (
   state: EventReminderSettingsState,
   modes: EventReminderModes
 ) => {
+  const inventory = await Notifications.getAllScheduledNotificationsAsync().catch(async () => {
+    // Preserve the last confirmed schedule when no native changes have been attempted.
+    await writeEventReminders(state);
+    throw new Error('Event reminder schedule could not be verified');
+  });
   try {
-    await reconcileEventReminders(state, modes);
+    await reconcileEventReminders(state, modes, inventory);
   } catch {
     const now = Date.now();
     // An unreadable native inventory cannot confirm delivery of scheduled category reminders.
@@ -614,7 +619,8 @@ const mergeCategorySnapshot = (
 
 export const applyEventCategorySourceResults = (
   results: CategorySourceResult[],
-  modes = allEventReminderModes
+  modes = allEventReminderModes,
+  verifiedRecords: EventReminderRecord[] = []
 ) =>
   runLocalNotificationUpdate(async () => {
     if (!modes.categoryEnabled) return;
@@ -631,8 +637,13 @@ export const applyEventCategorySourceResults = (
       } else subscription.syncStatus = 'failed';
       changed = true;
     }
-    if (changed) {
-      updateKnownCategoryOccurrences(state, records);
+    const singlesChanged =
+      modes.singleEnabled && updateKnownSingleOccurrences(state, verifiedRecords);
+    const categoriesChanged = updateKnownCategoryOccurrences(state, [
+      ...records,
+      ...verifiedRecords
+    ]);
+    if (changed || singlesChanged || categoriesChanged) {
       await writeEventReminders(state);
       await updateEventReminders(state, modes);
     }
@@ -676,10 +687,12 @@ export const pauseEventCategorySubscription = (categoryId: string, modes = allEv
     if (!modes.categoryEnabled) return;
     const state = await readEventReminderSettings();
     const subscription = state.subscriptions[categoryId];
-    if (!subscription || subscription.paused) return;
-    subscription.paused = true;
-    subscription.revision = ++state.revision;
-    await writeEventReminders(state);
+    if (!subscription) return;
+    if (!subscription.paused) {
+      subscription.paused = true;
+      subscription.revision = ++state.revision;
+      await writeEventReminders(state);
+    }
     await updateEventReminders(state, modes);
   });
 

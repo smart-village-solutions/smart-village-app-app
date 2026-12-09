@@ -356,6 +356,20 @@ it('ignores a delayed read after unmount without writing cached preferences', as
   expect(addExcludeNotificationConfigurationOnServer).not.toHaveBeenCalled();
 });
 
+it('allows local opt-out while news preferences are still being read', async () => {
+  jest.mocked(getExcludeNotificationConfigurationFromServer).mockReturnValue(new Promise(() => {}));
+  await mount(settings, { footer: () => <View /> });
+
+  expect(toggle()).toMatchObject({ value: true, isDisabled: false });
+  expect(toggle(1).isDisabled).toBe(true);
+  const revert = jest.fn();
+  await act(async () => toggle().onDeactivate(revert));
+
+  expect(onDeactivatePushNotifications).toHaveBeenCalledWith(revert, true, true);
+  expect(addToStore).not.toHaveBeenCalled();
+  expect(toggle().value).toBe(false);
+});
+
 it('preserves the enabled state and categories when device removal fails', async () => {
   await mount();
   jest.mocked(onDeactivatePushNotifications).mockResolvedValue(false);

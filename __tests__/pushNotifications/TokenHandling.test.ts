@@ -137,6 +137,22 @@ describe('notification preference failure recovery', () => {
     expect(Alert.alert).toHaveBeenCalledTimes(1);
   });
 
+  it('distinguishes an absent device from a failed lookup during background removal', async () => {
+    const options = { reportFailure: false, allowMissingDevice: true };
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce({ status: 404 })
+      .mockResolvedValueOnce({ status: 500 });
+
+    await expect(
+      getExcludeNotificationConfigurationFromServer('token', options)
+    ).resolves.toBeNull();
+    await expect(
+      getExcludeNotificationConfigurationFromServer('token', options)
+    ).resolves.toBeUndefined();
+    expect(Alert.alert).not.toHaveBeenCalled();
+  });
+
   it('handles network failures on both reads and writes', async () => {
     global.fetch = jest.fn().mockRejectedValue(new Error('offline'));
     await expect(getExcludeNotificationConfigurationFromServer('token')).resolves.toBeUndefined();

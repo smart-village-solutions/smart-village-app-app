@@ -408,6 +408,64 @@ describe('event reminders scheduling', () => {
     expect(native.size).toBe(0);
   });
 
+  it('retries native cancellation after a category has already been paused', async () => {
+    await saveEventCategorySubscription(categories[0], rule, eventSnapshot());
+    jest.mocked(Notifications.cancelScheduledNotificationAsync).mockRejectedValueOnce(new Error());
+
+    await expect(pauseEventCategorySubscription('a')).rejects.toThrow();
+    const paused = (await readEventReminderSettings()).subscriptions.a;
+    expect(paused.paused).toBe(true);
+    expect(native.size).toBe(1);
+
+    await pauseEventCategorySubscription('a');
+    expect((await readEventReminderSettings()).subscriptions.a.revision).toBe(paused.revision);
+    expect(native.size).toBe(0);
+  });
+
+  it('keeps the confirmed single schedule across a failed inventory read before delivery is due', async () => {
+    await saveEventReminder(venue, rule);
+    const id = 'event-reminder:e1:d1';
+    const original = native.get(id);
+    jest
+      .mocked(Notifications.getAllScheduledNotificationsAsync)
+      .mockRejectedValueOnce(new Error('native inventory unavailable'));
+
+    await expect(refreshEventReminders()).rejects.toThrow();
+    expect((await readEventReminders())['e1:d1'].status).toBe('scheduled');
+
+    jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-18T10:00:00Z'));
+    await refreshEventReminders();
+
+    expect(native.get(id)).toBe(original);
+    expect(Notifications.cancelScheduledNotificationAsync).not.toHaveBeenCalled();
+    expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it('removes revalidated category occurrences before scheduling when permissions return', async () => {
+    const snapshot = eventSnapshot();
+    await saveEventCategorySubscription(categories[0], rule, snapshot, categoryOnly);
+    jest.mocked(getLocalNotificationPermission).mockResolvedValue(false);
+    await refreshEventReminders(categoryOnly);
+    const { subscriptions, categoryPlan } = await readEventReminderSettings();
+    expect(categoryPlan['e1:d1'].status).toBe('permission');
+    jest.mocked(Notifications.scheduleNotificationAsync).mockClear();
+
+    jest.mocked(getLocalNotificationPermission).mockResolvedValue(true);
+    await applyEventCategorySourceResults(
+      [
+        {
+          categoryId: 'a',
+          revision: subscriptions.a.revision,
+          snapshot: { ...snapshot, records: [] }
+        }
+      ],
+      categoryOnly,
+      [{ ...snapshot.records[0], categories: [] }]
+    );
+    expect((await readEventReminderSettings()).categoryPlan).toEqual({});
+    expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
+  });
+
   it('keeps a delayed category request and skips overlapping rules once it leaves the queue', async () => {
     await saveEventCategorySubscription(categories[0], rule, eventSnapshot());
     await saveEventCategorySubscription(categories[1], { ...rule, leadDays: 1 }, eventSnapshot());
