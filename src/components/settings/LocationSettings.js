@@ -5,6 +5,11 @@ import Collapsible from 'react-native-collapsible';
 
 import { device, normalize, texts } from '../../config';
 import { geoLocationToLocationObject } from '../../helpers';
+import {
+  publishLocationPermission,
+  requestLocationPermission
+} from '../../helpers/locationPermission';
+import { resolveReferencePosition } from '../../helpers/locationReference';
 import { useLocationSettings, useSystemPermission } from '../../hooks';
 import { SettingsContext } from '../../SettingsProvider';
 import { Button } from '../Button';
@@ -33,17 +38,9 @@ export const LocationSettings = () => {
   const [selectedPosition, setSelectedPosition] = useState();
 
   const updateSelectedPosition = useCallback(() => {
-    if (alternativePosition?.coords?.latitude && alternativePosition?.coords?.longitude) {
-      setSelectedPosition({
-        latitude: alternativePosition.coords.latitude,
-        longitude: alternativePosition.coords.longitude
-      });
-    } else if (defaultAlternativePosition?.coords?.lat && defaultAlternativePosition?.coords?.lng) {
-      setSelectedPosition({
-        latitude: defaultAlternativePosition.coords.lat,
-        longitude: defaultAlternativePosition.coords.lng
-      });
-    }
+    setSelectedPosition(
+      resolveReferencePosition({ alternativePosition, defaultAlternativePosition })?.coords
+    );
   }, [alternativePosition, defaultAlternativePosition]);
 
   useEffect(() => updateSelectedPosition(), [updateSelectedPosition]);
@@ -61,13 +58,14 @@ export const LocationSettings = () => {
       Location.getForegroundPermissionsAsync().then((response) => {
         // if the system permission is granted, we can simply enable the sorting
         if (response.status === Location.PermissionStatus.GRANTED) {
+          publishLocationPermission(response);
           setAndSyncLocationSettings({ locationService: true });
           return;
         }
 
         // if we can ask for the system permission, do so and update the settings or revert depending on the outcome
         if (response.status === Location.PermissionStatus.UNDETERMINED || response.canAskAgain) {
-          Location.requestForegroundPermissionsAsync()
+          requestLocationPermission()
             .then((response) => {
               if (response.status !== Location.PermissionStatus.GRANTED) {
                 revert();
@@ -128,7 +126,7 @@ export const LocationSettings = () => {
               }}
               selectedPosition={selectedPosition}
               setPinEnabled
-              setOwnLocation
+              selectedPositionIsOwnLocation
             />
           )}
           <Collapsible style={styles.collapsible} collapsed={!showMap}>

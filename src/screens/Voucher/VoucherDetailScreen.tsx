@@ -22,6 +22,8 @@ import {
   Wrapper
 } from '../../components';
 import { texts } from '../../config';
+import { KlimaTalerVoucherRedeem } from '../../components/vouchers/KlimaTalerVoucherRedeem';
+import { isImportedKlimaTalerVoucher } from '../../klimaTaler/importedVoucher';
 import { dateOfAvailabilityText, parseListItemsFromQuery } from '../../helpers';
 import { getActiveVoucherDateRange } from '../../helpers/voucherAvailability';
 import { getVoucherPartnerAddress } from '../../helpers/voucherAddress';
@@ -34,7 +36,6 @@ import { useTheme } from '../../hooks/useTheme';
 
 /* eslint-disable complexity */
 export const VoucherDetailScreen = ({ navigation, route }: StackScreenProps<any>) => {
-  const { autoLogin, isLoading: isVoucherSessionLoading, isLoggedIn, memberId } = useVoucher();
   const { colors } = useTheme();
   const scrollContentContainerStyle = useReadAloudScrollContentContainerStyle();
   const [refreshing, setRefreshing] = useState(false);
@@ -47,14 +48,42 @@ export const VoucherDetailScreen = ({ navigation, route }: StackScreenProps<any>
   const openWebScreen = useOpenWebScreen('Anbieter', undefined, route.params?.rootRouteName);
 
   const {
-    data,
+    data: publicData,
     isLoading: loading,
     refetch
-  } = RQuseQuery([query, { memberId, ...queryVariables }], async () => {
+  } = RQuseQuery([query, queryVariables], async () => {
     const client = await ReactQueryClient();
 
-    return await client.request(getQuery(query), { memberId, ...queryVariables });
+    return await client.request(getQuery(query), queryVariables);
   });
+
+  // Classify public metadata before starting a local SVA voucher session. Only
+  // ordinary vouchers subsequently request personalized quota information.
+  const importedKlimaTalerVoucher = isImportedKlimaTalerVoucher(
+    publicData?.[QUERY_TYPES.GENERIC_ITEM]?.payload
+  );
+  const {
+    autoLogin,
+    isLoading: isVoucherSessionLoading,
+    isLoggedIn,
+    memberId
+  } = useVoucher(!!publicData && !importedKlimaTalerVoucher);
+  const personalize = !!publicData && !importedKlimaTalerVoucher && !!memberId;
+  const {
+    data: memberData,
+    isFetching: isFetchingMemberData,
+    refetch: memberRefetch
+  } = RQuseQuery(
+    [query, { memberId, ...queryVariables }],
+    async () => {
+      const client = await ReactQueryClient();
+      return await client.request(getQuery(query), { memberId, ...queryVariables });
+    },
+    { enabled: personalize }
+  );
+  const memberVoucher = personalize ? memberData?.[QUERY_TYPES.GENERIC_ITEM] : undefined;
+  const needsMemberData = personalize && !memberVoucher;
+  const voucher = memberVoucher ?? publicData?.[QUERY_TYPES.GENERIC_ITEM];
 
   const {
     contentBlocks,
@@ -68,7 +97,7 @@ export const VoucherDetailScreen = ({ navigation, route }: StackScreenProps<any>
     quota,
     subtitle,
     title
-  } = data?.[QUERY_TYPES.GENERIC_ITEM] ?? {};
+  } = voucher ?? {};
 
   const ids: string[] =
     pointOfInterest?.vouchers?.flatMap((voucher: TVoucherItem) =>
@@ -96,12 +125,16 @@ export const VoucherDetailScreen = ({ navigation, route }: StackScreenProps<any>
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
-    await refetch();
-    await actualVouchersRefetch();
-    setRefreshing(false);
-  }, [actualVouchersRefetch, refetch, setRefreshing]);
+    try {
+      await refetch();
+      if (personalize) await memberRefetch();
+      if (ids.length) await actualVouchersRefetch();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [actualVouchersRefetch, ids.length, memberRefetch, personalize, refetch]);
 
-  if (!data || loading) {
+  if (!publicData || loading) {
     return <LoadingSpinner loading />;
   }
 
@@ -138,7 +171,7 @@ export const VoucherDetailScreen = ({ navigation, route }: StackScreenProps<any>
       <ImageSection mediaContents={mediaContents} />
 
       <Wrapper>
-        {!!quota && !shouldHideQuota && (
+        {!!quota && !importedKlimaTalerVoucher && !shouldHideQuota && (
           <>
             {maxQuantity && frequency ? (
               <>
@@ -169,7 +202,7 @@ export const VoucherDetailScreen = ({ navigation, route }: StackScreenProps<any>
         )}
       </Wrapper>
 
-      {!!discountType && (
+      {!!discountType && !importedKlimaTalerVoucher && (
         <Wrapper noPaddingTop>
           <Discount
             discount={discountType}
@@ -208,18 +241,43 @@ export const VoucherDetailScreen = ({ navigation, route }: StackScreenProps<any>
           </Wrapper>
         ))}
 
-      {(!!quota || hasVoucherDiscount(discountType)) && (
+      {needsMemberData && (
         <Wrapper noPaddingTop>
-          <VoucherRedeem
-            autoLogin={autoLogin}
-            dates={dates}
-            isLoggedIn={isLoggedIn}
-            isSessionLoading={isVoucherSessionLoading}
-            memberId={memberId}
-            quota={quota}
-            voucherId={id}
-          />
+          {isFetchingMemberData ? (
+            <LoadingSpinner loading />
+          ) : (
+            <>
+              <RegularText accessibilityRole="alert">
+                {texts.voucher.detailScreen.memberDataLoadError}
+              </RegularText>
+              <Button
+                title={texts.voucher.detailScreen.retryMemberData}
+                onPress={() => void memberRefetch()}
+              />
+            </>
+          )}
         </Wrapper>
+      )}
+
+      {importedKlimaTalerVoucher ? (
+        <Wrapper noPaddingTop>
+          <KlimaTalerVoucherRedeem payload={payload} />
+        </Wrapper>
+      ) : (
+        !needsMemberData &&
+        (!!quota || hasVoucherDiscount(discountType)) && (
+          <Wrapper noPaddingTop>
+            <VoucherRedeem
+              autoLogin={autoLogin}
+              dates={dates}
+              isLoggedIn={isLoggedIn}
+              isSessionLoading={isVoucherSessionLoading}
+              memberId={memberId}
+              quota={quota}
+              voucherId={id}
+            />
+          </Wrapper>
+        )
       )}
 
       {!!pointOfInterest && (
