@@ -441,6 +441,23 @@ describe('event reminders scheduling', () => {
     expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps a confirmed request when a save with the same time fails to read the inventory', async () => {
+    await saveEventReminder(venue, rule);
+    const id = 'event-reminder:e1:d1';
+    const original = native.get(id);
+    jest
+      .mocked(Notifications.getAllScheduledNotificationsAsync)
+      .mockRejectedValueOnce(new Error('native inventory unavailable'));
+
+    await expect(saveEventReminder(venue, rule)).rejects.toThrow('native inventory unavailable');
+    expect((await readEventReminders())['e1:d1'].status).toBe('scheduled');
+
+    jest.mocked(Date.now).mockReturnValue(Date.parse('2026-11-18T10:00:00Z'));
+    await refreshEventReminders();
+    expect(native.get(id)).toBe(original);
+    expect(Notifications.cancelScheduledNotificationAsync).not.toHaveBeenCalled();
+  });
+
   it.each([true, false])(
     'keeps another pending reminder through a cancellation failure (readable final inventory: %s)',
     async (canVerify) => {

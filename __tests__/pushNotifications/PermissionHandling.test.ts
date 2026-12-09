@@ -16,7 +16,8 @@ import {
   addExcludeNotificationConfigurationOnServer,
   getExcludeNotificationConfigurationFromServer,
   getPushTokenFromStorage,
-  handleIncomingToken
+  handleIncomingToken,
+  registerPushDeviceOnServer
 } from '../../src/pushNotifications/TokenHandling';
 import { clearWasteReminderLocalNotifications } from '../../src/pushNotifications/WasteReminderLocalNotifications';
 
@@ -80,7 +81,8 @@ jest.mock('../../src/pushNotifications/TokenHandling', () => ({
   addExcludeNotificationConfigurationOnServer: jest.fn(),
   getExcludeNotificationConfigurationFromServer: jest.fn(),
   getPushTokenFromStorage: jest.fn(async () => 'stored-token'),
-  handleIncomingToken: jest.fn()
+  handleIncomingToken: jest.fn(),
+  registerPushDeviceOnServer: jest.fn()
 }));
 
 jest.mock('../../src/pushNotifications/WasteReminderLocalNotifications', () => ({
@@ -499,6 +501,7 @@ describe('push preferences with local event reminders', () => {
 
     await expect(syncInAppPushRegistration()).resolves.toBe(false);
     expect(addExcludeNotificationConfigurationOnServer).not.toHaveBeenCalled();
+    expect(registerPushDeviceOnServer).not.toHaveBeenCalled();
     expect(removeFromStore).not.toHaveBeenCalled();
 
     await expect(syncInAppPushRegistration()).resolves.toBe(true);
@@ -508,6 +511,35 @@ describe('push preferences with local event reminders', () => {
       { reportFailure: false }
     );
     expect(removeFromStore).toHaveBeenCalledTimes(1);
+  });
+
+  it('registers a stored token after confirming the device was removed on the server', async () => {
+    permission = true;
+    backup = { news_item: { '42': {} } };
+    jest.mocked(getPushTokenFromStorage).mockResolvedValue('stored-token');
+    jest
+      .mocked(getExcludeNotificationConfigurationFromServer)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({});
+    jest
+      .mocked(registerPushDeviceOnServer)
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true);
+
+    await expect(syncInAppPushRegistration()).resolves.toBe(false);
+    expect(removeFromStore).not.toHaveBeenCalled();
+    expect(addExcludeNotificationConfigurationOnServer).not.toHaveBeenCalled();
+
+    await expect(syncInAppPushRegistration()).resolves.toBe(true);
+    expect(registerPushDeviceOnServer).toHaveBeenCalledWith('stored-token', false);
+    expect(addExcludeNotificationConfigurationOnServer).toHaveBeenCalledWith(
+      'stored-token',
+      { news_item: { '42': {} } },
+      { reportFailure: false }
+    );
+    expect(removeFromStore).toHaveBeenCalledTimes(1);
+    expect(handleIncomingToken).not.toHaveBeenCalled();
   });
 
   it('does not register a token received after local consent was revoked', async () => {

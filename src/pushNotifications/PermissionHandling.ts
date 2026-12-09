@@ -17,7 +17,8 @@ import {
   getExcludeNotificationConfigurationFromServer,
   getPushTokenFromStorage,
   handleIncomingToken,
-  PushNotificationStorageKeys
+  PushNotificationStorageKeys,
+  registerPushDeviceOnServer
 } from './TokenHandling';
 import { clearWasteReminderLocalNotifications } from './WasteReminderLocalNotifications';
 
@@ -253,18 +254,34 @@ const preservePushPreferences = async (token: string) => {
   return true;
 };
 
+const readRegisteredPushPreferences = async (
+  token: string,
+  reportFailure: boolean,
+  canWrite: () => Promise<boolean>
+) => {
+  const options = { reportFailure, allowMissingDevice: true };
+  const preferences = await getExcludeNotificationConfigurationFromServer(token, options);
+  if (preferences !== null) return preferences;
+
+  // A completed server opt-out can leave the old token in SecureStore.
+  if (!(await handleSystemPermissions(false)) || !(await canWrite())) return;
+  if (!(await registerPushDeviceOnServer(token, reportFailure))) return;
+  return getExcludeNotificationConfigurationFromServer(token, options);
+};
+
 const readAndRestorePushPreferences = async (
   token: string,
   backup: unknown,
   reportFailure: boolean
 ) => {
   const revision = preferenceRevision;
-  const preferences = await getExcludeNotificationConfigurationFromServer(token, { reportFailure });
+  const canWrite = async () => (await getInAppPermission()) && revision === preferenceRevision;
+  const preferences = await readRegisteredPushPreferences(token, reportFailure, canWrite);
   if (!preferences) return;
 
   const restored = mergePushPreferenceBackup(preferences, backup);
   if (!restored) return preferences;
-  if (!(await getInAppPermission()) || revision !== preferenceRevision) return;
+  if (!(await canWrite())) return;
   if (!(await addExcludeNotificationConfigurationOnServer(token, restored, { reportFailure }))) {
     return;
   }

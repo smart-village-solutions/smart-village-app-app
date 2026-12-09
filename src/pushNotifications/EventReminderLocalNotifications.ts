@@ -620,6 +620,12 @@ const resolveEditedEvent = (
   return { occurrence, details: details ?? existing?.details };
 };
 
+const statusAfterEditing = (previous: SingleEventReminder | undefined, when: number) =>
+  previous?.status === 'scheduled' &&
+  getReminderTimestamp(previous.occurrence, previous.rule) === when
+    ? 'scheduled'
+    : 'failed';
+
 export const saveEventReminder = (
   occurrence: EventOccurrence,
   rule: EventReminderRule,
@@ -631,7 +637,8 @@ export const saveEventReminder = (
     const state = await readEventReminderSettings();
     if (isBlockedBySourceRemoval(occurrence, state.sourceCancellations)) return 'invalid';
     const key = eventOccurrenceKey(occurrence);
-    const event = resolveEditedEvent(occurrence, details, state.singles[key]);
+    const previous = state.singles[key];
+    const event = resolveEditedEvent(occurrence, details, previous);
     const when = getReminderTimestamp(event.occurrence, rule);
     if (!isValidReminderTimestamp(event.occurrence, when)) return 'invalid';
     if ((await getEventReminderPermission()) !== 'allowed') return 'permission';
@@ -639,7 +646,7 @@ export const saveEventReminder = (
     state.singles[key] = {
       ...event,
       rule,
-      status: 'failed'
+      status: statusAfterEditing(previous, when)
     };
     await writeEventReminders(state);
     await updateEventReminders(state, modes);

@@ -44,7 +44,7 @@ export const handleIncomingToken = async (token?: string, reportFailure = true) 
     let successfullyAdded = false;
 
     if (storedToken) successfullyRemoved = await removeTokenFromServer(storedToken, reportFailure);
-    if (token) successfullyAdded = await addTokenToServer(token, reportFailure);
+    if (token) successfullyAdded = await registerPushDeviceOnServer(token, reportFailure);
 
     const serverTransitionSucceeded =
       (!storedToken || successfullyRemoved) && (!token || successfullyAdded);
@@ -95,7 +95,7 @@ const removeTokenFromServer = async (token: string, reportFailure: boolean) => {
   return false;
 };
 
-const addTokenToServer = async (token: string, reportFailure: boolean) => {
+export const registerPushDeviceOnServer = async (token: string, reportFailure: boolean) => {
   const accessToken = await SecureStore.getItemAsync(PushNotificationStorageKeys.ACCESS_TOKEN);
   const requestPath = secrets[namespace].serverUrl + secrets[namespace].rest.pushDevicesRegister;
   const os =
