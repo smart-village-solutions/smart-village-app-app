@@ -8,6 +8,7 @@ export const texts = {
     editTitle: 'Geschenkserie bearbeiten',
     missingEntry: 'Diese Geschenkserie ist nicht mehr vorhanden.',
     childDetails: 'Angaben zum Kind',
+    reminderTime: 'Erinnerungszeitpunkt',
     onBirthday: 'Am Geburtstag',
     alsoOnBirthday: 'Zusätzlich am Geburtstag erinnern',
     editTiming: (name) => `Erinnerungszeitpunkt für ${name} ändern`,

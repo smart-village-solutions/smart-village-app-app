@@ -190,6 +190,7 @@ it('saves a child’s chosen lead time from the creation form', async () => {
     mockAlarms.clear();
     const tree = render(<Campaign giftSeries={{ enabled: true }} />);
     fireEvent.press(await tree.findByText('Neue Geschenkserie anlegen'));
+    expect(tree.getByText('Erinnerungszeitpunkt')).toBeTruthy();
     expect(tree.getByText('Selected days: 14')).toBeTruthy();
     fireEvent.changeText(tree.getByLabelText('Vorname'), 'Mila');
     fireEvent.press(tree.getByText('Choose birthday'));
@@ -227,6 +228,7 @@ it('discards an unsaved edit and applies a saved edit to the selected series', a
     expect(tree.queryByText('Selected days: 3')).toBeNull();
     openEditor();
     await tree.findByText('Selected days: 3');
+    expect(tree.getByText('Erinnerungszeitpunkt')).toBeTruthy();
     fireEvent.press(tree.getByText('Am Geburtstag'));
     fireEvent.press(tree.getByText('Zurück'));
     expect(tree.queryByText('Selected days: 0')).toBeNull();

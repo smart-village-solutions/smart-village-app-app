@@ -22,7 +22,7 @@ export const GiftReminderSettings = ({ defaultLeadDays, timing, disabled, onChan
     <>
       <WrapperRow itemsCenter spaceBetween style={styles.field}>
         <BoldText small style={styles.label}>
-          {texts.eventReminders.leadTime}
+          {texts.giftSeries.reminderTime}
         </BoldText>
         <ReminderLeadDaysPicker
           isDisabled={disabled}
