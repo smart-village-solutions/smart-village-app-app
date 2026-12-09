@@ -13,6 +13,7 @@ import {
 } from '../pushNotifications/EventReminderLocalNotifications';
 import {
   refreshTimedReminders,
+  registerReminderRestoration,
   runLocalNotificationUpdate
 } from '../pushNotifications/LocalNotificationCapacity';
 import {
@@ -32,7 +33,6 @@ const refreshCachedRules = async (stillStarting: () => boolean) => {
   const settings = await storageHelper.globalSettings();
   if (!settings || !stillStarting()) return;
   await Promise.all([
-    restoreCoveredWasteReminders(stillStarting, getInAppPermission),
     refreshEventReminders(getEventReminderModes(settings), stillStarting),
     refreshCachedGiftSeries(getGiftSeriesConfig(settings.settings?.giftSeries), stillStarting)
   ]);
@@ -40,6 +40,7 @@ const refreshCachedRules = async (stillStarting: () => boolean) => {
 
 const reconcile = async (
   stillStarting: () => boolean,
+  isActive: () => boolean,
   received?: Notifications.NotificationRequest
 ) => {
   const confirmations = await runLocalNotificationUpdate(async () => {
@@ -63,7 +64,10 @@ const reconcile = async (
     if (nativeReminderDate(request)?.source === 'event')
       await recordEventReminderDelivery(request.content.data);
   });
-  await refreshCachedRules(stillStarting);
+  await Promise.all([
+    refreshCachedRules(stillStarting),
+    restoreCoveredWasteReminders(isActive, getInAppPermission).catch(() => undefined)
+  ]);
   if (received) {
     if (nativeReminderDate(received)?.source === 'waste')
       DeviceEventEmitter.emit(WASTE_REMINDER_DELIVERED_EVENT);
@@ -80,12 +84,17 @@ export const useLocalReminderQueue = (starting: boolean) => {
     };
   }, [starting]);
   useEffect(() => {
+    let active = true;
+    const isActive = () => active;
+    const restoreWaste = () =>
+      void restoreCoveredWasteReminders(isActive, getInAppPermission).catch(() => undefined);
+    const unregister = registerReminderRestoration('waste', restoreWaste);
     const refresh = () => {
-      void reconcile(() => bootstrap.current).catch(() => undefined);
+      void reconcile(() => bootstrap.current, isActive).catch(() => undefined);
     };
     const received = (request: Notifications.NotificationRequest) => {
       if (nativeReminderDate(request))
-        void reconcile(() => bootstrap.current, request).catch(() => undefined);
+        void reconcile(() => bootstrap.current, isActive, request).catch(() => undefined);
     };
     const foreground = AppState.addEventListener('change', (state) => {
       if (state === 'active') refresh();
@@ -98,6 +107,8 @@ export const useLocalReminderQueue = (starting: boolean) => {
     );
     refresh();
     return () => {
+      active = false;
+      unregister();
       delivery.remove();
       response.remove();
       foreground.remove();

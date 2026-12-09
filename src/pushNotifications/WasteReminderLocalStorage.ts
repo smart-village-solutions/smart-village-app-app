@@ -89,7 +89,7 @@ export type WasteReminderLocalState = {
   ownerKey?: string;
   reminderPlanFingerprint?: string;
   scheduledCoverageReminderNotificationIds?: string[];
-  // Only the previously verified native window may be restored before the calendar loads.
+  // Candidates in the locally covered calendar window, including capacity-deferred pickups.
   coveredRequests?: {
     identifier: string;
     when: number;

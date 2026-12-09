@@ -17,7 +17,7 @@ jest.mock('../../src/pushNotifications/EventReminderLocalNotifications', () => (
   recordEventReminderDelivery: jest.fn()
 }));
 jest.mock('../../src/pushNotifications/WasteReminderLocalNotifications', () => ({
-  restoreCoveredWasteReminders: jest.fn()
+  restoreCoveredWasteReminders: jest.fn(async () => undefined)
 }));
 jest.mock('../../src/pushNotifications/PermissionHandling', () => ({
   getInAppPermission: jest.fn()

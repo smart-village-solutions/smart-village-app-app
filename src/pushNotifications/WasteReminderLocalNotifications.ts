@@ -32,12 +32,15 @@ import {
 } from './WasteReminderDiagnostics';
 import {
   assertRoomForNotifications,
+  refreshCompetingReminders,
   reserveWasteSlots,
-  runWasteNotificationUpdate
+  runLocalNotificationUpdate,
+  runWasteNotificationUpdate,
+  selectWasteNotifications
 } from './LocalNotificationCapacity';
 import {
   nativeReminderDate,
-  readWasteQueueDates,
+  readLocalReminderDates,
   ReminderDate,
   replaceReminderDates
 } from './LocalReminderQueue';
@@ -134,7 +137,8 @@ const applyWasteBatch = async (
   previousState: WasteReminderLocalState | undefined,
   undo: WasteBatchUndo,
   inventory: Notifications.NotificationRequest[],
-  delayedIds: Set<string>
+  delayedIds: Set<string>,
+  displaced: ReadonlySet<string>
 ) => {
   const oldIds = new Set(previousState?.scheduledNotificationIds);
   const pendingCancellation = new Set(await readWasteReminderPendingCancellationIds());
@@ -171,7 +175,8 @@ const applyWasteBatch = async (
     requests.length - retained.filter(Boolean).length,
     inventory,
     [...undo.backups.keys()],
-    undo.released
+    undo.released,
+    displaced
   );
   const scheduledNotificationIds: string[] = [];
   await forEachSequential(requests.entries(), async ([index, request]) => {
@@ -236,7 +241,7 @@ const syncWasteQueue = async (
       )
       .map((entry) => entry.nativeId)
   );
-  return { eligible, delayedIds, previous: queue.previous };
+  return { eligible, delayedIds, entries: queue.entries, previous: queue.previous };
 };
 
 const scheduleWasteReminderBatchWithVerification = async ({
@@ -264,7 +269,7 @@ const scheduleWasteReminderBatchWithVerification = async ({
 
   try {
     const inventory = await Notifications.getAllScheduledNotificationsAsync();
-    const { eligible, delayedIds, previous } = await syncWasteQueue(
+    const { eligible, delayedIds, entries, previous } = await syncWasteQueue(
       inventory,
       queuedDates,
       [...reminders, ...coverageReminders],
@@ -317,19 +322,42 @@ const scheduleWasteReminderBatchWithVerification = async ({
       return getUnavailableSchedulingResult(availability);
     }
 
-    const requests = [
+    const candidates = [
       ...reminders.map((reminder) => buildWasteRequest({ reminder, streetName, wasteTypesData })),
       ...coverageReminders.map(buildWasteCoverageRequest)
     ].filter(
       (request) => eligible.get(request.content.data.reminderKey) === request.trigger.date.getTime()
     );
+    const { desired, displaced } = selectWasteNotifications(
+      inventory,
+      candidates.map(({ content, trigger }) => ({
+        identifier: content.data.reminderKey,
+        when: trigger.date.getTime()
+      })),
+      entries,
+      delayedIds.size
+    );
+    const requests = candidates.filter(({ content }) => desired.has(content.data.reminderKey));
     expectedCount = requests.length;
     const { oldIds, scheduledNotificationIds } = await applyWasteBatch(
       requests,
       previousState,
       undo,
       inventory,
-      delayedIds
+      delayedIds,
+      new Set(displaced.map(({ nativeId }) => nativeId))
+    );
+    const nativeIdsByKey = new Map(
+      requests.map(({ content }, index) => [
+        content.data.reminderKey,
+        scheduledNotificationIds[index]
+      ])
+    );
+    const previousIdsByKey = new Map(
+      previousState?.coveredRequests?.map(({ identifier, content }) => [
+        content.data.reminderKey,
+        identifier
+      ])
     );
     const coverageKeys = new Set(coverageReminders.map(({ id }) => id));
     const scheduledCoverageReminderNotificationIds = scheduledNotificationIds.filter((_, index) =>
@@ -357,8 +385,11 @@ const scheduleWasteReminderBatchWithVerification = async ({
     try {
       await writeWasteReminderLocalState({
         ...nextState,
-        coveredRequests: requests.map(({ content, trigger }, index) => ({
-          identifier: scheduledNotificationIds[index],
+        coveredRequests: candidates.map(({ content, trigger }) => ({
+          identifier:
+            nativeIdsByKey.get(content.data.reminderKey) ??
+            previousIdsByKey.get(content.data.reminderKey) ??
+            content.data.reminderKey,
           when: trigger.date.getTime(),
           content
         }))
@@ -428,36 +459,138 @@ export const readConfirmedWasteDates = async () => {
   ];
 };
 
-// Repair a lost native alarm offline without extending the coverage agreed with the waste server.
+type CoveredWasteRequest = NonNullable<WasteReminderLocalState['coveredRequests']>[number];
+
+const recoverCoveredWasteRequests = (
+  state: WasteReminderLocalState,
+  pending: ReadonlyMap<string, Notifications.NotificationRequest>
+): CoveredWasteRequest[] =>
+  state.scheduledNotificationIds.flatMap((identifier) => {
+    const request = pending.get(identifier);
+    const backup = request && previousWasteRequest(request, state);
+    if (!backup?.content.title || !backup.content.body) return [];
+    const { title, body, data } = backup.content;
+    return [
+      {
+        identifier,
+        when: backup.trigger.date,
+        content: { title, body, data: { ...data, reminderKey: String(data.reminderKey) } }
+      }
+    ];
+  });
+
+const selectCoveredWasteWindow = async (
+  covered: CoveredWasteRequest[],
+  inventory: Notifications.NotificationRequest[]
+) => {
+  const entries = await readLocalReminderDates();
+  const dates = new Map(
+    entries
+      .filter(({ source }) => source === 'waste')
+      .map(({ identifier, when }) => [identifier, when])
+  );
+  const managed = new Set(covered.map((request) => request.identifier));
+  const pending = new Map(inventory.map((request) => [request.identifier, request]));
+  const retainedWasteCount = inventory.filter(
+    (request) => nativeReminderDate(request)?.source === 'waste' && !managed.has(request.identifier)
+  ).length;
+  const now = Date.now();
+  const live = covered.filter(({ identifier }) => pending.has(identifier));
+  const missing = covered.filter(
+    ({ identifier, when, content }) =>
+      when > now && !pending.has(identifier) && dates.get(content.data.reminderKey) === when
+  );
+  const { desired, displaced } = selectWasteNotifications(
+    inventory,
+    [...live, ...missing].map(({ content, when }) => ({
+      identifier: content.data.reminderKey,
+      when
+    })),
+    entries,
+    retainedWasteCount
+  );
+  return {
+    selected: [...live, ...missing].filter(({ content }) => desired.has(content.data.reminderKey)),
+    replaceable: live.filter(({ content }) => !desired.has(content.data.reminderKey)),
+    displaced
+  };
+};
+
+const restoreMissingWasteRequests = async (
+  state: WasteReminderLocalState,
+  covered: CoveredWasteRequest[],
+  inventory: Notifications.NotificationRequest[],
+  isCurrent: () => boolean
+) => {
+  const pending = new Map(inventory.map((request) => [request.identifier, request]));
+  const { selected, replaceable, displaced } = await selectCoveredWasteWindow(covered, inventory);
+  const missing = selected.filter(({ identifier }) => !pending.has(identifier));
+  if (!missing.length || !isCurrent()) return;
+
+  const undo: WasteBatchUndo = { added: [], backups: new Map(), released: [] };
+  for (const { identifier } of replaceable) {
+    const request = pending.get(identifier);
+    const backup = request && previousWasteRequest(request, state);
+    if (backup) undo.backups.set(identifier, backup);
+  }
+  try {
+    await reserveWasteSlots(
+      missing.length,
+      inventory,
+      [...undo.backups.keys()],
+      undo.released,
+      new Set(displaced.map(({ nativeId }) => nativeId))
+    );
+    await forEachSequential(missing, async ({ identifier, content, when }) => {
+      if (when > Date.now()) {
+        undo.added.push(
+          await Notifications.scheduleNotificationAsync({
+            identifier,
+            content,
+            trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: when }
+          })
+        );
+      }
+    });
+    await verifyScheduledWasteReminders(undo.added);
+  } catch (error) {
+    await rollBackWasteBatch(undo);
+    throw error;
+  } finally {
+    if (undo.released.length || undo.added.length || displaced.length) {
+      refreshCompetingReminders('waste');
+    }
+  }
+};
+
+// Refill the stored waste window offline, including requests deferred by another reminder source.
 export const restoreCoveredWasteReminders = (
   isCurrent: () => boolean,
   inAppPermission: () => Promise<boolean>
 ) =>
-  runWasteNotificationUpdate(async () => {
+  runLocalNotificationUpdate(async () => {
     if (!isCurrent()) return;
     const state = await readWasteReminderLocalState();
-    if (!state?.coveredRequests) return;
-    if (state.ownerKey !== (await getWasteReminderOwnerKey()) || !(await inAppPermission())) return;
+    if (
+      !state ||
+      state.ownerKey !== (await getWasteReminderOwnerKey()) ||
+      !(await inAppPermission())
+    )
+      return;
     if (!(await getSchedulingAvailability()).available) return;
-    const dates = await readWasteQueueDates();
+
     const inventory = await Notifications.getAllScheduledNotificationsAsync();
-    const pending = new Set(inventory.map((request) => request.identifier));
-    const missing = state.coveredRequests.filter(
-      ({ identifier, when, content }) =>
-        when > Date.now() &&
-        !pending.has(identifier) &&
-        dates.get(content.data.reminderKey) === when
-    );
-    if (!isCurrent()) return;
-    if (missing.length) await reserveWasteSlots(missing.length, inventory, [], []);
-    await forEachSequential(missing, async ({ identifier, content, when }) => {
-      if (when > Date.now())
-        await Notifications.scheduleNotificationAsync({
-          identifier,
-          content,
-          trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: when }
-        });
-    });
+    const covered =
+      state.coveredRequests ??
+      recoverCoveredWasteRequests(
+        state,
+        new Map(inventory.map((request) => [request.identifier, request]))
+      );
+    if (!covered.length || !isCurrent()) return;
+    if (!state.coveredRequests) {
+      await writeWasteReminderLocalState({ ...state, coveredRequests: covered });
+    }
+    await restoreMissingWasteRequests(state, covered, inventory, isCurrent);
   });
 
 export const scheduleWasteReminderNotifications = (
@@ -813,7 +946,14 @@ export const rescheduleWasteReminderNotificationsFromLocalState = async ({
 
 const WASTE_REMINDER_FOREGROUND_VERIFICATION_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
-export const verifyWasteReminderNotificationsFromLocalState = async ({
+const expectedWasteNotifications = async (state: WasteReminderLocalState) => {
+  if (!state.coveredRequests) return state.scheduledNotificationIds;
+  const inventory = await Notifications.getAllScheduledNotificationsAsync();
+  const { selected } = await selectCoveredWasteWindow(state.coveredRequests, inventory);
+  return selected.map(({ identifier }) => identifier);
+};
+
+const verifyWasteReminderNotifications = async ({
   force = false,
   now = new Date()
 }: {
@@ -851,10 +991,11 @@ export const verifyWasteReminderNotificationsFromLocalState = async ({
       return { checked: false, status: 'scheduled' } as const;
     }
 
-    const actualCount = await verifyScheduledWasteReminders(localState.scheduledNotificationIds);
+    const expectedIds = await expectedWasteNotifications(localState);
+    const actualCount = await verifyScheduledWasteReminders(expectedIds);
     const scheduling = buildSchedulingState({
       actualCount,
-      expectedCount: localState.scheduledNotificationIds.length,
+      expectedCount: expectedIds.length,
       now,
       status: 'scheduled'
     });
@@ -880,6 +1021,10 @@ export const verifyWasteReminderNotificationsFromLocalState = async ({
     return { checked: true, errorClass, status: 'failed' } as const;
   }
 };
+
+export const verifyWasteReminderNotificationsFromLocalState = (
+  options?: Parameters<typeof verifyWasteReminderNotifications>[0]
+) => runLocalNotificationUpdate(() => verifyWasteReminderNotifications(options));
 
 const buildActiveReminderRegistrations = ({
   activeReminderRegistrations

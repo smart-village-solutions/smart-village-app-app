@@ -7,6 +7,7 @@ import { readReminderQueueFile } from '../../src/pushNotifications/reminderQueue
 import {
   addGiftSeries,
   configureGiftSeries,
+  deleteGiftSeries,
   refreshGiftSeries
 } from '../../src/giftSeries/reminders';
 import { defaultGiftSeriesConfig } from '../../src/giftSeries/settings';
@@ -117,6 +118,14 @@ it.each(['ios', 'android'])(
     const unregisterGift = registerReminderRestoration('gift', () =>
       refreshes.push(refreshGiftSeries())
     );
+    const unregisterWaste = registerReminderRestoration('waste', () =>
+      refreshes.push(
+        restoreCoveredWasteReminders(
+          () => true,
+          async () => true
+        )
+      )
+    );
     const settle = async () => {
       while (refreshes.length) await Promise.all(refreshes.splice(0));
     };
@@ -127,8 +136,8 @@ it.each(['ios', 'android'])(
         scheduleWasteReminderNotifications(wasteBatch(2026))
       ]);
       await settle();
-      expect(waste).toMatchObject({ status: 'scheduled', actualCount: 52 });
-      expect(giftDates()).toEqual([new Date(2026, 5, 2, 9)]);
+      expect(waste).toMatchObject({ status: 'scheduled', actualCount: 51 });
+      expect(giftDates()).toEqual([new Date(2026, 5, 2, 9), new Date(2026, 5, 16, 9)]);
       expect(mockInventory.has('event-reminder:e:d')).toBe(true);
       expect(mockInventory.size).toBe(LOCAL_NOTIFICATION_BUDGET);
       const queue = JSON.parse(await readReminderQueueFile()).entries;
@@ -140,7 +149,7 @@ it.each(['ios', 'android'])(
 
       expect(await scheduleWasteReminderNotifications(wasteBatch(2027))).toMatchObject({
         status: 'scheduled',
-        actualCount: 52
+        actualCount: 51
       });
       await settle();
       await pauseEventReminder(venue);
@@ -154,9 +163,102 @@ it.each(['ios', 'android'])(
     } finally {
       unregisterEvent();
       unregisterGift();
+      unregisterWaste();
     }
   }
 );
+
+it.each(['ios', 'android'])(
+  'displaces the latest pickup for an earlier event or gift, keeps both sync notices and refills offline on %s',
+  async (os) => {
+    Platform.OS = os;
+    foreign(55);
+    const batch = wasteBatch(2026, 3);
+    await scheduleWasteReminderNotifications(batch);
+    const pickup = batch.reminders[2].id;
+    const requestsFor = (key) =>
+      [...mockInventory.values()].filter(({ content }) => content.data?.reminderKey === key);
+    const syncIds = [...mockInventory.values()]
+      .filter(({ content }) => content.data?.reminderKey?.startsWith('waste-sync:'))
+      .map(({ identifier }) => identifier);
+    const restore = () =>
+      restoreCoveredWasteReminders(
+        () => true,
+        async () => true
+      );
+
+    expect(syncIds).toHaveLength(2);
+    const [oldPickup] = requestsFor(pickup);
+    Notifications.cancelScheduledNotificationAsync.mockRejectedValueOnce(
+      new Error('cancel failed')
+    );
+    await expect(
+      saveEventReminder(venue, { kind: 'relative', leadDays: 0, time: '09:00' })
+    ).rejects.toThrow('cancel failed');
+    expect(requestsFor(pickup)).toHaveLength(1);
+    await refreshEventReminders();
+    expect(mockInventory.has('event-reminder:e:d')).toBe(true);
+    expect(requestsFor(pickup)).toHaveLength(0);
+    expect(syncIds.every((id) => mockInventory.has(id))).toBe(true);
+
+    await scheduleWasteReminderNotifications(batch);
+    expect(mockInventory.has('event-reminder:e:d')).toBe(true);
+    expect(requestsFor(pickup)).toHaveLength(0);
+    await pauseEventReminder(venue);
+    await restore();
+    await restore();
+    expect(requestsFor(pickup).map(({ identifier }) => identifier)).toEqual([oldPickup.identifier]);
+
+    const gift = await addGiftSeries('Ada', '2016-08-15');
+    expect(gift.status).toBe('limited');
+    expect(giftDates()).toEqual([new Date(2026, 7, 1, 9)]);
+    expect(requestsFor(pickup)).toHaveLength(0);
+    expect(syncIds.every((id) => mockInventory.has(id))).toBe(true);
+
+    // A later gift stays in the file when all regular places are occupied.
+    expect(JSON.parse(await readReminderQueueFile()).entries).toContainEqual(
+      expect.objectContaining({ source: 'gift', when: new Date(2026, 7, 15, 9).getTime() })
+    );
+    await deleteGiftSeries(gift.children[0].id);
+    await restore();
+    expect(requestsFor(pickup)).toHaveLength(1);
+    expect(giftDates()).toEqual([]);
+    expect(
+      JSON.parse(await readReminderQueueFile()).entries.some(({ source }) => source === 'gift')
+    ).toBe(false);
+    expect(mockPeak).toBe(LOCAL_NOTIFICATION_BUDGET);
+  }
+);
+
+it('refills a waiting gift after a pickup is delivered and clears its pending and queued requests on deletion', async () => {
+  foreign(55);
+  const batch = wasteBatch(2026, 3);
+  await scheduleWasteReminderNotifications(batch);
+  const [delivered] = [...mockInventory.values()].filter(
+    ({ content }) => content.data?.reminderKey === batch.reminders[0].id
+  );
+
+  const gift = await addGiftSeries('Ada', '2016-08-20');
+  expect(giftDates()).toEqual([]);
+  expect(gift.status).toBe('limited');
+  jest.setSystemTime(new Date(2026, 7, 1, 10));
+  mockInventory.delete(delivered.identifier);
+  await reconcileReminderDates([...mockInventory.values()], [delivered]);
+  await refreshGiftSeries();
+  await refreshGiftSeries();
+  expect(giftDates()).toEqual([new Date(2026, 7, 6, 9)]);
+
+  await deleteGiftSeries(gift.children[0].id);
+  expect(giftDates()).toEqual([]);
+  expect(
+    JSON.parse(await readReminderQueueFile()).entries.some(({ source }) => source === 'gift')
+  ).toBe(false);
+  expect(
+    [...mockInventory.values()].filter(({ content }) =>
+      content.data?.reminderKey?.startsWith('waste-sync:')
+    )
+  ).toHaveLength(2);
+});
 
 it('restores the old full waste batch after a replacement fails under capacity pressure', async () => {
   foreign(8);

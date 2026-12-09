@@ -90,11 +90,10 @@ overlapping category rule from generating a second notification.
 
 Waste, event and gift scheduling share one serialized queue and an application
 budget of 60 pending local notifications on both iOS and Android. The inventory
-includes unrelated requests, which are never displaced. Waste pickups and
-coverage warnings keep their existing priority. Events and gifts compete for
-the remaining slots by delivery time, with the notification identifier breaking
-ties (events first at the same time). Displaced entries retain their local rules.
-Releasing slots triggers a new reconciliation. Android retains its separate event
+reserves slots for unrelated requests and waste sync notices. Waste pickups,
+events and gifts compete for the remaining slots by delivery time, with the
+reminder identifier breaking ties. Displaced entries stay on disk. Releasing
+a slot lets the next reconciliation refill it offline from future candidates. Android retains its separate event
 notification channel.
 
 The app refreshes stored occurrence details and category subscriptions when it
@@ -130,10 +129,10 @@ source's stable occurrence IDs and explicit cancellation or removal information
 for the instances that will enable the feature.
 
 Waste replacements reuse matching requests. When staging a full new batch would
-exceed the budget, obsolete restorable waste requests and the latest event/gift
-requests can yield slots. The scheduler checks the native inventory again before
-adding replacements. If even the final waste batch cannot fit alongside unrelated
-requests, it reports a failed attempt and uses its existing retry path.
+exceed the budget, obsolete waste requests and later regular reminders can yield slots. The
+scheduler checks native capacity before adding replacements. When there is
+insufficient capacity even for protected sync notices, it uses the existing
+waste retry path.
 
 The app also reconciles at startup and on returning to the foreground. A reminder
 outside the native window needs the app to run again before it can be delivered.

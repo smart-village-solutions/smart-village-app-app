@@ -84,12 +84,7 @@ const readQueue = async () => {
   };
 };
 
-export const readWasteQueueDates = async () =>
-  new Map(
-    (await readQueue()).entries
-      .filter((entry) => entry.source === 'waste')
-      .map((entry) => [entry.identifier, entry.when])
-  );
+export const readLocalReminderDates = async () => (await readQueue()).entries;
 
 const saveQueue = async (raw: string | null, queue: Queue) => {
   queue.entries.sort(compareReminderDates);
