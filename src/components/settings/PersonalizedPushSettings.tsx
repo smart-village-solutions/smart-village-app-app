@@ -114,6 +114,12 @@ const loadLegacyPreferences = async (
   return restored;
 };
 
+const usePushPreferencesNetwork = (token: string | null, settledToken: string | null) => {
+  const { isConnected, isMainserverUp } = useContext(NetworkContext);
+  const online = Boolean(isConnected && isMainserverUp);
+  return { online, loadingPreferences: online && !!token && settledToken !== token };
+};
+
 export const PersonalizedPushSettings = ({
   children,
   footer,
@@ -123,8 +129,6 @@ export const PersonalizedPushSettings = ({
   footer?: (notificationsAllowed: boolean) => React.ReactElement;
   showRemotePush?: boolean;
 }) => {
-  const { isConnected, isMainserverUp } = useContext(NetworkContext);
-  const online = !!isConnected && !!isMainserverUp;
   const { globalSettings } = useContext(SettingsContext);
   const { settings = {} } = globalSettings;
   const { personalizedPush = {}, settingsScreenListItemTitles = {} } = settings;
@@ -146,7 +150,10 @@ export const PersonalizedPushSettings = ({
   const notificationsAllowed = permission && systemPermission;
   const categoryToken = hasRemoteCategories && permission ? pushToken : null;
   const preferencesLoaded = !!categoryToken && preferencesToken === categoryToken;
-  const loadingPreferences = online && !!categoryToken && settledPreferencesToken !== categoryToken;
+  const { online, loadingPreferences } = usePushPreferencesNetwork(
+    categoryToken,
+    settledPreferencesToken
+  );
   const operationInProgress = useRef(false);
   const [excludeCategoryIds, setExcludeCategoryIds] = useState<ExcludeMap>({});
 
