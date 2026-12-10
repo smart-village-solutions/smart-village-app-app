@@ -2,7 +2,6 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { useFocusEffect, useNavigation, useRoute } from 'expo-router/react-navigation';
 import _isEmpty from 'lodash/isEmpty';
 import React, {
-  Fragment,
   useCallback,
   useContext,
   useEffect,
@@ -41,6 +40,7 @@ import {
   WrapperRow,
   WrapperVertical
 } from '../components';
+import { ReminderLeadDaysPicker } from '../components/ReminderLeadDaysPicker';
 import { consts, device, Icon, normalize, texts } from '../config';
 import { formatTime, saveWasteReminderSettings, storageHelper } from '../helpers';
 import {
@@ -124,21 +124,6 @@ const renderWasteTypeLabel = (wasteType: WasteTypeData[string]) => (
     <BoldText small> {wasteType.label}</BoldText>
   </WrapperRow>
 );
-const getFlexibleLeadDaysTooltipScrollY = (
-  leadDays: number,
-  maxLeadDays: number,
-  tooltipHeight: number
-) => {
-  const optionHeight = normalize(34);
-  const contentPadding = normalize(10);
-  const contentHeight = (maxLeadDays + 1) * optionHeight + 2 * contentPadding;
-  const maxScrollY = Math.max(0, contentHeight - tooltipHeight);
-  const centeredSelectionY =
-    leadDays * optionHeight - (tooltipHeight - optionHeight) / 2 + contentPadding;
-
-  return Math.min(maxScrollY, Math.max(0, centeredSelectionY));
-};
-
 type TooltipRef = {
   toggleTooltip: () => void;
 };
@@ -604,6 +589,7 @@ export const WasteCollectionSettingsScreen = () => {
     });
 
     await scheduleWasteReminderNotifications({
+      queuedDates: schedule.queuedDates,
       hasMoreReminders: schedule.hasMoreReminders,
       localCoverageUntil: schedule.localCoverageUntil,
       reminders: schedule.reminders,
@@ -1553,7 +1539,6 @@ const ReminderSettingsPanel = ({
         <FlexiblePerTypeReminderSettings
           activeFlexibleTimePicker={activeFlexibleTimePicker}
           areWasteReminderControlsDisabled={areWasteReminderControlsDisabled}
-          colors={colors}
           notificationSettings={notificationSettings}
           onFlexibleDatePickerChange={onFlexibleDatePickerChange}
           onToggleNotificationSetting={onToggleNotificationSetting}
@@ -1728,7 +1713,6 @@ const LegacyNotificationTypeList = ({
 type FlexiblePerTypeReminderSettingsProps = {
   activeFlexibleTimePicker?: { slotId: string; typeKey: string };
   areWasteReminderControlsDisabled: boolean;
-  colors: { [key: string]: string };
   notificationSettings: { [key: string]: boolean };
   onFlexibleDatePickerChange: (_: unknown, newTime?: Date) => void;
   onToggleNotificationSetting: (typeKey: string, value: boolean) => void;
@@ -1746,7 +1730,6 @@ type FlexiblePerTypeReminderSettingsProps = {
 const FlexiblePerTypeReminderSettings = ({
   activeFlexibleTimePicker,
   areWasteReminderControlsDisabled,
-  colors,
   notificationSettings,
   onFlexibleDatePickerChange,
   onToggleNotificationSetting,
@@ -1797,8 +1780,6 @@ const FlexiblePerTypeReminderSettings = ({
                   return null;
                 }
 
-                const tooltipHeight = normalize(Math.min(260, 34 * (slot.maxLeadDays + 1)));
-
                 return (
                   <View key={`${typeKey}-${slot.id}`}>
                     {configuredSlots.length > 1 && (
@@ -1820,17 +1801,16 @@ const FlexiblePerTypeReminderSettings = ({
                       <ListItem.Content>
                         <BoldText small>{wasteTexts.daysBefore}</BoldText>
                       </ListItem.Content>
-                      <FlexibleLeadDaysTooltip
-                        styles={styles}
-                        colors={colors}
+                      <ReminderLeadDaysPicker
                         isDisabled={areWasteReminderControlsDisabled}
+                        labels={{
+                          sameDay: wasteTexts.sameDay,
+                          oneDayBefore: wasteTexts.oneDayBefore,
+                          xDaysBefore: wasteTexts.xDaysBefore
+                        }}
                         maxLeadDays={slot.maxLeadDays}
-                        onSelectLeadDays={setFlexibleLeadDays}
+                        onSelectLeadDays={(days) => setFlexibleLeadDays(typeKey, slot.id, days)}
                         selectedLeadDays={slotSetting.leadDays}
-                        slotId={slot.id}
-                        tooltipHeight={tooltipHeight}
-                        typeKey={typeKey}
-                        wasteTexts={wasteTexts}
                       />
                     </ListItem>
                     <ListItem
@@ -1977,123 +1957,6 @@ const formatDateAsReminderTime = (date: Date) => formatWasteReminderTime(date);
 
 const formatReminderTimeString = (time: string) => formatTime(buildReminderTimeDate(time));
 
-const getLeadDayOptions = (maxLeadDays: number) =>
-  Array.from({ length: maxLeadDays + 1 }, (_, index) => index);
-
-type FlexibleLeadDaysTooltipProps = {
-  colors: { [key: string]: string };
-  isDisabled?: boolean;
-  maxLeadDays: number;
-  onSelectLeadDays: (typeKey: string, slotId: string, value: number) => void;
-  selectedLeadDays: number;
-  slotId: string;
-  styles: ReturnType<typeof createStyles>;
-  tooltipHeight: number;
-  typeKey: string;
-  wasteTexts: { [key: string]: string };
-};
-
-const FlexibleLeadDaysTooltip = ({
-  colors,
-  isDisabled = false,
-  maxLeadDays,
-  onSelectLeadDays,
-  selectedLeadDays,
-  slotId,
-  styles,
-  tooltipHeight,
-  typeKey,
-  wasteTexts
-}: FlexibleLeadDaysTooltipProps) => {
-  const tooltipRef = useRef<TooltipRef | null>(null);
-  const selectLeadDays = useCallback(
-    (leadDays: number) => {
-      tooltipRef.current?.toggleTooltip();
-      onSelectLeadDays(typeKey, slotId, leadDays);
-    },
-    [onSelectLeadDays, slotId, typeKey]
-  );
-
-  if (isDisabled) {
-    return (
-      <WrapperRow itemsCenter>
-        <RegularText small placeholder>
-          {getLeadDaysLabel(selectedLeadDays, wasteTexts)}{' '}
-        </RegularText>
-        <Icon.KeyboardArrowUpDown size={normalize(14)} />
-      </WrapperRow>
-    );
-  }
-
-  return (
-    <Tooltip
-      ref={tooltipRef}
-      backgroundColor={colors.surface}
-      containerStyle={[styles.borderRadius, styles.tooltipContainer]}
-      height={tooltipHeight}
-      popover={
-        <TouchableWithoutFeedback onPress={(event) => event.stopPropagation()}>
-          <View
-            onTouchStart={(event) => event.stopPropagation()}
-            style={styles.tooltipTouchableArea}
-          >
-            <ScrollView
-              alwaysBounceHorizontal={false}
-              bounces
-              contentContainerStyle={styles.tooltipContent}
-              contentOffset={{
-                x: 0,
-                y: getFlexibleLeadDaysTooltipScrollY(selectedLeadDays, maxLeadDays, tooltipHeight)
-              }}
-              directionalLockEnabled
-              horizontal={false}
-              showsVerticalScrollIndicator={false}
-              style={styles.tooltipScrollView}
-            >
-              {getLeadDayOptions(maxLeadDays).map((leadDays) => (
-                <Fragment key={`${slotId}-${leadDays}`}>
-                  <TouchableOpacity onPress={() => selectLeadDays(leadDays)}>
-                    <RegularText
-                      primary={selectedLeadDays === leadDays}
-                      style={styles.tooltipSelection}
-                    >
-                      {getLeadDaysLabel(leadDays, wasteTexts)}
-                    </RegularText>
-                  </TouchableOpacity>
-                  {leadDays < maxLeadDays && <Divider style={styles.dividerSmall} />}
-                </Fragment>
-              ))}
-            </ScrollView>
-          </View>
-        </TouchableWithoutFeedback>
-      }
-      width={normalize(160)}
-      withOverlay={device.platform === 'android'}
-      overlayColor={colors.shadowRgba}
-      withPointer={false}
-    >
-      <WrapperRow itemsCenter>
-        <RegularText small primary>
-          {getLeadDaysLabel(selectedLeadDays, wasteTexts)}{' '}
-        </RegularText>
-        <Icon.KeyboardArrowUpDown size={normalize(14)} />
-      </WrapperRow>
-    </Tooltip>
-  );
-};
-
-const getLeadDaysLabel = (leadDays: number, wasteTexts: { [key: string]: string }) => {
-  if (leadDays === 0) {
-    return wasteTexts.sameDay;
-  }
-
-  if (leadDays === 1) {
-    return wasteTexts.oneDayBefore;
-  }
-
-  return `${leadDays} ${wasteTexts.xDaysBefore}`;
-};
-
 const createStyles = (colors) => ({
   borderRadius: {
     borderRadius: normalize(10)
@@ -2227,9 +2090,6 @@ const createStyles = (colors) => ({
   },
   tooltipContent: {
     padding: normalize(10)
-  },
-  tooltipScrollView: {
-    maxHeight: normalize(260)
   },
   tooltipSelection: {
     paddingVertical: normalize(2)

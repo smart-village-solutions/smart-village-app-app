@@ -89,6 +89,16 @@ export type WasteReminderLocalState = {
   ownerKey?: string;
   reminderPlanFingerprint?: string;
   scheduledCoverageReminderNotificationIds?: string[];
+  // Candidates in the locally covered calendar window, including capacity-deferred pickups.
+  coveredRequests?: {
+    identifier: string;
+    when: number;
+    content: {
+      title: string;
+      body: string;
+      data: { reminderKey: string; [key: string]: unknown };
+    };
+  }[];
   scheduledNotificationIds: string[];
   scheduledReminderKeys: string[];
   scheduling?: WasteReminderSchedulingState;

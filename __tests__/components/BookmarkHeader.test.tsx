@@ -81,6 +81,8 @@ import {
 } from '../../src/components/bookmarks/BookmarkIcon';
 import { BookmarkHeader } from '../../src/components/bookmarks/BookmarkHeader';
 import { FavoritesHeader } from '../../src/components/FavoritesHeader';
+import { HeaderIconButton } from '../../src/components/HeaderIconButton';
+import { togglePushDeviceAssignment } from '../../src/pushNotifications';
 
 const route = {
   key: 'detail-key',
@@ -94,14 +96,15 @@ const route = {
 const renderWithIcon = (
   bookmarkIcon: BookmarkIconConfiguration | undefined,
   child: React.ReactNode,
-  bookmarks?: Record<string, string[]>
+  bookmarks?: Record<string, string[]>,
+  toggleBookmark = jest.fn()
 ) => {
   let tree: renderer.ReactTestRenderer;
 
   renderer.act(() => {
     tree = renderer.create(
       <SettingsContext.Provider value={{ globalSettings: { settings: { bookmarkIcon } } } as never}>
-        <BookmarkContext.Provider value={{ bookmarks, toggleBookmark: jest.fn() }}>
+        <BookmarkContext.Provider value={{ bookmarks, toggleBookmark }}>
           {child}
         </BookmarkContext.Provider>
       </SettingsContext.Provider>
@@ -125,6 +128,57 @@ const renderFavoritesHeader = (
   );
 
 describe('BookmarkHeader icon configuration', () => {
+  it('keeps the usual bookmark assignment unless the press handler saves locally', async () => {
+    jest.mocked(togglePushDeviceAssignment).mockClear();
+    const toggleBookmark = jest.fn();
+    const tree = renderWithIcon(
+      undefined,
+      <BookmarkHeader
+        route={route}
+        onBookmarkPress={(_, setBookmarked) => setBookmarked(true, false)}
+      />,
+      undefined,
+      toggleBookmark
+    );
+    renderer.act(() => tree.root.findByType(HeaderIconButton).props.onPress());
+    expect(toggleBookmark).toHaveBeenCalledWith('newsItem', '42', '', true);
+    expect(togglePushDeviceAssignment).not.toHaveBeenCalled();
+
+    const usualBookmark = renderBookmark();
+    await renderer.act(async () => usualBookmark.root.findByType(HeaderIconButton).props.onPress());
+    expect(togglePushDeviceAssignment).toHaveBeenCalledWith('42', 'NewsItem', 'POST');
+  });
+
+  it('sends DELETE when a retained handler removes an event it saved locally', async () => {
+    let setBookmarked!: (bookmarked: boolean, syncPushAssignment?: boolean) => Promise<void>;
+    const toggleBookmark = jest.fn();
+    const eventRoute = {
+      key: 'event',
+      name: 'Detail',
+      params: { query: 'eventRecord', queryVariables: { id: '42' } }
+    };
+    const tree = renderWithIcon(
+      undefined,
+      <BookmarkHeader
+        route={eventRoute}
+        onBookmarkPress={(_, updateBookmark) => {
+          setBookmarked = updateBookmark;
+        }}
+      />,
+      undefined,
+      toggleBookmark
+    );
+    renderer.act(() => tree.root.findByType(HeaderIconButton).props.onPress());
+    jest.mocked(togglePushDeviceAssignment).mockClear();
+
+    await renderer.act(async () => setBookmarked(true, false));
+    expect(togglePushDeviceAssignment).not.toHaveBeenCalled();
+
+    await renderer.act(async () => setBookmarked(false));
+    expect(toggleBookmark).toHaveBeenLastCalledWith('eventRecord', '42', '', false);
+    expect(togglePushDeviceAssignment).toHaveBeenCalledWith('42', 'EventRecord', 'DELETE');
+  });
+
   it('uses the heart icon pair by default', () => {
     expect(renderBookmark().root.findByType('mock-heart-empty')).toBeTruthy();
     expect(renderFavoritesHeader().root.findByType('mock-heart-filled')).toBeTruthy();

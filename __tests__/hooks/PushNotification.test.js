@@ -53,14 +53,28 @@ const coldStartResponse = {
   }
 };
 
-const TestPushNotifications = ({ active, onInteraction }) => {
-  usePushNotifications(undefined, onInteraction, undefined, active);
+const TestPushNotifications = ({
+  active,
+  onInteraction,
+  eventRemindersEnabled = false,
+  giftSeriesEnabled = false
+}) => {
+  usePushNotifications(
+    undefined,
+    onInteraction,
+    undefined,
+    active,
+    eventRemindersEnabled,
+    giftSeriesEnabled
+  );
 
   return null;
 };
 
 TestPushNotifications.propTypes = {
-  active: PropTypes.bool.isRequired,
+  active: PropTypes.bool,
+  eventRemindersEnabled: PropTypes.bool,
+  giftSeriesEnabled: PropTypes.bool,
   onInteraction: PropTypes.func.isRequired
 };
 
@@ -80,9 +94,9 @@ describe('usePushNotifications', () => {
     expect(Notifications.setNotificationHandler).toHaveBeenCalledTimes(1);
 
     const handlerConfig = Notifications.setNotificationHandler.mock.calls[0][0];
-    const behavior = await handlerConfig.handleNotification();
-
-    expect(behavior.shouldShowAlert).toBe(true);
+    await expect(handlerConfig.handleNotification()).resolves.toMatchObject({
+      shouldShowAlert: true
+    });
   });
 
   it('keeps notification tap handling active when push handling is disabled', () => {
@@ -111,6 +125,63 @@ describe('usePushNotifications', () => {
     expect(onInteraction).toHaveBeenCalledWith(response);
     expect(Notifications.addPushTokenListener).not.toHaveBeenCalled();
   });
+
+  it.each([false, undefined])(
+    'shows only local event notifications when remote push is %s',
+    async (active) => {
+      let tree;
+      act(() => {
+        tree = renderer.create(
+          <TestPushNotifications active={active} eventRemindersEnabled onInteraction={jest.fn()} />
+        );
+      });
+
+      const { handleNotification } = Notifications.setNotificationHandler.mock.calls[0][0];
+      const notification = (data) => ({ request: { content: { data } } });
+      await expect(
+        handleNotification(notification({ notificationKind: 'event-reminder' }))
+      ).resolves.toMatchObject({ shouldShowBanner: true, shouldShowList: true });
+      await expect(
+        handleNotification(notification({ query_type: 'NewsItem' }))
+      ).resolves.toMatchObject({ shouldShowBanner: false, shouldShowList: false });
+      expect(Notifications.addPushTokenListener).not.toHaveBeenCalled();
+      act(() => tree.unmount());
+    }
+  );
+
+  it.each([false, true])(
+    'shows local gifts without registering remote tokens when event reminders are %s',
+    async (eventRemindersEnabled) => {
+      let tree;
+      act(() => {
+        tree = renderer.create(
+          <TestPushNotifications
+            active={false}
+            eventRemindersEnabled={eventRemindersEnabled}
+            giftSeriesEnabled
+            onInteraction={jest.fn()}
+          />
+        );
+      });
+
+      const { handleNotification } = Notifications.setNotificationHandler.mock.calls[0][0];
+      for (const id of ['gift-series:child:2026:0', 'detmold-gift:child:2026:0']) {
+        await expect(handleNotification({ request: { identifier: id } })).resolves.toMatchObject({
+          shouldShowBanner: true,
+          shouldShowList: true
+        });
+      }
+      await expect(
+        handleNotification({ request: { identifier: 'remote' } })
+      ).resolves.toMatchObject({
+        shouldShowBanner: false,
+        shouldShowList: false
+      });
+      expect(Notifications.addPushTokenListener).not.toHaveBeenCalled();
+      act(() => tree.unmount());
+      expect(Notifications.setNotificationHandler).toHaveBeenLastCalledWith(null);
+    }
+  );
 
   it('handles and clears an Android cold-start response without an identifier', async () => {
     const onInteraction = jest.fn(() => true);

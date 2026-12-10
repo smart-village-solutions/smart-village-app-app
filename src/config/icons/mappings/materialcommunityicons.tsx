@@ -22,6 +22,7 @@ export const materialcommunityiconsIconMapping: Record<string, string> = {
   minus: 'minus',
 
   // Content & Media
+  gift: 'gift',
   albums: 'album',
   camera: 'camera',
   document: 'file-document',

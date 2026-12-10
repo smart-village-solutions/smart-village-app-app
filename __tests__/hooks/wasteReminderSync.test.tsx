@@ -31,6 +31,19 @@ import {
   PushNotificationStorageKeys
 } from '../../src/pushNotifications/TokenHandling';
 
+jest.mock(
+  '../../src/config/secrets',
+  () => ({
+    secrets: {
+      [jest.requireActual('../../app.json').expo.slug]: {
+        serverUrl: 'https://example.invalid',
+        rest: { pushDevicesRegister: '/register', pushDevicesDelete: '/delete' }
+      }
+    }
+  }),
+  { virtual: true }
+);
+
 const mockStreetData = {
   wasteAddresses: [
     {
@@ -134,24 +147,26 @@ const flushPromises = async () => {
   });
 };
 
+const hookView = () => (
+  <NetworkContext.Provider value={{ isConnected: true, isMainserverUp: true }}>
+    <SettingsContext.Provider
+      value={{
+        ...initialContext,
+        globalSettings: {
+          ...initialContext.globalSettings,
+          waste: { streetId: 12 }
+        }
+      }}
+    >
+      <TestWasteReminderSync />
+    </SettingsContext.Provider>
+  </NetworkContext.Provider>
+);
+
 const renderHook = async () => {
   let tree: renderer.ReactTestRenderer | undefined;
   await act(async () => {
-    tree = renderer.create(
-      <NetworkContext.Provider value={{ isConnected: true, isMainserverUp: true }}>
-        <SettingsContext.Provider
-          value={{
-            ...initialContext,
-            globalSettings: {
-              ...initialContext.globalSettings,
-              waste: { streetId: 12 }
-            }
-          }}
-        >
-          <TestWasteReminderSync />
-        </SettingsContext.Provider>
-      </NetworkContext.Provider>
-    );
+    tree = renderer.create(hookView());
   });
 
   return tree;
@@ -575,6 +590,29 @@ describe('useWasteReminderSync', () => {
 
     act(() => tree?.unmount());
     expect(listenerRemovers.get('pushNotificationTokenChanged')).toHaveBeenCalledTimes(1);
+  });
+
+  it('recalculates the queue when a loaded calendar changes a pickup date', async () => {
+    const tree = await renderHook();
+    const pickup = mockStreetData.wasteAddresses[0].wasteLocationTypes[0].pickUpTimes[0];
+    const previous = pickup.pickupDate;
+    try {
+      (readWasteReminderLocalState as jest.Mock).mockResolvedValue({
+        scheduling: { status: 'scheduled' }
+      });
+      (rescheduleWasteReminderNotificationsFromLocalState as jest.Mock).mockClear();
+      pickup.pickupDate = '2026-06-12';
+      await act(async () => tree?.update(hookView()));
+      await flushPromises();
+      expect(rescheduleWasteReminderNotificationsFromLocalState).toHaveBeenCalledWith(
+        expect.objectContaining({
+          wasteLocationTypes: [{ pickUpTimes: [{ pickupDate: '2026-06-12' }], wasteType: 'paper' }]
+        })
+      );
+    } finally {
+      pickup.pickupDate = previous;
+      act(() => tree?.unmount());
+    }
   });
 
   it('removes permission, token-change, and manual retry subscriptions on unmount', async () => {

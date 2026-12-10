@@ -25,6 +25,7 @@ import {
   storageHelper
 } from './helpers';
 import { AUTH_MODE_PUBLIC, getGraphqlAuthHeaders } from './graphqlAuth';
+import { GiftSeriesRuntime } from './giftSeries/GiftSeriesRuntime';
 import { IconProvider } from './IconProvider';
 import { Navigator } from './navigation/Navigator';
 import { NetworkContext, NetworkProvider } from './NetworkProvider';
@@ -37,7 +38,9 @@ import { ReactQueryCacheSettings, ReactQueryProvider } from './ReactQueryProvide
 import { initialContext, SettingsContext, SettingsProvider } from './SettingsProvider';
 import { AppThemeProvider } from './ThemeProvider';
 import { UnreadMessagesProvider } from './UnreadMessagesProvider';
+import { useLocalReminderQueue } from './hooks/useLocalReminderQueue';
 import { WasteReminderRuntime } from './WasteReminderRuntime';
+import { EventReminderRuntime } from './EventReminderRuntime';
 import { OtaUpdateManager, VolunteerReportProvider } from './components';
 
 const { LIST_TYPES } = consts;
@@ -62,6 +65,8 @@ const MainAppWithSettings = () => {
                 <UnreadMessagesProvider>
                   <OtaUpdateManager />
                   <WasteReminderRuntime />
+                  <EventReminderRuntime />
+                  <GiftSeriesRuntime />
                   <VolunteerReportProvider>
                     <Navigator navigationType={globalSettings.navigation} />
                   </VolunteerReportProvider>
@@ -84,6 +89,7 @@ const MainAppWithApolloProvider = () => {
   const [initialLocationSettings, setInitialLocationSettings] = useState({});
   const [initialConversationSettings, setInitialConversationSettings] = useState({});
   const [authRetried, setAuthRetried] = useState(false);
+  useLocalReminderQueue(loading || !client);
 
   const setupApolloClient = async () => {
     // https://www.apollographql.com/docs/react/recipes/authentication/#header

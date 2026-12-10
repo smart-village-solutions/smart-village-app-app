@@ -1,13 +1,25 @@
+import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { DeviceEventEmitter } from 'react-native';
 
-import { addToStore, readFromStore } from '../../src/helpers/storageHelper';
+import { addToStore, readFromStore, removeFromStore } from '../../src/helpers/storageHelper';
 import {
   PUSH_NOTIFICATION_PERMISSION_CHANGED_EVENT,
+  PUSH_NOTIFICATION_PREFERENCES_RESTORED_EVENT,
+  handleSystemPermissions,
+  loadRegisteredPushPreferences,
   setInAppPermission,
+  setInAppPermissionForEventReminders,
+  syncInAppPushRegistration,
   updatePushToken
 } from '../../src/pushNotifications/PermissionHandling';
-import { handleIncomingToken } from '../../src/pushNotifications/TokenHandling';
+import {
+  addExcludeNotificationConfigurationOnServer,
+  getExcludeNotificationConfigurationFromServer,
+  getPushTokenFromStorage,
+  handleIncomingToken,
+  registerPushDeviceOnServer
+} from '../../src/pushNotifications/TokenHandling';
 import { clearWasteReminderLocalNotifications } from '../../src/pushNotifications/WasteReminderLocalNotifications';
 
 jest.mock('expo-constants', () => ({
@@ -58,7 +70,8 @@ jest.mock('../../src/helpers/colorHelper', () => ({
 
 jest.mock('../../src/helpers/storageHelper', () => ({
   addToStore: jest.fn(),
-  readFromStore: jest.fn()
+  readFromStore: jest.fn(),
+  removeFromStore: jest.fn()
 }));
 
 jest.mock('../../src/pushNotifications/TokenHandling', () => ({
@@ -66,13 +79,47 @@ jest.mock('../../src/pushNotifications/TokenHandling', () => ({
     IN_APP_PERMISSION: 'IN_APP_PERMISSION',
     PUSH_TOKEN: 'PUSH_TOKEN'
   },
+  addExcludeNotificationConfigurationOnServer: jest.fn(),
+  getExcludeNotificationConfigurationFromServer: jest.fn(),
   getPushTokenFromStorage: jest.fn(async () => 'stored-token'),
-  handleIncomingToken: jest.fn()
+  handleIncomingToken: jest.fn(),
+  registerPushDeviceOnServer: jest.fn()
 }));
 
 jest.mock('../../src/pushNotifications/WasteReminderLocalNotifications', () => ({
   clearWasteReminderLocalNotifications: jest.fn(async () => undefined)
 }));
+
+describe('system notification permission', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('reads the current iOS permission after returning to a simulator with an existing opt-out', async () => {
+    jest.replaceProperty(Device, 'isDevice', false);
+    jest.mocked(readFromStore).mockResolvedValue(false);
+    (Notifications.getPermissionsAsync as jest.Mock)
+      .mockResolvedValueOnce({ granted: false, status: 'denied', canAskAgain: false })
+      .mockResolvedValueOnce({ granted: true, status: 'granted' });
+
+    await expect(handleSystemPermissions(false, true)).resolves.toBe(false);
+    await expect(handleSystemPermissions(false, true)).resolves.toBe(true);
+    expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
+  });
+
+  it('lets an explicit activation request permission even after recording an app opt-out', async () => {
+    jest.mocked(readFromStore).mockResolvedValue(false);
+    (Notifications.getPermissionsAsync as jest.Mock).mockResolvedValueOnce({
+      granted: false,
+      status: 'undetermined',
+      canAskAgain: true
+    });
+    (Notifications.requestPermissionsAsync as jest.Mock).mockResolvedValueOnce({
+      granted: true,
+      status: 'granted'
+    });
+    await expect(handleSystemPermissions(false, true)).resolves.toBe(true);
+    expect(Notifications.requestPermissionsAsync).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe('setInAppPermission', () => {
   beforeEach(() => {
@@ -321,5 +368,256 @@ describe('push token refresh and opt-out ordering', () => {
     await expect(updatePushToken({ data: 'native', type: 'ios' })).rejects.toThrow('offline');
     await expect(setInAppPermission(false)).resolves.toBe(true);
     expect(handleIncomingToken).toHaveBeenCalledWith(undefined);
+  });
+});
+
+describe('push preferences with local event reminders', () => {
+  let permission: boolean;
+  let backup: unknown;
+  let globalSettings: unknown;
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    permission = false;
+    backup = undefined;
+    globalSettings = undefined;
+    jest.mocked(readFromStore).mockImplementation(async (key) => {
+      if (key === 'IN_APP_PERMISSION') return permission;
+      if (key === 'globalSettings') return globalSettings;
+      return backup;
+    });
+    jest.mocked(addToStore).mockImplementation(async (key, value) => {
+      if (key === 'IN_APP_PERMISSION') permission = value;
+      else backup = value;
+    });
+    jest.mocked(removeFromStore).mockImplementation(async () => {
+      backup = undefined;
+    });
+    jest.mocked(addExcludeNotificationConfigurationOnServer).mockResolvedValue(true);
+    jest.mocked(getExcludeNotificationConfigurationFromServer).mockResolvedValue({});
+    (Notifications.getPermissionsAsync as jest.Mock).mockResolvedValue({
+      granted: true,
+      status: 'granted'
+    });
+    (Notifications.getExpoPushTokenAsync as jest.Mock).mockResolvedValue({ data: 'push-token' });
+    jest.mocked(getPushTokenFromStorage).mockResolvedValue(null);
+    jest.mocked(handleIncomingToken).mockResolvedValue(true);
+  });
+
+  it('persists and emits consent before a remote failure and retries registration', async () => {
+    let finishRegistration: ((success: boolean) => void) | undefined;
+    jest.mocked(handleIncomingToken).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishRegistration = resolve;
+        })
+    );
+    const emit = jest.spyOn(DeviceEventEmitter, 'emit');
+
+    await expect(setInAppPermissionForEventReminders(true, true)).resolves.toBe(true);
+    expect(permission).toBe(true);
+    expect(emit).toHaveBeenCalledWith(PUSH_NOTIFICATION_PERMISSION_CHANGED_EVENT, true);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(finishRegistration).toBeDefined();
+    finishRegistration?.(false);
+    await expect(syncInAppPushRegistration()).resolves.toBe(true);
+    expect(handleIncomingToken).toHaveBeenCalledTimes(2);
+    expect(handleIncomingToken).toHaveBeenLastCalledWith('push-token', false);
+    expect(permission).toBe(true);
+    emit.mockRestore();
+  });
+
+  it('keeps opt-out in effect while remote unregistration is retried', async () => {
+    permission = true;
+    jest.mocked(getPushTokenFromStorage).mockResolvedValue('stored-token');
+    jest.mocked(handleIncomingToken).mockResolvedValueOnce(false);
+
+    await expect(setInAppPermissionForEventReminders(false, true)).resolves.toBe(true);
+    expect(permission).toBe(false);
+    await expect(syncInAppPushRegistration()).resolves.toBe(true);
+    expect(handleIncomingToken).toHaveBeenCalledTimes(2);
+    expect(handleIncomingToken).toHaveBeenLastCalledWith(undefined, false);
+    expect(await updatePushToken()).toBe(false);
+    expect(permission).toBe(false);
+  });
+
+  it('defers remote opt-out retries until the old token preferences can be backed up', async () => {
+    permission = true;
+    jest.mocked(getPushTokenFromStorage).mockResolvedValue('stored-token');
+    jest.mocked(getExcludeNotificationConfigurationFromServer).mockResolvedValue(undefined);
+
+    await expect(setInAppPermissionForEventReminders(false, true)).resolves.toBe(true);
+    expect(permission).toBe(false);
+    await expect(syncInAppPushRegistration()).resolves.toBe(false);
+    expect(handleIncomingToken).not.toHaveBeenCalled();
+
+    jest.mocked(getExcludeNotificationConfigurationFromServer).mockResolvedValue({
+      news_item: { '42': {} }
+    });
+    jest.mocked(addToStore).mockRejectedValueOnce(new Error('Storage full'));
+    await expect(syncInAppPushRegistration()).resolves.toBe(false);
+    expect(handleIncomingToken).not.toHaveBeenCalled();
+    expect(permission).toBe(false);
+
+    await expect(syncInAppPushRegistration()).resolves.toBe(true);
+    expect(backup).toEqual({ news_item: { '42': {} } });
+    expect(handleIncomingToken).toHaveBeenCalledWith(undefined, false);
+    expect(permission).toBe(false);
+  });
+
+  it('restores the backed-up exclusions on reconnect and retries with the stored token', async () => {
+    backup = { news_item: { '42': {} }, event_record: { '17': { '9': {} } } };
+    jest
+      .mocked(handleIncomingToken)
+      .mockResolvedValueOnce(false)
+      .mockImplementation(async () => {
+        jest.mocked(getPushTokenFromStorage).mockResolvedValue('push-token');
+        return true;
+      });
+    jest.mocked(getExcludeNotificationConfigurationFromServer).mockResolvedValue({
+      news_item: {},
+      other: { '5': {} }
+    });
+    jest.mocked(addExcludeNotificationConfigurationOnServer).mockResolvedValueOnce(false);
+    const emit = jest.spyOn(DeviceEventEmitter, 'emit');
+
+    await setInAppPermissionForEventReminders(true, true);
+    await expect(syncInAppPushRegistration()).resolves.toBe(false);
+    expect(handleIncomingToken).toHaveBeenCalledTimes(2);
+    expect(removeFromStore).not.toHaveBeenCalled();
+
+    await expect(syncInAppPushRegistration()).resolves.toBe(true);
+    expect(handleIncomingToken).toHaveBeenCalledTimes(2);
+    expect(addExcludeNotificationConfigurationOnServer).toHaveBeenLastCalledWith(
+      'push-token',
+      { news_item: { '42': {} }, event_record: { '17': { '9': {} } }, other: { '5': {} } },
+      { reportFailure: false }
+    );
+    expect(removeFromStore).toHaveBeenCalledWith('PERSONALIZED_PUSH_SETTINGS');
+    expect(emit).toHaveBeenCalledWith(PUSH_NOTIFICATION_PREFERENCES_RESTORED_EVENT);
+    emit.mockRestore();
+  });
+
+  it('keeps a legacy backup when its first server read fails', async () => {
+    permission = true;
+    backup = [{ id: '42', tags: ['news_item'] }];
+    jest.mocked(getPushTokenFromStorage).mockResolvedValue('stored-token');
+    jest.mocked(getExcludeNotificationConfigurationFromServer).mockResolvedValueOnce(undefined);
+
+    await expect(syncInAppPushRegistration()).resolves.toBe(false);
+    expect(addExcludeNotificationConfigurationOnServer).not.toHaveBeenCalled();
+    expect(registerPushDeviceOnServer).not.toHaveBeenCalled();
+    expect(removeFromStore).not.toHaveBeenCalled();
+
+    await expect(syncInAppPushRegistration()).resolves.toBe(true);
+    expect(addExcludeNotificationConfigurationOnServer).toHaveBeenCalledWith(
+      'stored-token',
+      { news_item: { '42': {} } },
+      { reportFailure: false }
+    );
+    expect(removeFromStore).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([true, false])(
+    'clears configured exclusions when restoring an empty legacy backup (background: %s)',
+    async (background) => {
+      permission = true;
+      backup = [];
+      globalSettings = {
+        settings: {
+          personalizedPush: {
+            categories: { queryVariables: { tagList: ['news_item', 'event_record'] } }
+          }
+        }
+      };
+      jest.mocked(getPushTokenFromStorage).mockResolvedValue('stored-token');
+      jest.mocked(getExcludeNotificationConfigurationFromServer).mockResolvedValue({
+        news_item: { '42': {} },
+        event_record: { '7': {} },
+        other: { '23': {} }
+      });
+      const expected = { news_item: {}, event_record: { '7': {} }, other: { '23': {} } };
+
+      if (background) {
+        await expect(syncInAppPushRegistration()).resolves.toBe(true);
+      } else {
+        await expect(loadRegisteredPushPreferences('stored-token', ['news_item'])).resolves.toEqual(
+          expected
+        );
+      }
+      expect(addExcludeNotificationConfigurationOnServer).toHaveBeenCalledWith(
+        'stored-token',
+        expected,
+        { reportFailure: !background }
+      );
+      expect(removeFromStore).toHaveBeenCalledWith('PERSONALIZED_PUSH_SETTINGS');
+    }
+  );
+
+  it('registers a stored token after confirming the device was removed on the server', async () => {
+    permission = true;
+    backup = { news_item: { '42': {} } };
+    jest.mocked(getPushTokenFromStorage).mockResolvedValue('stored-token');
+    jest
+      .mocked(getExcludeNotificationConfigurationFromServer)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({});
+    jest
+      .mocked(registerPushDeviceOnServer)
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true);
+
+    await expect(syncInAppPushRegistration()).resolves.toBe(false);
+    expect(removeFromStore).not.toHaveBeenCalled();
+    expect(addExcludeNotificationConfigurationOnServer).not.toHaveBeenCalled();
+
+    await expect(syncInAppPushRegistration()).resolves.toBe(true);
+    expect(registerPushDeviceOnServer).toHaveBeenCalledWith('stored-token', false);
+    expect(addExcludeNotificationConfigurationOnServer).toHaveBeenCalledWith(
+      'stored-token',
+      { news_item: { '42': {} } },
+      { reportFailure: false }
+    );
+    expect(removeFromStore).toHaveBeenCalledTimes(1);
+    expect(handleIncomingToken).not.toHaveBeenCalled();
+  });
+
+  it('verifies a stored token even without a local preference backup', async () => {
+    permission = true;
+    jest.mocked(getPushTokenFromStorage).mockResolvedValue('stored-token');
+    jest
+      .mocked(getExcludeNotificationConfigurationFromServer)
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({});
+    jest.mocked(registerPushDeviceOnServer).mockResolvedValue(true);
+
+    await expect(syncInAppPushRegistration()).resolves.toBe(false);
+    expect(registerPushDeviceOnServer).not.toHaveBeenCalled();
+
+    await expect(syncInAppPushRegistration()).resolves.toBe(true);
+    expect(registerPushDeviceOnServer).toHaveBeenCalledWith('stored-token', false);
+    expect(addExcludeNotificationConfigurationOnServer).not.toHaveBeenCalled();
+    expect(removeFromStore).not.toHaveBeenCalled();
+  });
+
+  it('does not register a token received after local consent was revoked', async () => {
+    let finishToken: ((value: { data: string }) => void) | undefined;
+    (Notifications.getExpoPushTokenAsync as jest.Mock).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishToken = resolve;
+        })
+    );
+
+    await expect(setInAppPermissionForEventReminders(true, true)).resolves.toBe(true);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(finishToken).toBeDefined();
+    await expect(setInAppPermissionForEventReminders(false, true)).resolves.toBe(true);
+    finishToken?.({ data: 'push-token' });
+    await expect(syncInAppPushRegistration()).resolves.toBe(true);
+    expect(handleIncomingToken).not.toHaveBeenCalled();
+    expect(permission).toBe(false);
   });
 });

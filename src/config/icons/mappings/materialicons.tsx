@@ -21,6 +21,7 @@ export const materialiconsIconMapping: Record<string, string> = {
   minus: 'remove',
 
   // Content & Media
+  gift: 'card-giftcard',
   albums: 'collections',
   camera: 'photo-camera',
   document: 'description',

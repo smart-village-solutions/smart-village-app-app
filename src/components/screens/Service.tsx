@@ -6,6 +6,7 @@ import { LayoutChangeEvent, TouchableOpacity, View } from 'react-native';
 import { AccessibilityContext } from '../../AccessibilityProvider';
 import { consts, normalize, texts } from '../../config';
 import { ConfigurationsContext } from '../../ConfigurationsProvider';
+import { useGiftSeriesConfig } from '../../giftSeries/useGiftSeriesConfig';
 import { filterProfileEditorialTiles } from '../../helpers/profileEditorialContentHelper';
 import {
   DEFAULT_TILE_GRID_COLUMNS,
@@ -55,6 +56,7 @@ export const Service = ({
 
   const styles = useThemeStyles(createStyles);
   const { globalSettings } = useContext(SettingsContext);
+  const giftSeriesEnabled = !!useGiftSeriesConfig();
   const { orientation } = useContext(OrientationContext);
   const { currentUserData } = useContext(ProfileContext);
   const roles = currentUserData?.roles || undefined;
@@ -175,16 +177,14 @@ export const Service = ({
   );
 
   const visibleTiles = useMemo(() => {
-    if (isEditMode) {
-      return tiles;
+    const enabledTiles = tiles?.filter(
+      (tile: TServiceTile) => tile.routeName !== ScreenName.GiftSeries || giftSeriesEnabled
+    );
+    if (!isEditMode && route.name === ScreenName.Profile) {
+      return filterProfileEditorialTiles(enabledTiles, roles);
     }
-
-    if (route.name === ScreenName.Profile) {
-      return filterProfileEditorialTiles(tiles, roles);
-    }
-
-    return tiles;
-  }, [tiles, route.name, isEditMode, roles]);
+    return enabledTiles;
+  }, [tiles, route.name, isEditMode, roles, giftSeriesEnabled]);
 
   if (isLoading && isEditMode) return <LoadingSpinner loading />;
 

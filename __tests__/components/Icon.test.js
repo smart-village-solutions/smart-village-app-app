@@ -1,8 +1,12 @@
+import * as ExpoVectorIcons from '@expo/vector-icons';
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
+import { IconGift } from 'tabler-icons-react-native';
 
 import { hasNamedIcon, Icon } from '../../src/config';
 import { darkColors, lightColors } from '../../src/config/colors';
+import { IconProvider } from '../../src/IconProvider';
+import { SettingsContext } from '../../src/SettingsProvider';
 import { ThemeContext } from '../../src/ThemeContext';
 
 const renderIcon = (component) => {
@@ -69,6 +73,31 @@ describe('Icon', () => {
     expect(hasNamedIcon('bookmark-filled')).toBe(true);
     expect(hasNamedIcon('star')).toBe(true);
     expect(hasNamedIcon('does-not-exist')).toBe(false);
+  });
+
+  it.each([
+    ['tabler', IconGift, undefined],
+    ['ionicons', ExpoVectorIcons.Ionicons, 'gift'],
+    ['fontawesome', ExpoVectorIcons.FontAwesome, 'gift'],
+    ['fontawesome5', ExpoVectorIcons.FontAwesome5, 'gift'],
+    ['fontawesome6', ExpoVectorIcons.FontAwesome6, 'gift'],
+    ['materialicons', ExpoVectorIcons.MaterialIcons, 'card-giftcard'],
+    ['materialcommunityicons', ExpoVectorIcons.MaterialCommunityIcons, 'gift'],
+    ['simplelineicons', ExpoVectorIcons.SimpleLineIcons, 'present']
+  ])('resolves the gift icon for explicit and configured %s selections', (library, Glyph, name) => {
+    const explicit = renderIcon(<Icon.NamedIcon name="gift" iconSet={library} />);
+    const configured = renderIcon(
+      <SettingsContext.Provider
+        value={{ globalSettings: { settings: { iconFamilies: [library, 'tabler'] } } }}
+      >
+        <IconProvider>
+          <Icon.NamedIcon name="gift" />
+        </IconProvider>
+      </SettingsContext.Provider>
+    );
+
+    expect(explicit.root.findByType(Glyph).props.name).toBe(name);
+    expect(configured.root.findByType(Glyph).props.name).toBe(name);
   });
 
   it.each([Icon.DrawerMenu, Icon.EditSetting, Icon.Pen])(

@@ -1,18 +1,43 @@
-import _cloneDeep from 'lodash/cloneDeep';
+import { decodeHTMLStrict } from 'entities';
 import _isEmpty from 'lodash/isEmpty';
-import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList } from 'react-native';
+import React, {
+  ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react';
+import { AppState, DeviceEventEmitter, FlatList } from 'react-native';
 import { useQuery } from 'react-query';
 
+import { NetworkContext } from '../../NetworkProvider';
 import { ReactQueryClient } from '../../ReactQueryClient';
 import { SettingsContext } from '../../SettingsProvider';
 import { texts } from '../../config';
+import { EVENT_CATEGORY_TAG } from '../../helpers/eventReminderPlan';
 import {
   addExcludeNotificationConfigurationOnServer,
   getExcludeNotificationConfigurationFromServer,
   getInAppPermission,
-  getPushTokenFromStorage
+  getLocalNotificationPermission,
+  getPushTokenFromStorage,
+  loadRegisteredPushPreferences,
+  PUSH_NOTIFICATION_PERMISSION_CHANGED_EVENT,
+  PUSH_NOTIFICATION_PREFERENCES_RESTORED_EVENT,
+  PUSH_NOTIFICATION_TOKEN_CHANGED_EVENT
 } from '../../pushNotifications';
+import {
+  DEFAULT_PUSH_CATEGORY_QUERY_VARIABLES,
+  getRemotePushPreferenceTags,
+  mergePushPreferenceBackup,
+  PERSONALIZED_PUSH_SETTINGS,
+  readPushTagList,
+  toCategoryPreferences,
+  type CategoryPreference,
+  type ExcludeMap
+} from '../../pushNotifications/PersonalizedPushPreferences';
 import { getQuery, QUERY_TYPES } from '../../queries';
 import { onActivatePushNotifications, onDeactivatePushNotifications } from '../../screens';
 import { LoadingSpinner } from '../LoadingSpinner';
@@ -21,168 +46,224 @@ import { RegularText } from '../Text';
 import { Wrapper, WrapperHorizontal } from '../Wrapper';
 import { addToStore, readFromStore, removeFromStore } from '../../helpers';
 
-const DEFAULT_QUERY_VARIABLES = { tagList: ['news_item'] };
-
-const PERSONALIZED_PUSH_SETTINGS = 'PERSONALIZED_PUSH_SETTINGS';
-
 type Category = {
-  iconName?: string | null;
-  id: string;
-  name: string;
-  tagList: string[];
+  id: string | number | null;
+  name: string | null;
+  tagList: string[] | string | null;
 };
 
-type ExcludeMap = Record<string, Record<string, unknown>>;
+const keyExtractor = ({ key }: { key: string }) => key;
 
-const keyExtractor = (item, index) => `index${index}-id${item.id}`;
+const renderPushFooter = (categories: React.ReactElement | undefined, children: ReactNode) =>
+  children ? (
+    <>
+      {categories}
+      <WrapperHorizontal>{children}</WrapperHorizontal>
+    </>
+  ) : (
+    categories
+  );
 
-const tagListArray = (tag) => {
-  return Array.isArray(tag)
-    ? tag
-    : typeof tag === 'string'
-    ? tag.split(',').map((x) => x.trim())
-    : [];
+const remoteCategories = (categories: Category[] | undefined, configuredTags: string[]) =>
+  (categories ?? [])
+    .flatMap((category) => {
+      if (!category?.name || category.id == null) return [];
+      const tags = readPushTagList(category.tagList).filter(
+        (tag) =>
+          tag !== EVENT_CATEGORY_TAG && (!configuredTags.length || configuredTags.includes(tag))
+      );
+      return tags.length
+        ? [{ id: String(category.id), name: decodeHTMLStrict(category.name), tags }]
+        : [];
+    })
+    .sort((left, right) => left.name.localeCompare(right.name));
+
+const getRemoteCategoryConfiguration = (queryVariables: { tagList?: unknown }) => {
+  const tags = readPushTagList(queryVariables.tagList);
+  const configuredTags = getRemotePushPreferenceTags(tags);
+  return {
+    configuredTags,
+    hasRemoteTags: !tags.length || !!configuredTags.length,
+    remoteQueryVariables: tags.includes(EVENT_CATEGORY_TAG)
+      ? { ...queryVariables, tagList: configuredTags }
+      : queryVariables
+  };
 };
 
-export const PersonalizedPushSettings = () => {
+const loadLegacyPreferences = async (
+  token: string,
+  configuredTags: string[],
+  isCurrent: () => boolean
+) => {
+  const preferences = await getExcludeNotificationConfigurationFromServer(token);
+  if (!preferences || !isCurrent()) return;
+  const backup = await readFromStore(PERSONALIZED_PUSH_SETTINGS);
+  if (!isCurrent()) return;
+
+  const restored = mergePushPreferenceBackup(preferences, backup, configuredTags);
+  if (!restored) return preferences;
+  if (!(await addExcludeNotificationConfigurationOnServer(token, restored)) || !isCurrent()) return;
+  await removeFromStore(PERSONALIZED_PUSH_SETTINGS);
+  return restored;
+};
+
+const usePushPreferencesNetwork = (token: string | null, settledToken: string | null) => {
+  const { isConnected, isMainserverUp } = useContext(NetworkContext);
+  const online = Boolean(isConnected && isMainserverUp);
+  return { online, loadingPreferences: online && !!token && settledToken !== token };
+};
+
+export const PersonalizedPushSettings = ({
+  children,
+  footer,
+  showRemotePush = true
+}: {
+  children?: ReactNode;
+  footer?: (notificationsAllowed: boolean) => React.ReactElement;
+  showRemotePush?: boolean;
+}) => {
   const { globalSettings } = useContext(SettingsContext);
   const { settings = {} } = globalSettings;
   const { personalizedPush = {}, settingsScreenListItemTitles = {} } = settings;
-  const queryVariables = personalizedPush.categories?.queryVariables || DEFAULT_QUERY_VARIABLES;
+  const queryVariables =
+    personalizedPush.categories?.queryVariables || DEFAULT_PUSH_CATEGORY_QUERY_VARIABLES;
+  const { configuredTags, hasRemoteTags, remoteQueryVariables } = useMemo(
+    () => getRemoteCategoryConfiguration(queryVariables),
+    [queryVariables]
+  );
+  const hasRemoteCategories = showRemotePush && !!personalizedPush.categories && hasRemoteTags;
+  const hasEventReminders = !!footer || !!children;
+  const showPushToggle = showRemotePush || hasEventReminders;
 
   const [permission, setPermission] = useState<boolean>(false);
+  const [systemPermission, setSystemPermission] = useState(false);
   const [pushToken, setPushToken] = useState<string | null>(null);
   const [busy, setBusy] = useState(true);
   const [preferencesToken, setPreferencesToken] = useState<string | null>(null);
   const [settledPreferencesToken, setSettledPreferencesToken] = useState<string | null>(null);
-  const preferencesLoaded = permission && !!pushToken && preferencesToken === pushToken;
-  const loadingPreferences = permission && !!pushToken && settledPreferencesToken !== pushToken;
+  const notificationsAllowed = permission && systemPermission;
+  const categoryToken = hasRemoteCategories && permission ? pushToken : null;
+  const preferencesLoaded = !!categoryToken && preferencesToken === categoryToken;
+  const { online, loadingPreferences } = usePushPreferencesNetwork(
+    categoryToken,
+    settledPreferencesToken
+  );
   const operationInProgress = useRef(false);
   const [excludeCategoryIds, setExcludeCategoryIds] = useState<ExcludeMap>({});
 
   const { data, isLoading: loading } = useQuery(
-    [QUERY_TYPES.CATEGORIES_FILTER, queryVariables],
+    [QUERY_TYPES.CATEGORIES_FILTER, remoteQueryVariables],
     async () => {
       const client = await ReactQueryClient();
 
-      return await client.request(getQuery(QUERY_TYPES.CATEGORIES_FILTER), queryVariables);
+      return await client.request(getQuery(QUERY_TYPES.CATEGORIES_FILTER), remoteQueryVariables);
     },
     {
-      enabled: !!personalizedPush?.categories
+      enabled: hasRemoteCategories
     }
   );
 
-  const addIdsOnServer = useCallback(
-    async (categories: { id: string; tags: string[] }[], token: string, base: ExcludeMap) => {
-      const tagList = queryVariables?.tagList ?? [];
-      const categoryIds: ExcludeMap = _cloneDeep(base);
-      const selectedByTag = new Map<string, Set<string>>();
-
-      categories.forEach(({ id, tags }) => {
-        tagListArray(tags)?.forEach((t) => {
-          if (!selectedByTag.has(t)) selectedByTag.set(t, new Set());
-          const set = selectedByTag.get(t);
-          if (set) set.add(String(id));
-        });
-      });
-
-      tagList.forEach((t: string) => {
-        const ids = selectedByTag.get(t) ?? new Set<string>();
-        const obj: Record<string, Record<string, never>> = {};
-
-        ids.forEach((id) => {
-          obj[id] = {};
-        });
-
-        categoryIds[t] = obj;
-      });
-
-      const success = await addExcludeNotificationConfigurationOnServer(token, categoryIds);
-
-      return success ? categoryIds : undefined;
-    },
-    [queryVariables?.tagList]
-  );
-
   useEffect(() => {
-    let cancelled = false;
+    if (!showPushToggle) return;
+    let revision = 0;
 
-    (async () => {
+    const refresh = async () => {
+      const check = ++revision;
       try {
         const [inAppPermission, storedToken] = await Promise.all([
           getInAppPermission(),
-          getPushTokenFromStorage()
+          showRemotePush ? getPushTokenFromStorage().catch(() => undefined) : null
         ]);
 
-        if (!cancelled) {
+        if (check === revision) {
           setPermission(!!inAppPermission);
-          setPushToken(storedToken);
+          if (storedToken !== undefined) setPushToken(storedToken);
         }
       } catch {
         console.warn('Could not load push notification settings.');
       } finally {
-        if (!cancelled) setBusy(false);
+        if (check === revision && !operationInProgress.current) setBusy(false);
       }
-    })();
+    };
+    const permissionChange = DeviceEventEmitter.addListener(
+      PUSH_NOTIFICATION_PERMISSION_CHANGED_EVENT,
+      refresh
+    );
+    const tokenChange = showRemotePush
+      ? DeviceEventEmitter.addListener(PUSH_NOTIFICATION_TOKEN_CHANGED_EVENT, refresh)
+      : undefined;
+    void refresh();
 
     return () => {
-      cancelled = true;
+      ++revision;
+      permissionChange.remove();
+      tokenChange?.remove();
     };
-  }, []);
+  }, [showPushToggle, showRemotePush]);
 
   useEffect(() => {
-    let cancelled = false;
+    if (!showPushToggle) return;
+    let latestCheck = 0;
+    const refresh = async () => {
+      const check = ++latestCheck;
+      const allowed = await getLocalNotificationPermission().catch(() => false);
+      if (check === latestCheck) setSystemPermission(allowed);
+    };
+    const appStateChange = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void refresh();
+      else ++latestCheck;
+    });
+    void refresh();
+    return () => {
+      ++latestCheck;
+      appStateChange.remove();
+    };
+  }, [showPushToggle]);
 
-    if (!permission || !pushToken) return;
+  useEffect(() => {
+    if (!categoryToken || !online || preferencesLoaded) return;
+    let revision = 0;
 
-    (async () => {
+    const refresh = async () => {
+      const check = ++revision;
       try {
-        const categories = await getExcludeNotificationConfigurationFromServer(pushToken);
+        const categories = hasEventReminders
+          ? await loadRegisteredPushPreferences(categoryToken, configuredTags)
+          : await loadLegacyPreferences(categoryToken, configuredTags, () => check === revision);
+        if (!categories || check !== revision) return;
 
-        // A failed read must never replace existing preferences or trigger a write.
-        if (cancelled || !categories) return;
-
-        const storedCategories = await readFromStore(PERSONALIZED_PUSH_SETTINGS);
-
-        if (cancelled) return;
-
-        let nextCategories = categories;
-
-        if (Array.isArray(storedCategories)) {
-          const syncedCategories = await addIdsOnServer(storedCategories, pushToken, categories);
-
-          if (cancelled || !syncedCategories) return;
-          nextCategories = syncedCategories;
-          await removeFromStore(PERSONALIZED_PUSH_SETTINGS);
-        }
-
-        if (!cancelled) {
-          setExcludeCategoryIds(nextCategories);
-          setPreferencesToken(pushToken);
-        }
+        setExcludeCategoryIds(categories);
+        setPreferencesToken(categoryToken);
       } catch {
         console.warn('Could not load push notification preferences.');
       } finally {
-        if (!cancelled) setSettledPreferencesToken(pushToken);
+        if (check === revision) setSettledPreferencesToken(categoryToken);
       }
-    })();
+    };
+    const subscription = hasEventReminders
+      ? DeviceEventEmitter.addListener(PUSH_NOTIFICATION_PREFERENCES_RESTORED_EVENT, refresh)
+      : undefined;
+    void refresh();
 
     return () => {
-      cancelled = true;
+      ++revision;
+      subscription?.remove();
     };
-  }, [addIdsOnServer, permission, pushToken]);
+  }, [categoryToken, configuredTags, hasEventReminders, online, preferencesLoaded]);
 
   const selectedCategoryIds = useMemo(
-    () =>
-      Object.entries(excludeCategoryIds).flatMap(([tag, items]) =>
-        Object.keys(items).map((id) => ({ id, tags: [tag] }))
-      ),
+    () => toCategoryPreferences(excludeCategoryIds),
     [excludeCategoryIds]
   );
 
   const changeCategories = useCallback(
-    async (categories: { id: string; tags: string[] }[], revert: () => void) => {
-      if (operationInProgress.current || !pushToken || !preferencesLoaded) {
+    async ({ id, tags }: CategoryPreference, excluded: boolean, revert: () => void) => {
+      if (
+        operationInProgress.current ||
+        !notificationsAllowed ||
+        !pushToken ||
+        !preferencesLoaded
+      ) {
         revert?.();
         return;
       }
@@ -190,9 +271,18 @@ export const PersonalizedPushSettings = () => {
       operationInProgress.current = true;
       setBusy(true);
       try {
-        const nextCategories = await addIdsOnServer(categories, pushToken, excludeCategoryIds);
-
-        if (nextCategories) setExcludeCategoryIds(nextCategories);
+        const nextCategories = { ...excludeCategoryIds };
+        for (const tag of tags) {
+          const entries = { ...nextCategories[tag] };
+          if (excluded) entries[id] = {};
+          else delete entries[id];
+          nextCategories[tag] = entries;
+        }
+        const success = await addExcludeNotificationConfigurationOnServer(
+          pushToken,
+          nextCategories
+        );
+        if (success) setExcludeCategoryIds(nextCategories);
         else revert?.();
       } catch {
         console.warn('Could not save push notification preferences.');
@@ -202,7 +292,7 @@ export const PersonalizedPushSettings = () => {
         setBusy(false);
       }
     },
-    [addIdsOnServer, excludeCategoryIds, preferencesLoaded, pushToken]
+    [excludeCategoryIds, notificationsAllowed, preferencesLoaded, pushToken]
   );
 
   const onActivate = async (revert: () => void) => {
@@ -214,14 +304,15 @@ export const PersonalizedPushSettings = () => {
     operationInProgress.current = true;
     setBusy(true);
     try {
-      const success = await onActivatePushNotifications(revert);
+      const success = hasEventReminders
+        ? await onActivatePushNotifications(revert, showRemotePush, true)
+        : await onActivatePushNotifications(revert);
 
       if (!success) return;
 
-      const token = await getPushTokenFromStorage();
-
-      setPushToken(token);
+      if (!hasEventReminders) setPushToken(await getPushTokenFromStorage());
       setPermission(true);
+      setSystemPermission(await getLocalNotificationPermission().catch(() => false));
     } catch {
       console.warn('Could not activate personalized push notifications.');
       revert?.();
@@ -240,12 +331,14 @@ export const PersonalizedPushSettings = () => {
     operationInProgress.current = true;
     setBusy(true);
     try {
-      // Preserve recoverable preferences before removing the device on the server.
-      if (preferencesLoaded) {
+      // Event-reminder opt-out is local first. Remote sync backs up the server preferences.
+      if (!hasEventReminders && preferencesLoaded) {
         await addToStore(PERSONALIZED_PUSH_SETTINGS, selectedCategoryIds);
       }
 
-      const success = await onDeactivatePushNotifications(revert);
+      const success = hasEventReminders
+        ? await onDeactivatePushNotifications(revert, showRemotePush, true)
+        : await onDeactivatePushNotifications(revert);
 
       if (!success) return;
 
@@ -262,78 +355,85 @@ export const PersonalizedPushSettings = () => {
     }
   };
 
+  const categories = useMemo(
+    () => remoteCategories(hasRemoteCategories ? data?.categories : undefined, configuredTags),
+    [configuredTags, data, hasRemoteCategories]
+  );
+
   const listItems = useMemo(() => {
-    const parsedListItems = data?.categories?.map((category: Category) => {
-      const tags = tagListArray(category.tagList);
+    const toToggle = (category: CategoryPreference & { name: string }) => {
+      const { id, tags, name } = category;
       const isExcluded = !tags.some((tag) => {
-        const value = excludeCategoryIds?.[tag]?.[category.id];
+        const value = excludeCategoryIds?.[tag]?.[id];
 
         return value !== undefined && _isEmpty(value);
       });
 
       return {
-        bottomDivider: true,
-        categoryId: category.id,
-        iconName: category.iconName,
-        id: category.id,
-        isDisabled: busy || !permission || !preferencesLoaded,
-        onActivate: (revert: () => void) =>
-          changeCategories(
-            selectedCategoryIds.filter((item) => item.id !== category.id),
-            revert
-          ),
-        onDeactivate: (revert: () => void) =>
-          changeCategories([...selectedCategoryIds, { id: category.id, tags }], revert),
-        title: category.name,
-        value: isExcluded
+        key: id,
+        item: {
+          bottomDivider: true,
+          isDisabled: busy || !notificationsAllowed || !preferencesLoaded,
+          onActivate: (revert: () => void) => changeCategories(category, false, revert),
+          onDeactivate: (revert: () => void) => changeCategories(category, true, revert),
+          title: name,
+          value: notificationsAllowed && preferencesLoaded && isExcluded
+        }
       };
-    });
+    };
 
-    return parsedListItems?.sort((a, b) => a.title.localeCompare(b.title)) || [];
+    return categories.map(toToggle);
   }, [
     busy,
     changeCategories,
-    data,
-    permission,
+    categories,
+    notificationsAllowed,
     preferencesLoaded,
-    excludeCategoryIds,
-    selectedCategoryIds
+    excludeCategoryIds
   ]);
 
-  if (loading) {
-    return <LoadingSpinner loading />;
-  }
+  const renderCategoryHeading = () => {
+    if (!hasRemoteCategories) return null;
+    return loading ? (
+      <LoadingSpinner loading />
+    ) : (
+      <Wrapper noPaddingBottom>
+        <RegularText small placeholder>
+          {personalizedPush.categories?.sectionTitle ||
+            texts.settingsContents.personalizedPush.sectionTitle}
+        </RegularText>
+      </Wrapper>
+    );
+  };
+
+  const renderRemoteToggle = () =>
+    showPushToggle && (
+      <SettingsToggle
+        needsConnection={!hasEventReminders}
+        item={{
+          isDisabled: busy || (!hasEventReminders && loadingPreferences),
+          onActivate,
+          onDeactivate,
+          title:
+            settingsScreenListItemTitles.pushNotifications ||
+            texts.settingsTitles.pushNotifications,
+          topDivider: false,
+          value: permission
+        }}
+      />
+    );
 
   return (
     <>
-      <WrapperHorizontal>
-        <SettingsToggle
-          item={{
-            isDisabled: busy || loadingPreferences,
-            onActivate,
-            onDeactivate,
-            title:
-              settingsScreenListItemTitles.pushNotifications ||
-              texts.settingsTitles.pushNotifications,
-            topDivider: false,
-            value: permission
-          }}
-        />
-      </WrapperHorizontal>
+      <WrapperHorizontal>{renderRemoteToggle()}</WrapperHorizontal>
       <FlatList
         data={listItems}
         keyExtractor={keyExtractor}
-        ListHeaderComponent={
-          <Wrapper noPaddingBottom>
-            <RegularText small placeholder>
-              {personalizedPush.categories?.sectionTitle ||
-                texts.settingsContents.personalizedPush.sectionTitle}
-            </RegularText>
-          </Wrapper>
-        }
-        renderItem={({ item }) => (
+        ListFooterComponent={renderPushFooter(footer?.(notificationsAllowed), children)}
+        ListHeaderComponent={renderCategoryHeading()}
+        renderItem={({ item: row }) => (
           <WrapperHorizontal>
-            <SettingsToggle item={item} />
+            <SettingsToggle item={row.item} />
           </WrapperHorizontal>
         )}
       />

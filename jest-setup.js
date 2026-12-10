@@ -121,3 +121,14 @@ jest.mock('react-native-keyboard-controller', () => {
 jest.mock('react-native-webview', () => ({ default: () => jest.fn() }));
 
 setUpTests();
+
+// Each Jest suite gets an isolated device reminder file. The adapter has separate filesystem tests.
+jest.mock('./src/pushNotifications/reminderQueueFile', () => {
+  let contents = null;
+  return {
+    readReminderQueueFile: jest.fn(async () => contents),
+    writeReminderQueueFile: jest.fn(async (value) => {
+      contents = value;
+    })
+  };
+});

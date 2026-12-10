@@ -104,4 +104,17 @@ describe('getNotificationResponseKey', () => {
     expect(key).toContain('news-9');
     expect(key).toBe(getNotificationResponseKey(response));
   });
+
+  it('distinguishes valid occurrence IDs and ignores objects in the Android fallback key', () => {
+    const key = (occurrenceId: unknown) =>
+      getNotificationResponseKey(
+        createResponse({
+          identifier: undefined,
+          data: { query_type: 'EventRecord', notificationKind: 'event-reminder', occurrenceId }
+        })
+      );
+    expect(key(42)).toBe(key('42'));
+    expect(key('42')).not.toBe(key('43'));
+    expect(key({ id: '42' })).toBe(key(undefined));
+  });
 });

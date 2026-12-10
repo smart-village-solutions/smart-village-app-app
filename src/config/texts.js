@@ -1,6 +1,38 @@
 import appJson from '../../app.json';
 
 export const texts = {
+  giftSeries: {
+    title: 'Geschenkserie',
+    listTitle: 'Meine Geschenkserien',
+    createTitle: 'Neue Geschenkserie',
+    editTitle: 'Geschenkserie bearbeiten',
+    missingEntry: 'Diese Geschenkserie ist nicht mehr vorhanden.',
+    childDetails: 'Angaben zum Kind',
+    reminderTime: 'Erinnerungszeitpunkt',
+    onBirthday: 'Am Geburtstag',
+    alsoOnBirthday: 'Zusätzlich am Geburtstag erinnern',
+    editTiming: (name) => `Erinnerungszeitpunkt für ${name} ändern`,
+    add: 'Neue Geschenkserie anlegen',
+    empty: 'Es ist noch keine Geschenkserie angelegt.',
+    nextBirthday: 'Nächster Geburtstag',
+    ended: 'Für diese Geschenkserie stehen keine weiteren Geburtstage an.',
+    firstNameRequired: 'Bitte einen Vornamen eingeben.',
+    deleteTitle: 'Geschenkserie löschen?',
+    deleteBody: (name) => `Die Geschenkserie für ${name} und ihre Erinnerungen werden gelöscht.`,
+    deleteLabel: (name) => `Geschenkserie für ${name} löschen`,
+    save: 'Speichern',
+    remove: 'Löschen',
+    retry: 'Erneut versuchen',
+    storageError: 'Die Geschenkserien konnten nicht gelesen oder geändert werden.',
+    permission: 'Bitte erlaube lokale Mitteilungen in den Systemeinstellungen.',
+    limited:
+      'Der Gerätespeicher für Mitteilungen ist begrenzt. Weitere Erinnerungen werden beim Öffnen der App ergänzt.',
+    failed: 'Die Erinnerungen konnten nicht vollständig eingerichtet werden.',
+    notificationTitle: 'Dein neues Geschenk liegt vor.',
+    notificationBody:
+      'Bitte erkundige dich bei der Ausgabestelle nach den Bedingungen für die Abholung.',
+    disabled: 'Die Geschenkserie ist zurzeit nicht verfügbar.'
+  },
   accessibilityLabels: {
     actions: {
       back: 'Zurück',
@@ -1423,9 +1455,95 @@ export const texts = {
       'Ohne die Bestätigung unserer Datenschutzhinweise können Sie die App leider nicht nutzen. Wir behandeln Ihre Daten dabei stets vertraulich und mit höchster Sorgfalt. Falls Sie die App nutzen möchten, folgen Sie bitte dem Button.',
     termsAndConditionsAlertOk: 'Zur Bestätigung'
   },
+  eventReminders: {
+    title: 'Veranstaltungserinnerungen',
+    categoryEmpty: 'Es sind keine Veranstaltungskategorien verfügbar.',
+    categoriesLoading: 'Veranstaltungskategorien werden geladen.',
+    categoriesUnavailable: 'Veranstaltungskategorien können derzeit nicht geladen werden.',
+    reminderScope: 'Erinnerungsumfang',
+    singleScope: 'Nur dieser Termin',
+    categoryScope: 'Alle Veranstaltungen einer Kategorie',
+    selectCategory: 'Kategorie auswählen',
+    categoryName: (name) => `Kategorie: ${name}`,
+    categoryCreate: 'Kategorie abonnieren',
+    categoryEdit: 'Kategorie-Abo bearbeiten',
+    categoryNotifications: 'Erinnerungen für diese Kategorie',
+    categoryOn: 'An',
+    categoryRemove: 'Kategorie-Abo deaktivieren',
+    categoryConfirmRemove:
+      'Möchten Sie dieses Kategorie-Abo und die zugehörigen Erinnerungen deaktivieren?',
+    categoryUpdateHint: 'Neue Termine und Terminänderungen werden beim Öffnen der App übernommen.',
+    categoryPreviewLoading: 'Passende Termine werden geladen.',
+    categoryPreviewUnavailable: 'Vorschau derzeit nicht verfügbar.',
+    categoryPreviewCount: (count) => {
+      if (!count) return 'Keine passenden Termine in der Vorschau.';
+      if (count === 1) return '1 passender Termin in der Vorschau.';
+      return `${count} passende Termine in der Vorschau.`;
+    },
+    categoryNext: (when) => `Nächste Erinnerung: ${when}`,
+    categorySyncedAt: (when) => `Letzter erfolgreicher Abgleich: ${when}`,
+    categorySyncPending: 'Datenabgleich steht aus.',
+    categorySyncFailed: 'Datenabgleich derzeit nicht möglich.',
+    categoryPlanned: (count) => {
+      if (!count) return 'Derzeit keine Erinnerungen geplant.';
+      if (count === 1) return '1 Erinnerung geplant.';
+      return `${count} Erinnerungen geplant.`;
+    },
+    categoryNotPlanned: (count) =>
+      count === 1
+        ? '1 Erinnerung konnte noch nicht geplant werden.'
+        : `${count} Erinnerungen konnten noch nicht geplant werden.`,
+    categoryCoverage: (when) => `Bestätigte Planung bis ${when}`,
+    categoryNoCoverage: 'Derzeit keine bestätigte Planungsabdeckung.',
+    categoryLeadTime: 'Vorlauf',
+    categoryStartTime: 'Zum Veranstaltungsbeginn, ohne Startzeit um 12:00 Uhr.',
+    categorySameDayTime: 'Eine Stunde vor Veranstaltungsbeginn, ohne Startzeit um 12:00 Uhr.',
+    categoryFixedTime: 'Feste Uhrzeit',
+    categoryAutomaticTime: 'Automatisch',
+    categoryExclude: 'Für diesen Termin nicht erinnern',
+    categoryIncludeAgain: 'Kategorie-Erinnerungen wieder zulassen',
+    action: 'Erinnern',
+    edit: 'Erinnerung bearbeiten',
+    bookmarkRemove: 'Aus Merkliste entfernen',
+    bookmarkRemoveConfirmation:
+      'Beim Entfernen werden alle einzelnen Push-Erinnerungen für diese Veranstaltung deaktiviert.',
+    pushToggle: 'Push-Benachrichtigungen',
+    close: 'Schließen',
+    paused: 'Erinnerung deaktiviert.',
+    save: 'Speichern',
+    cancel: 'Abbrechen',
+    occurrence: 'Termin auswählen',
+    selectOccurrence: 'Bitte wählen Sie den Termin aus, an den Sie erinnert werden möchten.',
+    oneDay: 'Einen Tag vorher',
+    daysBefore: 'Tage vorher',
+    sameDay: 'Am Veranstaltungstag',
+    custom: 'Benutzerdefiniert',
+    leadTime: 'Tag(e) vor Veranstaltung',
+    time: 'Uhrzeit',
+    changeTime: 'Uhrzeit ändern',
+    noTime: 'Ohne feste Beginnzeit',
+    empty: 'Sie haben keine aktiven Einzelerinnerungen.',
+    notificationTitle: 'Veranstaltungserinnerung',
+    openedOccurrence: (when) => `Termin aus der Erinnerung: ${when}`,
+    unavailable:
+      'Der Termin ist derzeit nicht verfügbar. Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.',
+    invalid: 'Wählen Sie einen zukünftigen Zeitpunkt vor Beginn der Veranstaltung.',
+    capacity:
+      'Derzeit ist kein Platz für diese Erinnerung verfügbar. Ihre Einstellung bleibt gespeichert.',
+    permission: 'Benachrichtigungen sind derzeit deaktiviert.',
+    systemPermission: 'Aktivieren Sie Benachrichtigungen in den Systemeinstellungen.',
+    appPermission: 'Aktivieren Sie Push-Benachrichtigungen in den App-Einstellungen.',
+    appSettings: 'App-Einstellungen öffnen',
+    systemSettings: 'Systemeinstellungen öffnen',
+    failed: 'Die Änderung konnte auf diesem Gerät nicht bestätigt werden.',
+    review: 'Der Erinnerungszeitpunkt ist ungültig. Bitte prüfen Sie die Einstellung.',
+    elapsed: 'Der Erinnerungszeitpunkt ist verstrichen.'
+  },
   pushNotifications: {
     abort: 'Abbrechen',
     approve: 'Jetzt einschalten',
+    activationFailed:
+      'Push-Benachrichtigungen konnten nicht aktiviert werden. Versuchen Sie es erneut.',
     permissionMissingBody: 'Bitte überprüfen Sie Ihre Benachrichtigungseinstellungen im System.',
     permissionMissingTitle: 'Hinweis',
     permissionRequiredBody:
@@ -1636,7 +1754,8 @@ export const texts = {
     },
     personalizedPush: {
       setting: 'Push-Benachrichtigungen',
-      sectionTitle: 'Push-Benachrichtigungen für Nachrichtenkategorien'
+      sectionTitle: 'Push-Benachrichtigungen für Nachrichtenkategorien',
+      eventSectionTitle: 'Erinnerungen für Veranstaltungskategorien'
     },
     termsAndConditions: {
       abort: 'Abbrechen',
