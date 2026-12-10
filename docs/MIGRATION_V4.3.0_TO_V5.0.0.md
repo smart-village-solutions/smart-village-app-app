@@ -776,6 +776,14 @@ Local registration does not guarantee exact delivery time. The app does not requ
 Use the device matrix and privacy-safe diagnostics in
 [Local waste reminder operations](./local-waste-reminder-operations.md).
 
+#### Two-step waste address selection
+
+With `settings.wasteAddresses.twoStep` enabled, confirming a city opens the reminder settings
+automatically when the address query returns exactly one selectable address in that city. With
+multiple matches, users select an address themselves. Set
+`settings.wasteAddresses.streetInputInfoText` to explain the automatically selected address
+below the address header in the reminder settings.
+
 ### 5.7. Interactive floor plans
 
 The new `FloorPlan` route renders one or more zoomable SVG floors with selectable pins and an
@@ -965,6 +973,23 @@ any category.
 
 Feedback diagnostics are not sent without user consent. Before enabling them, review privacy text,
 retention periods, recipient email templates, and access permissions for GDPR compliance.
+
+#### Sharing news and events
+
+Set `settings.news.showShare` or `settings.eventDetail.showShare` to the JSON boolean `false` in the
+municipality's versioned `globalSettings` to hide the corresponding share action. The news setting
+also applies to the share action when opening the news source in the in-app browser. Both settings
+default to showing the action. Bookmarks and separately configured share actions are independent of
+these settings.
+
+```json
+{
+  "settings": {
+    "news": { "showShare": false },
+    "eventDetail": { "showShare": false }
+  }
+}
+```
 
 ### 5.12. Generic Item event sources
 

@@ -4,18 +4,24 @@ import { Divider } from 'react-native-elements';
 
 import { normalize } from '../../config';
 import { momentFormat } from '../../helpers';
+import { WasteMarkedDate, WasteTypeData } from '../../types';
 import { HeadlineText, RegularText } from '../Text';
 import { Wrapper, WrapperHorizontal, WrapperRow } from '../Wrapper';
 import { useThemeStyles } from '../../hooks/useThemeStyles';
 
 import { Dot } from './WasteCalendarLegendEntry';
 
-export const WasteCollectionListItem = ({ item: groupedItem, options }) => {
+export const WasteCollectionListItem = ({
+  item: groupedItem,
+  options
+}: {
+  item: (Pick<WasteMarkedDate, 'notesByType'> & { listDate: string })[];
+  options: { groupKey: 'listDate'; usedTypes: WasteTypeData };
+}) => {
   const styles = useThemeStyles(createStyles);
   const { groupKey, usedTypes } = options;
   const sectionHeaderTop = momentFormat(groupedItem[0][groupKey], 'dd');
   const sectionHeaderBottom = momentFormat(groupedItem[0][groupKey], 'DD');
-  const dotsColors = groupedItem[0].dots.map((dot) => dot.color);
 
   return (
     <>
@@ -28,25 +34,23 @@ export const WasteCollectionListItem = ({ item: groupedItem, options }) => {
           <WrapperHorizontal style={styles.width85}>
             {groupedItem.map((item) => (
               <View key={item.listDate}>
-                {Object.keys(usedTypes).map(
-                  (typeKey) =>
-                    usedTypes[typeKey] &&
-                    !!dotsColors &&
-                    dotsColors.includes(usedTypes[typeKey].color) && (
-                      <View key={usedTypes[typeKey].label}>
-                        <WrapperRow style={styles.container}>
-                          <Dot color={usedTypes[typeKey].color} />
-                          {usedTypes[typeKey].color !== usedTypes[typeKey].selected_color && (
-                            <Dot color={usedTypes[typeKey].selected_color} />
-                          )}
-                          <View style={styles.labelContainer}>
-                            <RegularText>{usedTypes[typeKey].label} </RegularText>
-                            {!!item.note && <RegularText error>{item.note}</RegularText>}
-                          </View>
-                        </WrapperRow>
-                      </View>
-                    )
-                )}
+                {Object.entries(usedTypes).map(([typeKey, type]) => {
+                  const notes = item.notesByType[typeKey];
+                  if (!type || !notes) return null;
+
+                  return (
+                    <View key={typeKey}>
+                      <WrapperRow style={styles.container}>
+                        <Dot color={type.color} />
+                        {type.color !== type.selected_color && <Dot color={type.selected_color} />}
+                        <View style={styles.labelContainer}>
+                          <RegularText>{type.label} </RegularText>
+                          {!!notes.length && <RegularText error>{notes.join('\n')}</RegularText>}
+                        </View>
+                      </WrapperRow>
+                    </View>
+                  );
+                })}
               </View>
             ))}
           </WrapperHorizontal>

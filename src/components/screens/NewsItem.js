@@ -31,7 +31,7 @@ export const NewsItem = ({ data, navigation, readAloudControls, refetch, route }
   const { globalSettings } = useContext(SettingsContext);
   const { currentUserData, isLoggedIn } = useProfileContext();
   const { showImageRights, settings = {} } = globalSettings || {};
-  const { detailDateFormat } = settings?.news || {};
+  const { detailDateFormat, showShare } = settings?.news || {};
   const imageRightsPosition = showImageRights?.newsDetail?.imageRightsPosition;
 
   const {
@@ -50,7 +50,7 @@ export const NewsItem = ({ data, navigation, readAloudControls, refetch, route }
   const title = mainTitle || (!!contentBlocks && !!contentBlocks.length && contentBlocks[0].title);
   const rootRouteName = route.params?.rootRouteName ?? '';
   const headerTitle = route.params?.title ?? '';
-  const shareContent = route.params?.shareContent;
+  const shareContent = showShare === false ? undefined : route.params?.shareContent;
 
   // action to open source urls
   const openWebScreen = useOpenWebScreen(headerTitle, link, rootRouteName, shareContent);

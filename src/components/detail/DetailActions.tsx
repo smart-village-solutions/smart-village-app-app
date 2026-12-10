@@ -1,8 +1,9 @@
 import { RouteProp } from 'expo-router/react-navigation';
-import React, { type ReactNode, useMemo } from 'react';
+import React, { type ReactNode, useContext, useMemo } from 'react';
 import { ShareContent, ViewStyle } from 'react-native';
 import { Divider } from 'react-native-elements';
 
+import { SettingsContext } from '../../SettingsProvider';
 import { normalize, texts } from '../../config';
 import {
   getParticipationProjectType,
@@ -10,6 +11,7 @@ import {
 } from '../../helpers/participationProjectHelper';
 import { shareMessage } from '../../helpers/shareHelper';
 import { useTheme } from '../../hooks/useTheme';
+import { QUERY_TYPES } from '../../queries/types';
 import { GenericType } from '../../types/GenericType';
 import { BookmarkHeader } from '../bookmarks';
 import { ShareHeader } from '../ShareHeader';
@@ -23,6 +25,11 @@ type DetailRouteParams = {
   title?: string;
 };
 
+type DetailShareSettings = {
+  news?: { showShare?: boolean };
+  eventDetail?: { showShare?: boolean };
+};
+
 type Props = {
   additionalAction?: ReactNode;
   data?: Record<string, unknown>;
@@ -33,10 +40,19 @@ type Props = {
 
 const resolveShareContent = (
   shareContent: ShareContent | undefined,
-  routeShareContent: ShareContent | undefined,
+  routeParams: DetailRouteParams | undefined,
   data: Record<string, unknown> | undefined,
-  query: string | undefined
+  settings: DetailShareSettings | undefined
 ) => {
+  const { query, shareContent: routeShareContent } = routeParams ?? {};
+
+  if (
+    (query === QUERY_TYPES.NEWS_ITEM && settings?.news?.showShare === false) ||
+    (query === QUERY_TYPES.EVENT_RECORD && settings?.eventDetail?.showShare === false)
+  ) {
+    return;
+  }
+
   if (shareContent) return shareContent;
   if (routeShareContent) return routeShareContent;
   if (!data?.id || !query) return;
@@ -58,6 +74,7 @@ const resolveDetailTitle = (
 };
 
 export const DetailActions = ({ additionalAction, data, route, shareContent, suffix }: Props) => {
+  const { globalSettings } = useContext(SettingsContext);
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
@@ -65,9 +82,9 @@ export const DetailActions = ({ additionalAction, data, route, shareContent, suf
   const id = route.params?.queryVariables?.id;
   const resolvedShareContent = resolveShareContent(
     shareContent,
-    route.params?.shareContent,
+    route.params,
     data,
-    query
+    globalSettings?.settings
   );
   const showBookmark = route.params?.bookmarkable !== false && !!query && id !== undefined;
   const showShare = !!resolvedShareContent;

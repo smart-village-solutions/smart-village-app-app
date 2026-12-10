@@ -2,6 +2,7 @@ import { fireEvent, render } from '@testing-library/react-native';
 import React from 'react';
 
 const mockTileMount = jest.fn();
+let mockTilesLoading = false;
 
 jest.mock('expo-router/react-navigation', () => ({
   useNavigation: () => ({}),
@@ -29,12 +30,17 @@ jest.mock('../../src/config', () => ({
   texts: {}
 }));
 jest.mock('../../src/hooks', () => ({
-  usePersonalizedTiles: (_enabled: boolean, data: unknown[]) => ({ tiles: data })
+  usePersonalizedTiles: (_enabled: boolean, data: unknown[]) => ({
+    tiles: data,
+    isLoading: mockTilesLoading
+  })
 }));
 jest.mock('../../src/hooks/useTheme', () => ({
   useTheme: () => ({ colors: {} })
 }));
-jest.mock('../../src/components/DiagonalGradient', () => ({ DiagonalGradient: () => null }));
+jest.mock('../../src/components/DiagonalGradient', () => ({
+  DiagonalGradient: ({ children }: { children: React.ReactNode }) => children
+}));
 jest.mock('../../src/components/LoadingSpinner', () => ({ LoadingSpinner: () => null }));
 jest.mock('../../src/components/Text', () => ({ RegularText: () => null }));
 jest.mock('../../src/components/screens/DraggableGrid', () => ({ DraggableGrid: () => null }));
@@ -54,6 +60,9 @@ jest.mock('../../src/components/screens/ServiceTile', () => ({
 
 import { AccessibilityContext } from '../../src/AccessibilityProvider';
 import { ConfigurationsContext } from '../../src/ConfigurationsProvider';
+import { OrientationContext } from '../../src/OrientationProvider';
+import { LoadingSpinner } from '../../src/components/LoadingSpinner';
+import { DraggableGrid } from '../../src/components/screens/DraggableGrid';
 import { Service } from '../../src/components/screens/Service';
 import { ServiceTile } from '../../src/components/screens/ServiceTile';
 import { WrapperWrap } from '../../src/components/Wrapper';
@@ -68,11 +77,31 @@ const serviceAtScale = (textScaleMultiplier: number) => (
   </AccessibilityContext.Provider>
 );
 
+const renderMeasured = (element: React.ReactElement) => {
+  const tree = render(element);
+  fireEvent(tree.root, 'layout', { nativeEvent: { layout: { width: 360 } } });
+  return tree;
+};
+
 describe('Service layout changes', () => {
-  beforeEach(() => mockTileMount.mockClear());
+  beforeEach(() => {
+    mockTileMount.mockClear();
+    mockTilesLoading = false;
+  });
+
+  it('renders the editable grid when personalized tiles finish loading', () => {
+    const service = <Service data={tiles} isEditMode staticJsonName="services" />;
+    mockTilesLoading = true;
+    const tree = render(service);
+    expect(tree.UNSAFE_getByType(LoadingSpinner).props.loading).toBe(true);
+
+    mockTilesLoading = false;
+    tree.rerender(<Service data={tiles} isEditMode staticJsonName="services" />);
+    expect(tree.UNSAFE_getByType(DraggableGrid)).toBeTruthy();
+  });
 
   it.each([0.9, 1, 1.2])('keeps grouped rows on one native line at text scale %s', (scale) => {
-    const tree = render(serviceAtScale(scale));
+    const tree = renderMeasured(serviceAtScale(scale));
 
     for (const row of tree.UNSAFE_getAllByType(WrapperWrap)) {
       expect(row.props.style.flexWrap).toBe('nowrap');
@@ -80,7 +109,7 @@ describe('Service layout changes', () => {
   });
 
   it('centers the incomplete row with the same gap and no leading tile margin', () => {
-    const tree = render(serviceAtScale(0.9));
+    const tree = renderMeasured(serviceAtScale(0.9));
     const rows = tree.UNSAFE_getAllByType(WrapperWrap);
 
     expect(rows).toHaveLength(2);
@@ -90,7 +119,7 @@ describe('Service layout changes', () => {
   });
 
   it('groups a global two-column override before laying out non-wrapping rows', () => {
-    const tree = render(
+    const tree = renderMeasured(
       <Service data={tiles} staticJsonName="services" tileLayoutColumns={{ portrait: 2 }} />
     );
     const rows = tree.UNSAFE_getAllByType(WrapperWrap);
@@ -117,7 +146,7 @@ describe('Service layout changes', () => {
         <Service data={tiles} staticJsonName="services" tileLayoutColumns={{ portrait: 2.7 }} />
       </ConfigurationsContext.Provider>
     );
-    const tree = render(service());
+    const tree = renderMeasured(service());
     const counts = () =>
       tree.UNSAFE_getAllByType(WrapperWrap).map((row) => row.findAllByType(ServiceTile).length);
     expect(counts()).toEqual([3, 3]);
@@ -129,7 +158,7 @@ describe('Service layout changes', () => {
     const mixed = tiles
       .slice(0, 5)
       .map((tile, i) => ({ ...tile, numberOfTiles: { portrait: [2, 3, 6, 2, 2][i] } }));
-    const tree = render(<Service data={mixed} staticJsonName="services" />);
+    const tree = renderMeasured(<Service data={mixed} staticJsonName="services" />);
     expect(
       tree
         .UNSAFE_getAllByType(WrapperWrap)
@@ -141,18 +170,40 @@ describe('Service layout changes', () => {
   });
 
   it('updates every tile with the measured width when its container is resized', () => {
-    const tree = render(serviceAtScale(0.9));
+    const tree = render(
+      <Service data={tiles} staticJsonName="services" rowHorizontalPadding={8} />
+    );
+    for (const width of [0, 12]) {
+      fireEvent(tree.root, 'layout', { nativeEvent: { layout: { width } } });
+      expect(tree.UNSAFE_queryAllByType(ServiceTile)).toHaveLength(0);
+    }
 
     for (const width of [360, 480]) {
-      fireEvent(tree.UNSAFE_getAllByType(WrapperWrap)[0], 'layout', {
+      fireEvent(tree.root, 'layout', {
         nativeEvent: { layout: { width } }
       });
 
       for (const tile of tree.UNSAFE_getAllByType(ServiceTile)) {
-        expect(tile.props.gridWidth).toBe(width);
+        expect(tile.props.gridWidth).toBe(width - 16);
         expect(tile.props.gridGap).toBe(5);
       }
     }
+  });
+
+  it('waits for a new width on rotation before mounting the next grid', () => {
+    const service = (orientation: 'portrait' | 'landscape') => (
+      <OrientationContext.Provider value={{ orientation, dimensions: { width: 402, height: 874 } }}>
+        <Service data={tiles} staticJsonName="services" />
+      </OrientationContext.Provider>
+    );
+    const tree = renderMeasured(service('portrait'));
+    expect(tree.UNSAFE_getAllByType(ServiceTile)[0].props.layoutColumns).toBe(3);
+    tree.rerender(service('landscape'));
+    expect(tree.UNSAFE_queryAllByType(ServiceTile)).toHaveLength(0);
+    fireEvent(tree.root, 'layout', { nativeEvent: { layout: { width: 718 } } });
+    const rotated = tree.UNSAFE_getAllByType(ServiceTile);
+    expect(rotated).toHaveLength(tiles.length);
+    expect(rotated[0].props).toMatchObject({ gridWidth: 718, layoutColumns: 5 });
   });
 
   it.each([
@@ -161,7 +212,7 @@ describe('Service layout changes', () => {
   ])(
     'recreates the last row when text scale changes from %s to %s',
     (initialScale, nextScale, columns) => {
-      const tree = render(serviceAtScale(initialScale));
+      const tree = renderMeasured(serviceAtScale(initialScale));
       mockTileMount.mockClear();
 
       tree.rerender(serviceAtScale(nextScale));

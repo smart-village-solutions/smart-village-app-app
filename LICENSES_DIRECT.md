@@ -18,6 +18,16 @@
     - publisher: opensource@apollographql.com
     - path: /home/runner/work/smart-village-app-app/smart-village-app-app/node_modules/@apollo/react-hooks
     - licenseFile: /home/runner/work/smart-village-app-app/smart-village-app-app/node_modules/@apollo/react-hooks/LICENSE
+- **[@babel/runtime@7.29.7](https://github.com/babel/babel)**
+    - name: @babel/runtime
+    - version: 7.29.7
+    - description: babel's modular runtime helpers
+    - copyright: Copyright (c) 2014-present Sebastian McKenzie and other contributors
+    - licenses: MIT
+    - repository: https://github.com/babel/babel
+    - publisher: The Babel Team
+    - path: /home/runner/work/smart-village-app-app/smart-village-app-app/node_modules/@babel/runtime
+    - licenseFile: /home/runner/work/smart-village-app-app/smart-village-app-app/node_modules/@babel/runtime/LICENSE
 - **[@config-plugins/react-native-blob-util@9.0.0](https://github.com/expo/config-plugins)**
     - name: @config-plugins/react-native-blob-util
     - version: 9.0.0
@@ -158,9 +168,9 @@
     - publisher: Sentry
     - path: /home/runner/work/smart-village-app-app/smart-village-app-app/node_modules/@sentry/react-native
     - licenseFile: /home/runner/work/smart-village-app-app/smart-village-app-app/node_modules/@sentry/react-native/LICENSE.md
-- **[@shopify/flash-list@2.0.2](https://github.com/Shopify/flash-list)**
+- **[@shopify/flash-list@2.3.3](https://github.com/Shopify/flash-list)**
     - name: @shopify/flash-list
-    - version: 2.0.2
+    - version: 2.3.3
     - description: FlashList is a more performant FlatList replacement
     - copyright: Copyright 2022-present, Shopify Inc.
     - licenses: MIT

@@ -1712,6 +1712,8 @@ export const texts = {
       status: 'Status'
     },
     location: 'Ort',
+    detailLoadFailed: 'Die Meldung konnte nicht geladen werden.',
+    retryDetail: 'Erneut versuchen',
     myReports: 'Meine Meldungen',
     report: {
       addImage: 'Bilder hinzufügen',
@@ -2286,6 +2288,9 @@ export const texts = {
     exportCalendar: 'Kalender exportieren',
     hintCityAndStreet: 'Bitte geben Sie Ihre Ortschaft und anschließend Ihre Straße an.',
     hintStreet: 'Bitte geben Sie Ihre Straße an.',
+    selectStreetSuggestion: 'Bitte wählen Sie eine Straße aus den Vorschlägen aus.',
+    noMatchingStreets: 'Keine Straße gefunden. Prüfen Sie die Schreibweise.',
+    streetSearchError: 'Die Straßen konnten nicht geladen werden. Prüfen Sie Ihre Verbindung.',
     location: 'Ortschaft',
     localReminderCoverageNotificationBody:
       'Bitte öffne die App, um Abfalltermine und Erinnerungen zu synchronisieren.',
@@ -2297,6 +2302,11 @@ export const texts = {
       'Die Push-Benachrichtigungen sind in den App-Einstellungen deaktiviert. Daher werden auch keine Push-Benachrichtigungen für die Abfallarten gesendet.',
     notificationsOn: 'Benachrichtigungen an',
     notificationSettingsLink: 'Zu den App-Einstellungen',
+    refresh: 'Abfalltermine aktualisieren',
+    refreshOffline:
+      'Keine Verbindung. Die gespeicherten Termine bleiben verfügbar. Bitte versuchen Sie es erneut, sobald Sie online sind.',
+    refreshFailed:
+      'Die Abfalltermine konnten nicht vollständig aktualisiert werden. Bitte überprüfen Sie Ihre Verbindung und versuchen Sie es erneut.',
     wasteReminderFailedAction: 'Erneut versuchen',
     wasteReminderFailedBody:
       'Deine Einstellungen bleiben gespeichert. Wir versuchen es beim nächsten App-Start erneut.',

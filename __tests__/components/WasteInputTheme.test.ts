@@ -21,10 +21,14 @@ describe('waste address autocomplete theme', () => {
     });
     expect(styles.autoCompleteList).toMatchObject({
       backgroundColor: colors.background,
-      borderColor: colors.border
+      borderWidth: 0,
+      margin: 0,
+      position: 'relative'
     });
+    expect(styles.autoCompleteList).not.toHaveProperty('maxHeight');
     expect(styles.autoCompleteListContainer).toMatchObject({
-      backgroundColor: colors.background
+      backgroundColor: colors.background,
+      boxShadow: [{ color: colors.shadowRgba }]
     });
 
     expect(createWasteSuggestionStyles(colors)).toMatchObject({
