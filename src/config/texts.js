@@ -1831,6 +1831,9 @@ export const texts = {
       pl: 'Rozpoczęcie ankiety:'
     },
     errors: {
+      closed: 'Diese Umfrage nimmt keine Antworten mehr an.',
+      legacyUnconfirmed:
+        'Die App konnte die Abgabe der Stimme nicht bestätigen. Um eine doppelte Stimmabgabe zu vermeiden, ist für diese Umfrage keine weitere Abgabe möglich.',
       submissionBody:
         'Beim Abgeben der Stimme ist ein Fehler aufgetreten. Bitte versuchen Sie es erneut.',
       submissionTitle: 'Fehler'

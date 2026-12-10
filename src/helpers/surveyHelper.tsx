@@ -1,8 +1,9 @@
 import { texts } from '../config';
+import type { Survey } from '../types';
 
 export const combineLanguages = (
   languages: string[],
-  localeObj?: Record<string, string | undefined>
+  localeObj?: Record<string, string | undefined> | null
 ) => {
   if (!localeObj) {
     return;
@@ -16,4 +17,94 @@ export const combineLanguages = (
 
 export const getAnswerLabel = (lang: 'de' | 'pl', index: number) => {
   return `${texts.survey.answerLabelPrefix[lang]} ${String.fromCharCode(65 + index)}:`;
+};
+
+const hasText = (content?: Record<string, string | undefined> | null) =>
+  Object.values(content ?? {}).some((text) => typeof text === 'string' && text.trim());
+
+const hasUnrenderedStudioText = (
+  survey: Survey,
+  question: NonNullable<Survey['questions']>[number]
+) =>
+  hasText(question.description) ||
+  hasText(survey.payload?.privacyNotice) ||
+  hasText(survey.payload?.transparencyNotice);
+
+const matchesVisibleOptions = (
+  survey: Survey,
+  question: NonNullable<Survey['questions']>[number]
+) => {
+  const options = survey.responseOptions ?? [];
+  const visibleOptionIds = new Set(
+    options
+      .filter(({ title }) => title?.de?.trim() || (survey.isMultilingual && title?.pl?.trim()))
+      .map(({ id }) => id)
+  );
+  return (
+    !!options.length &&
+    question.options.length === options.length &&
+    question.options.every(
+      ({ id, enablesFreeText }) => !enablesFreeText && visibleOptionIds.has(id)
+    )
+  );
+};
+
+export const getSupportedStudioQuestionId = (survey: Survey) => {
+  const { questions, questionId, questionAllowMultipleResponses, questionTitle } = survey;
+
+  if (!survey.submissionBased || questions?.length !== 1 || !questionId) return;
+
+  const [question] = questions;
+  const expectedType = questionAllowMultipleResponses ? 'MULTIPLE_CHOICE' : 'SINGLE_CHOICE';
+  if (
+    question.id === questionId &&
+    question.type === expectedType &&
+    questionTitle?.de?.trim() &&
+    !hasUnrenderedStudioText(survey, question) &&
+    matchesVisibleOptions(survey, question)
+  ) {
+    return questionId;
+  }
+};
+
+const surveyTime = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Europe/Berlin',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23'
+});
+
+const getDateAvailability = (date: NonNullable<Survey['date']>, now: Date) => {
+  const { dateStart, dateEnd, timeStart, timeEnd } = date;
+  const local = Object.fromEntries(
+    surveyTime.formatToParts(now).map(({ type, value }) => [type, value])
+  );
+  const timestamp = `${local.year}-${local.month}-${local.day} ${local.hour}:${local.minute}`;
+  if (dateStart && timestamp < `${dateStart} ${timeStart || '00:00'}`) return 'inactive';
+  if (dateEnd && timestamp >= `${dateEnd} ${timeEnd || '24:00'}`) return 'ended';
+  return 'ongoing';
+};
+
+export const getSurveyAvailability = (survey: Survey, now = new Date()) => {
+  if (survey.status === 'ARCHIVED' || survey.status === 'ENDED') return 'ended';
+  if (survey.status && survey.status !== 'ACTIVE') return 'inactive';
+  return survey.date ? getDateAvailability(survey.date, now) : 'ongoing';
+};
+
+export const getSurveyResults = (survey: Survey) => {
+  if (!survey.submissionBased) return survey.responseOptions;
+  if (survey.payload?.showResultsInApp === false) return;
+
+  const questionId = getSupportedStudioQuestionId(survey);
+  const result = survey.results?.questions.find((question) => question.questionId === questionId);
+  if (!result) return;
+
+  const votes = new Map(result.optionResults.map((option) => [option.optionId, option.votes]));
+  return survey.responseOptions?.map((option) => ({
+    ...option,
+    votesCount: votes.get(option.id) ?? 0
+  }));
 };
