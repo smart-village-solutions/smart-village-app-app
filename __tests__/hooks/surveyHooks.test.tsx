@@ -1,5 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, renderHook } from '@testing-library/react-native';
+import { InMemoryCache } from 'apollo-cache-inmemory';
+import ApolloClient from 'apollo-client';
+import { ApolloLink, Observable } from 'apollo-link';
 import { useApolloClient, useQuery } from 'react-apollo';
 import { Alert } from 'react-native';
 
@@ -576,3 +579,44 @@ it('checks the exact server input, response and Legacy argument before enabling 
   const { result } = renderHook(() => useSurvey(studio.id));
   expect(result.current.capabilities).toEqual({ legacyRetry: true, studioRevision: true });
 });
+
+it.each([studio, legacy])(
+  'keeps accepted $id votes out of the persistable Apollo cache',
+  async (survey) => {
+    const cache = new InMemoryCache();
+    const before = JSON.stringify(cache.extract());
+    const send = jest.fn(({ variables }) =>
+      survey.submissionBased
+        ? {
+            data: {
+              submitSurvey: {
+                __typename: 'SurveySubmissionPayload',
+                ...revisionResponse(variables.input.answers[0].selectedOptionIds, '501').data
+                  .submitSurvey,
+                survey: { __typename: 'SurveyPoll', results: null }
+              }
+            }
+          }
+        : { data: { votesForSurvey: { __typename: 'Status', statusCode: 200 } } }
+    );
+    const client = new ApolloClient({
+      cache,
+      link: new ApolloLink(
+        (operation) =>
+          new Observable((observer) => {
+            observer.next(send(operation));
+            observer.complete();
+          })
+      )
+    });
+    jest.mocked(useApolloClient).mockReturnValue(client);
+
+    const { result } = await mountVote(survey, { studioRevision: true, legacyRetry: true });
+    act(() => result.current.setSelection(['A']));
+    await act(() => result.current.submitSelection());
+
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(result.current.previousSubmission).toEqual(['A']);
+    expect(JSON.stringify(cache.extract())).toBe(before);
+  }
+);

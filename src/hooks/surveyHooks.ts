@@ -231,10 +231,12 @@ const sendVote = async (
         reject(new Error('Survey vote timed out'));
       }, VOTE_TIMEOUT_MS);
     });
+    // Apollo persists mutation arguments, which can include the participation UUID.
     const mutation = studio
       ? client.mutate({
           mutation: revised ? SUBMIT_SURVEY_WITH_REVISION : SUBMIT_SURVEY,
           context,
+          fetchPolicy: 'no-cache',
           variables: {
             input: {
               surveyId,
@@ -249,6 +251,7 @@ const sendVote = async (
       : client.mutate({
           mutation: requestId ? SUBMIT_LEGACY_VOTE_WITH_RETRY : SUBMIT_SURVEY_RESPONSES,
           context,
+          fetchPolicy: 'no-cache',
           variables: {
             ...(requestId ? { requestId } : {}),
             ...(vote.legacy ?? getLegacyDelta(selection, confirmed))
