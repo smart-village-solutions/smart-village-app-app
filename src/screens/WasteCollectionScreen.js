@@ -8,9 +8,17 @@ import React, {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState
 } from 'react';
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import {
+  Alert,
+  RefreshControl,
+  ScrollView as NativeScrollView,
+  StyleSheet,
+  TouchableOpacity,
+  View
+} from 'react-native';
 import { Calendar as RNCalendar } from 'react-native-calendars';
 import { Overlay } from 'react-native-elements';
 import { ScrollView } from 'react-native-gesture-handler';
@@ -46,11 +54,13 @@ import {
   useTriggerExport,
   useWasteStreetEditRequest,
   useWasteStreetRehydration,
+  useWasteCollectionRefresh,
   useWasteMarkedDates,
   useWasteStreet,
   useWasteTypes,
   useWasteUsedTypes
 } from '../hooks';
+import { NetworkContext } from '../NetworkProvider';
 import { QUERY_TYPES } from '../queries';
 import { SettingsContext } from '../SettingsProvider';
 import { ScreenName } from '../types';
@@ -124,6 +134,7 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
 
   const styles = useThemeStyles(createStyles);
   const { globalSettings } = useContext(SettingsContext);
+  const { isConnected, isMainserverUp } = useContext(NetworkContext);
   const { navigation: navigationType, settings = {}, waste = {} } = globalSettings;
   const { wasteAddresses = {} } = settings;
   const {
@@ -141,9 +152,26 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
   const [selectedDay, setSelectedDay] = useState('');
   const [selectedTypes, setSelectedTypes] = useState();
   const [isReset, setIsReset] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshInFlight = useRef(null);
+  const changeSelectedStreetId = useCallback((streetId) => {
+    if (refreshInFlight.current && refreshInFlight.current.streetId !== streetId) {
+      refreshInFlight.current = null;
+      setRefreshing(false);
+    }
+    setSelectedStreetId(streetId);
+  }, []);
+
+  useEffect(
+    () => () => {
+      refreshInFlight.current = null;
+    },
+    []
+  );
+
   const renderSuggestions = useRenderSuggestions((item, options) => {
     if (item?.id) {
-      setSelectedStreetId(item.id);
+      changeSelectedStreetId(item.id);
       setIsReset(false);
       navigation.navigate(ScreenName.WasteCollectionSettings, {
         currentSelectedStreetId: item.id,
@@ -154,6 +182,7 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
   const { setInputValue, setInputValueCity, setInputValueCitySelected } = renderSuggestions;
   const { data: typesData, loading: typesLoading } = useWasteTypes();
   const { data: streetData, loading: streetLoading } = useWasteStreet({ selectedStreetId });
+  const refreshCollection = useWasteCollectionRefresh();
   const locationData = getLocationData(streetData);
   const usedTypes = useWasteUsedTypes({ streetData, typesData });
   const { triggerExport } = useTriggerExport({ streetData, wasteTexts });
@@ -164,6 +193,51 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
   const keyboardHeight = useKeyboardHeight();
   const isIOS = device.platform === 'ios';
   const query = QUERY_TYPES.WASTE_STREET;
+
+  const { refresh: refreshTitle, refreshOffline, refreshFailed } = wasteTexts;
+  const refresh = useCallback(async () => {
+    if (!selectedStreetId || refreshInFlight.current?.streetId === selectedStreetId) return;
+    if (!isConnected || !isMainserverUp) {
+      Alert.alert(refreshTitle, refreshOffline);
+      return;
+    }
+
+    const request = { streetId: selectedStreetId };
+    refreshInFlight.current = request;
+    setRefreshing(true);
+    try {
+      await refreshCollection(selectedStreetId, () => refreshInFlight.current === request);
+    } catch {
+      if (refreshInFlight.current === request) {
+        Alert.alert(refreshTitle, refreshFailed);
+      }
+    } finally {
+      if (refreshInFlight.current === request) {
+        refreshInFlight.current = null;
+        setRefreshing(false);
+      }
+    }
+  }, [
+    selectedStreetId,
+    isConnected,
+    isMainserverUp,
+    refreshCollection,
+    refreshTitle,
+    refreshOffline,
+    refreshFailed
+  ]);
+
+  const refreshControl = useMemo(
+    () => (
+      <RefreshControl
+        refreshing={refreshing}
+        onRefresh={refresh}
+        colors={[colors.refreshControl]}
+        tintColor={colors.refreshControl}
+      />
+    ),
+    [colors.refreshControl, refresh, refreshing]
+  );
 
   const listItems = useMemo(() => {
     if (!markedDates || !selectedTypes) return;
@@ -177,24 +251,23 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
     );
   }, [markedDates, query, selectedTypes]);
 
+  const resetSelectedStreetId = useCallback(() => {
+    changeSelectedStreetId(undefined);
+    setInputValue('');
+    setInputValueCity('');
+    setInputValueCitySelected(false);
+    setIsReset(true);
+  }, [changeSelectedStreetId, setInputValue, setInputValueCity, setInputValueCitySelected]);
+
   useEffect(() => {
     if (
-      !!selectedStreetId &&
+      selectedStreetId &&
       _isArray(streetData?.wasteAddresses) &&
       !streetData.wasteAddresses.length
     ) {
-      setSelectedStreetId(undefined);
-      setInputValue('');
-      setInputValueCity('');
-      setInputValueCitySelected(false);
+      resetSelectedStreetId();
     }
-  }, [
-    selectedStreetId,
-    setInputValue,
-    setInputValueCity,
-    setInputValueCitySelected,
-    streetData?.wasteAddresses
-  ]);
+  }, [selectedStreetId, resetSelectedStreetId, streetData?.wasteAddresses]);
 
   // Initializes the `selectedTypes` state based on the available waste types (`usedTypes`)
   // and the user's previously selected type keys (`waste.selectedTypeKeys`).
@@ -219,9 +292,9 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
   // state. The `isRehydrating` flag prevents unnecessary UI updates during this process.
   const rehydrateSelectedStreet = useCallback(() => {
     setIsRehydrating(true);
-    if (waste.streetId) setSelectedStreetId(waste.streetId);
+    if (waste.streetId) changeSelectedStreetId(waste.streetId);
     setIsRehydrating(false);
-  }, [waste.streetId]);
+  }, [changeSelectedStreetId, waste.streetId]);
 
   useWasteStreetRehydration({
     editStreet: route?.params?.editStreet,
@@ -255,7 +328,7 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
         headerLeft: () => (
           <HeaderLeft
             onPress={() => {
-              setSelectedStreetId(waste.streetId);
+              changeSelectedStreetId(waste.streetId);
               setIsReset(false);
             }}
             backImage={({ tintColor }) => (
@@ -278,19 +351,12 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
     isReset,
     navigation,
     navigationType,
+    changeSelectedStreetId,
     showCalendar,
     streetData,
     usedTypes,
     waste.streetId
   ]);
-
-  const resetSelectedStreetId = useCallback(async () => {
-    setSelectedStreetId(undefined);
-    setInputValue('');
-    setInputValueCity('');
-    setInputValueCitySelected(false);
-    setIsReset(true);
-  }, [setInputValue, setInputValueCity, setInputValueCitySelected]);
 
   useWasteStreetEditRequest({
     editStreet: route?.params?.editStreet,
@@ -307,23 +373,24 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
       <WasteList
         data={selectedStreetId ? listItems : []}
         query={query}
+        refreshControl={selectedStreetId ? refreshControl : undefined}
         selectedTypes={selectedTypes}
       />
     );
-  }, [selectedStreetId, listItems, query, selectedTypes]);
+  }, [selectedStreetId, listItems, query, refreshControl, selectedTypes]);
 
   const onDayPress = useCallback((day) => {
     setSelectedDay(day.dateString);
     setIsDayOverlayVisible(true);
   }, []);
 
-  if (isRehydrating || typesLoading || streetLoading) {
+  if (isRehydrating || (!isReset && !refreshing && (typesLoading || streetLoading))) {
     return <LoadingSpinner loading />;
   }
 
   return (
     <SafeAreaViewFlex>
-      {!hasHeaderSearchBarOption ? (
+      {!hasHeaderSearchBarOption || isReset || (selectedStreetId && showCalendar) ? (
         !selectedStreetId ? (
           // Use native keyboard insets on iOS so the scroll range follows the keyboard on rotation.
           <DefaultKeyboardAvoidingView enabled={!isIOS}>
@@ -340,7 +407,7 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
               </Wrapper>
               <WasteInputForm
                 renderSuggestions={renderSuggestions}
-                setSelectedStreetId={setSelectedStreetId}
+                setSelectedStreetId={changeSelectedStreetId}
               />
             </ScrollView>
           </DefaultKeyboardAvoidingView>
@@ -352,39 +419,46 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
             )}
             {showCalendar ? (
               <>
-                <Wrapper>
-                  <RegularText small>{wasteTexts.calendarIntro}</RegularText>
-                </Wrapper>
-                <RNCalendar
-                  dayComponent={DayComponent}
-                  firstDay={1}
-                  markedDates={markedDates}
-                  markingType="multi-dot"
-                  onDayPress={onDayPress}
-                  renderArrow={renderArrow}
-                  theme={{
-                    ...getCalendarTheme(colors),
-                    dotStyle: {
-                      borderRadius: DOT_SIZE / 2,
-                      height: DOT_SIZE,
-                      marginBottom: normalize(8),
-                      marginTop: normalize(8),
-                      width: DOT_SIZE
-                    }
-                  }}
-                />
+                <NativeScrollView
+                  alwaysBounceVertical
+                  contentContainerStyle={styles.calendarContent}
+                  refreshControl={refreshControl}
+                >
+                  <Wrapper>
+                    <RegularText small>{wasteTexts.calendarIntro}</RegularText>
+                  </Wrapper>
+                  <RNCalendar
+                    dayComponent={DayComponent}
+                    firstDay={1}
+                    markedDates={markedDates}
+                    markingType="multi-dot"
+                    onDayPress={onDayPress}
+                    renderArrow={renderArrow}
+                    theme={{
+                      ...getCalendarTheme(colors),
+                      dotStyle: {
+                        borderRadius: DOT_SIZE / 2,
+                        height: DOT_SIZE,
+                        marginBottom: normalize(8),
+                        marginTop: normalize(8),
+                        width: DOT_SIZE
+                      }
+                    }}
+                  />
 
-                {!!hasExport && (
-                  <View style={styles.paddingTop}>
-                    <Wrapper style={styles.noPaddingBottom}>
-                      <Button
-                        title={wasteTexts.exportButton}
-                        notFullWidth
-                        onPress={() => triggerExport({ selectedTypes: waste.selectedTypeKeys })}
-                      />
-                    </Wrapper>
-                  </View>
-                )}
+                  {!!hasExport && (
+                    <View style={styles.paddingTop}>
+                      <Wrapper style={styles.noPaddingBottom}>
+                        <Button
+                          title={wasteTexts.exportButton}
+                          notFullWidth
+                          onPress={() => triggerExport({ selectedTypes: waste.selectedTypeKeys })}
+                        />
+                      </Wrapper>
+                    </View>
+                  )}
+                  <FeedbackFooter containerStyle={styles.feedbackContainer} />
+                </NativeScrollView>
                 <Overlay
                   animationType="fade"
                   isVisible={isDayOverlayVisible}
@@ -417,7 +491,6 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
 
                   <Button title={texts.close} onPress={() => setIsDayOverlayVisible(false)} />
                 </Overlay>
-                <FeedbackFooter containerStyle={styles.feedbackContainer} />
               </>
             ) : selectedTypes ? (
               wasteList()
@@ -464,6 +537,9 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
 /* eslint-enable complexity */
 
 export const createStyles = (colors) => ({
+  calendarContent: {
+    flexGrow: 1
+  },
   exportButtonContainer: {
     alignSelf: 'center',
     position: 'absolute',

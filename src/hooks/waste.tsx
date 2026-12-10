@@ -1,9 +1,11 @@
+import _isPlainObject from 'lodash/isPlainObject';
 import _uniqBy from 'lodash/uniqBy';
 import React, { useCallback, useContext, useMemo, useState } from 'react';
-import { useQuery } from 'react-apollo';
+import { useApolloClient, useQuery } from 'react-apollo';
 import { Alert, Keyboard, TouchableOpacity } from 'react-native';
 import { Divider } from 'react-native-elements';
 
+import appJson from '../../app.json';
 import { RegularText, Wrapper } from '../components';
 import { createWasteSuggestionStyles } from '../components/waste/wasteInputStyles';
 import { device, namespace, secrets, staticRestSuffix } from '../config';
@@ -69,10 +71,12 @@ export const useWasteStreet = ({ selectedStreetId }: { selectedStreetId?: number
   };
 };
 
+const wasteTypesName = 'wasteTypes';
+
 export const useWasteTypes = () => {
   const { data, loading, error } = useStaticContent({
     refreshTimeKey: 'waste-types',
-    name: 'wasteTypes',
+    name: wasteTypesName,
     type: 'json'
   });
 
@@ -81,6 +85,53 @@ export const useWasteTypes = () => {
     error,
     loading
   };
+};
+
+export const useWasteCollectionRefresh = () => {
+  const client = useApolloClient();
+
+  return useCallback(
+    async (streetId: number, isCurrent: () => boolean) => {
+      const street = {
+        query: getQuery(QUERY_TYPES.WASTE_STREET),
+        variables: { ids: streetId }
+      };
+      const types = {
+        query: getQuery(QUERY_TYPES.PUBLIC_JSON_FILE),
+        variables: { name: wasteTypesName, version: appJson.expo.version }
+      };
+
+      // Dates and their type configuration are consumed together. Keep the cached pair
+      // until both requests finish successfully and the address is still current.
+      const [streetResult, typesResult] = await Promise.allSettled([
+        client.query({ ...street, fetchPolicy: 'no-cache' }),
+        client.query({ ...types, fetchPolicy: 'no-cache' })
+      ]);
+
+      if (streetResult.status === 'rejected') throw streetResult.reason;
+      if (typesResult.status === 'rejected') throw typesResult.reason;
+
+      const content = typesResult.value.data?.publicJsonFile?.content;
+      if (
+        !_isPlainObject(content) ||
+        !Object.keys(content).length ||
+        !Object.values(content).every(_isPlainObject)
+      ) {
+        throw new TypeError('Invalid waste type configuration');
+      }
+      if (!Array.isArray(streetResult.value.data?.wasteAddresses)) {
+        throw new TypeError('Invalid waste address response');
+      }
+
+      if (!isCurrent()) return;
+
+      client.cache.performTransaction((cache) => {
+        cache.writeQuery({ ...street, data: streetResult.value.data });
+        cache.writeQuery({ ...types, data: typesResult.value.data });
+      });
+    },
+    [client]
+  );
 };
 
 export const useWasteUsedTypes = ({ streetData, typesData }) =>

@@ -25,6 +25,10 @@ jest.mock('expo-router/react-navigation', () => ({
   useFocusEffect: jest.fn()
 }));
 
+jest.mock('../../src/NetworkProvider', () => ({
+  NetworkContext: jest.requireActual('react').createContext({})
+}));
+
 jest.mock('../../src/helpers/calendarHelper', () => ({
   setupLocales: jest.fn()
 }));
@@ -76,6 +80,7 @@ jest.mock('../../src/components/FeedbackFooter', () => ({
 
 jest.mock('../../src/hooks', () => ({
   useKeyboardHeight: jest.requireActual('../../src/hooks/keyboardHeight').useKeyboardHeight,
+  useWasteCollectionRefresh: jest.fn(),
   useWasteStreetRehydration: jest.fn(),
   useWasteStreetEditRequest: jest.fn(),
   useRenderSuggestions: jest.fn(() => mockRenderSuggestions),
