@@ -112,3 +112,61 @@ export const COMMENT_ON_SURVEY = gql`
     }
   }
 `;
+
+export const SURVEY_VOTE_CAPABILITIES = gql`
+  query SurveyVoteCapabilities {
+    input: __type(name: "SubmitSurveyInput") {
+      inputFields {
+        name
+      }
+    }
+    payload: __type(name: "SurveySubmissionPayload") {
+      fields {
+        name
+      }
+    }
+    __schema {
+      mutationType {
+        fields {
+          name
+          args {
+            name
+          }
+        }
+      }
+    }
+  }
+`;
+
+export const SUBMIT_LEGACY_VOTE_WITH_RETRY = gql`
+  mutation LegacyVotesWithRetry($increaseId: [ID!], $decreaseId: [ID!], $requestId: ID) {
+    votesForSurvey(increaseId: $increaseId, decreaseId: $decreaseId, requestId: $requestId) {
+      statusCode
+    }
+  }
+`;
+
+export const SUBMIT_SURVEY_WITH_REVISION = gql`
+  mutation SubmitSurveyWithRevision($input: SubmitSurveyInput!) {
+    submitSurvey(input: $input) {
+      success
+      accepted
+      selectedOptionIds
+      answerRevision
+      errors {
+        code
+      }
+      survey {
+        results {
+          questions {
+            questionId
+            optionResults {
+              optionId
+              votes
+            }
+          }
+        }
+      }
+    }
+  }
+`;

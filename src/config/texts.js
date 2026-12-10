@@ -1831,6 +1831,8 @@ export const texts = {
       pl: 'Rozpoczęcie ankiety:'
     },
     errors: {
+      answerConflict:
+        'Die gespeicherte Antwort hat sich inzwischen geändert. Bitte prüfen Sie Ihre Auswahl.',
       closed: 'Diese Umfrage nimmt keine Antworten mehr an.',
       legacyUnconfirmed:
         'Die App konnte die Abgabe der Stimme nicht bestätigen. Um eine doppelte Stimmabgabe zu vermeiden, ist für diese Umfrage keine weitere Abgabe möglich.',

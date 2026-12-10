@@ -41,3 +41,14 @@ Für den fehlenden Gerätecheck je eine Legacy- und Studio-Umfrage mit den Optio
 - Das vollständige Bundle vom aktuellen `origin/master` enthält gegenüber dem ursprünglichen 5.0.0-Tag weitere native Änderungen. Vor dessen Veröffentlichung den nativen Stand pro Zielbuild abgleichen, auch wenn beide nominell `5.0.0` als Runtime verwenden.
 
 Ticketverweise [SVA-1681](https://tpwd.atlassian.net/browse/SVA-1681), [SVA-1685](https://tpwd.atlassian.net/browse/SVA-1685), [SVA-928](https://tpwd.atlassian.net/browse/SVA-928), [SVA-993](https://tpwd.atlassian.net/browse/SVA-993), [SVA-1059](https://tpwd.atlassian.net/browse/SVA-1059) und [SVA-292](https://tpwd.atlassian.net/browse/SVA-292).
+
+## Mobile-Folgeänderung für Mainserver 62a3d7db
+
+Der obige Prüfstand und die damaligen Vertragslücken beziehen sich auf die erste App-Implementierung. Die App prüft jetzt die Argumente und Rückgabefelder im Server-Schema und verwendet nach erfolgreicher Erkennung den Revisions- und Retry-Vertrag aus `main-server/doc/sva-1681-app-survey-graphql.md`. Ohne diese Fähigkeit gelten die bisherigen Mutationsdokumente.
+
+- Revidierbare Studio-Teilnahmen behalten ihre Teilnahme-UUID im SecureStore. Gespeichert werden die bestätigte Optionsauswahl und die vom Server gelieferte Revision. Für einen Retry bleiben Operationsschlüssel, erwartete Revision und Auswahl gleich. Ein Revisionskonflikt kann die lokal angezeigte Auswahl anhand der Serverantwort aktualisieren.
+- Keyed Legacy-Abgaben persistieren die exakte Differenz mit dem Operationsschlüssel. Ein alter unklarer Request ohne Schlüssel bleibt gesperrt. Die App kann eine bereits verarbeitete Operation mit Schlüssel auch nach regulärem Umfrageende abgleichen.
+- Bei `AFTER_SUBMISSION` speichert die App die von der Mutation freigegebenen Aggregate lokal und beachtet beim Anzeigen die aktuelle Studio-Konfiguration.
+- Das Upgrade liest sowohl die alte einzelne Options-ID als auch Auswahllisten aus dem bisherigen Legacy-Schlüssel. Eine dort erkennbare Studio-Teilnahme bleibt schreibgeschützt. Gleiches gilt für eine erkennbare unbestätigte Legacy-Anfrage und für eine frühere Studio-Auswahl ohne Revision. Der Server stellt keinen Übernahmevertrag für die alte Sitzungsidentität bereit. Die Schutzwirkung setzt vorhandene lokale Daten voraus.
+
+Die Regressionstests simulieren das Upgrade mit einer bereits gezählten Altbuild-Teilnahme und prüfen, dass dabei keine neue Mutation gesendet wird. Geräteprüfungen folgen auf Studio Sandbox mit Mainserver 62a3d7db und Migration 20261210170000.

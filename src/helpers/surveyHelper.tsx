@@ -94,12 +94,22 @@ export const getSurveyAvailability = (survey: Survey, now = new Date()) => {
   return survey.date ? getDateAvailability(survey.date, now) : 'ongoing';
 };
 
-export const getSurveyResults = (survey: Survey) => {
+export const getSurveyResults = (survey: Survey, receiptResults?: Survey['results']) => {
   if (!survey.submissionBased) return survey.responseOptions;
-  if (survey.payload?.showResultsInApp === false) return;
 
   const questionId = getSupportedStudioQuestionId(survey);
-  const result = survey.results?.questions.find((question) => question.questionId === questionId);
+  const payload = survey.payload;
+  const visibility =
+    payload &&
+    ('resultVisibility' in payload ? payload.resultVisibility : payload.result_visibility);
+  const showResults =
+    payload &&
+    ('showResultsInApp' in payload ? payload.showResultsInApp : payload.show_results_in_app);
+  if (showResults === false) return;
+  const availableResults =
+    survey.results ??
+    (visibility === 'AFTER_SUBMISSION' && showResults === true ? receiptResults : undefined);
+  const result = availableResults?.questions.find((question) => question.questionId === questionId);
   if (!result) return;
 
   const votes = new Map(result.optionResults.map((option) => [option.optionId, option.votes]));

@@ -26,7 +26,10 @@ export type Survey = {
   submissionBased?: boolean;
   status?: 'DRAFT' | 'SCHEDULED' | 'ACTIVE' | 'ENDED' | 'ARCHIVED';
   payload?: {
-    showResultsInApp?: boolean;
+    showResultsInApp?: boolean | null;
+    show_results_in_app?: boolean | null;
+    resultVisibility?: string | null;
+    result_visibility?: string | null;
     privacyNotice?: Record<string, string | undefined>;
     transparencyNotice?: Record<string, string | undefined>;
   } | null;

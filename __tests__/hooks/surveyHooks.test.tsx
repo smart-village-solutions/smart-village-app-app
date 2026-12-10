@@ -4,17 +4,35 @@ import { useApolloClient, useQuery } from 'react-apollo';
 import { Alert } from 'react-native';
 
 import { texts } from '../../src/config/texts';
+import { getSurveyResults } from '../../src/helpers/surveyHelper';
 import { useAnswerSelection, useSurvey } from '../../src/hooks/surveyHooks';
 import {
   DETAILED_SURVEY,
   DETAILED_SURVEY_WITH_SUBMISSIONS,
   SUBMIT_SURVEY,
-  SUBMIT_SURVEY_RESPONSES
+  SUBMIT_SURVEY_RESPONSES,
+  SUBMIT_LEGACY_VOTE_WITH_RETRY,
+  SUBMIT_SURVEY_WITH_REVISION,
+  SURVEY_VOTE_CAPABILITIES
 } from '../../src/queries/survey';
 import type { Survey } from '../../src/types';
 
 jest.mock('../../src/config', () => require('../../src/config/texts'));
-jest.mock('expo-crypto', () => ({ randomUUID: jest.requireActual('crypto').randomUUID }));
+jest.mock('expo-crypto', () => ({
+  randomUUID: jest.requireActual('crypto').randomUUID,
+  CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
+  digestStringAsync: async (_algorithm: string, value: string) =>
+    jest.requireActual('crypto').createHash('sha256').update(value).digest('hex')
+}));
+jest.mock('expo-secure-store', () => {
+  const values = new Map<string, string>();
+  return {
+    getItemAsync: jest.fn(async (key: string) => values.get(key) ?? null),
+    setItemAsync: jest.fn(async (key: string, value: string) => {
+      values.set(key, value);
+    })
+  };
+});
 jest.mock('react-apollo', () => ({ useApolloClient: jest.fn(), useQuery: jest.fn() }));
 
 const legacy: Survey = {
@@ -45,8 +63,8 @@ const mutate = jest.fn();
 const refetch = jest.fn();
 const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
 
-const mountVote = async (survey: Survey) => {
-  const view = renderHook(() => useAnswerSelection(survey, false, refetch));
+const mountVote = async (survey: Survey, capabilities = {}) => {
+  const view = renderHook(() => useAnswerSelection(survey, false, refetch, capabilities));
   await act(async () => undefined);
   return view;
 };
@@ -360,4 +378,201 @@ it('retains the already classified survey if a refresh fails', () => {
   const { result } = renderHook(() => useSurvey(studio.id));
   expect(result.current.survey).toEqual(studio);
   expect(useQuery).toHaveBeenCalledWith(DETAILED_SURVEY, expect.objectContaining({ skip: true }));
+});
+
+it.each(['"A"', '["A"]'])(
+  'does not subtract or duplicate an old-build Studio participation (%s)',
+  async (saved) => {
+    await AsyncStorage.setItem('SVA_SURVEY_ANSWERS_studio', saved);
+    const capabilities = { studioRevision: true, legacyRetry: true };
+    const oldServerParticipations = new Map([['legacy-session', ['A']]]);
+    mutate.mockImplementation(({ variables }) => {
+      oldServerParticipations.set(
+        variables.input.uuid,
+        variables.input.answers[0].selectedOptionIds
+      );
+      return Promise.resolve({ data: { submitSurvey: { success: true, accepted: true } } });
+    });
+
+    for (let reopen = 0; reopen < 2; reopen += 1) {
+      const view = await mountVote(studio, capabilities);
+      expect(view.result.current.previousSubmission).toEqual(['A']);
+      expect(view.result.current.showSubmit).toBe(false);
+      act(() => view.result.current.setSelection(['B']));
+      await act(() => view.result.current.submitSelection());
+      view.unmount();
+    }
+    expect(mutate).not.toHaveBeenCalled();
+    expect([...oldServerParticipations.values()]).toEqual([['A']]);
+  }
+);
+
+it('blocks an upgrade with an unresolved pre-revision legacy request', async () => {
+  await AsyncStorage.setItem('SVA_SURVEY_ANSWERS_studio_PENDING', '{"selection":["A"]}');
+  const { result } = await mountVote(studio, { studioRevision: true, legacyRetry: true });
+  act(() => result.current.setSelection(['B']));
+  await act(() => result.current.submitSelection());
+  expect(result.current.showSubmit).toBe(false);
+  expect(result.current.previousSubmission).toEqual([]);
+  expect(mutate).not.toHaveBeenCalled();
+});
+
+const revisionResponse = (
+  selection: string[],
+  answerRevision: string,
+  results?: Survey['results']
+) => ({
+  data: {
+    submitSurvey: {
+      success: true,
+      accepted: true,
+      selectedOptionIds: selection,
+      answerRevision,
+      errors: [],
+      survey: { results }
+    }
+  }
+});
+
+it('changes a Studio answer after restart and stores the server selection and revision', async () => {
+  const capabilities = { studioRevision: true };
+  mutate
+    .mockResolvedValueOnce(revisionResponse(['A'], '501'))
+    .mockRejectedValueOnce(new Error('timeout'))
+    .mockResolvedValueOnce(revisionResponse(['C'], '503'))
+    .mockResolvedValueOnce(revisionResponse(['A'], '504'));
+
+  const first = await mountVote(studio, capabilities);
+  act(() => first.result.current.setSelection(['A']));
+  await act(() => first.result.current.submitSelection());
+  first.unmount();
+
+  const edit = await mountVote(studio, capabilities);
+  act(() => edit.result.current.setSelection(['B']));
+  await act(() => edit.result.current.submitSelection());
+  expect(edit.result.current.previousSubmission).toEqual(['A']);
+  edit.unmount();
+
+  const ended = await mountVote({ ...studio, status: 'ENDED' }, capabilities);
+  expect(ended.result.current.canSelect).toBe(false);
+  expect(ended.result.current.canSubmit).toBe(true);
+  await act(() => ended.result.current.submitSelection());
+  expect(ended.result.current.previousSubmission).toEqual(['C']);
+  ended.unmount();
+
+  const reopened = await mountVote(studio, capabilities);
+  act(() => reopened.result.current.setSelection(['A']));
+  await act(() => reopened.result.current.submitSelection());
+
+  const requests = mutate.mock.calls.map(([request]) => {
+    expect(request.mutation).toBe(SUBMIT_SURVEY_WITH_REVISION);
+    return request.variables.input;
+  });
+  const [create, change, retry, next] = requests;
+  expect(create.expectedAnswerRevision).toBe('0');
+  expect(change.expectedAnswerRevision).toBe('501');
+  expect(retry).toEqual(change);
+  expect(next.expectedAnswerRevision).toBe('503');
+  expect(new Set(requests.map(({ uuid }) => uuid)).size).toBe(1);
+  expect(new Set(requests.map(({ requestId }) => requestId)).size).toBe(3);
+  expect((await AsyncStorage.getAllKeys()).length).toBeGreaterThan(0);
+  expect(
+    JSON.stringify(await AsyncStorage.multiGet(await AsyncStorage.getAllKeys()))
+  ).not.toContain(create.uuid);
+});
+
+it('uses a returned conflict receipt without claiming that the edit succeeded', async () => {
+  const capabilities = { studioRevision: true };
+  mutate.mockResolvedValueOnce(revisionResponse(['A'], '501')).mockResolvedValueOnce({
+    data: {
+      submitSurvey: {
+        success: false,
+        accepted: false,
+        selectedOptionIds: ['C'],
+        answerRevision: '502',
+        errors: [{ code: 'ANSWER_CONFLICT' }]
+      }
+    }
+  });
+  const view = await mountVote(studio, capabilities);
+  act(() => view.result.current.setSelection(['A']));
+  await act(() => view.result.current.submitSelection());
+  alert.mockClear();
+  act(() => view.result.current.setSelection(['B']));
+  await act(() => view.result.current.submitSelection());
+  expect(view.result.current.previousSubmission).toEqual(['C']);
+  expect(view.result.current.selection).toEqual(['C']);
+  expect(alert).toHaveBeenCalledWith(
+    texts.survey.errors.submissionTitle,
+    texts.survey.errors.answerConflict
+  );
+});
+
+it('replays the exact Legacy delta with its original request id after restart', async () => {
+  await AsyncStorage.setItem('SVA_SURVEY_ANSWERS_legacy', '["A"]');
+  mutate.mockRejectedValueOnce(new Error('timeout')).mockResolvedValueOnce({
+    data: { votesForSurvey: { statusCode: 200 } }
+  });
+  const capabilities = { legacyRetry: true };
+  const first = await mountVote(legacy, capabilities);
+  act(() => first.result.current.setSelection(['B']));
+  await act(() => first.result.current.submitSelection());
+  expect(first.result.current.previousSubmission).toEqual(['A']);
+  first.unmount();
+  const after = await mountVote({ ...legacy, status: 'ENDED' }, capabilities);
+  await act(() => after.result.current.submitSelection());
+  expect(after.result.current.previousSubmission).toEqual(['B']);
+  expect(mutate.mock.calls[0][0].mutation).toBe(SUBMIT_LEGACY_VOTE_WITH_RETRY);
+  expect(mutate.mock.calls[1][0].variables).toEqual({
+    requestId: expect.any(String),
+    decreaseId: ['A'],
+    increaseId: ['B']
+  });
+  expect(mutate.mock.calls[1][0].variables).toEqual(mutate.mock.calls[0][0].variables);
+});
+
+it('keeps post-submission results after reopen and respects current visibility', async () => {
+  const results = {
+    questions: [{ questionId: 'question', optionResults: [{ optionId: 'A', votes: 4 }] }]
+  };
+  const survey = {
+    ...studio,
+    payload: { showResultsInApp: true, resultVisibility: 'AFTER_SUBMISSION' }
+  };
+  mutate.mockResolvedValueOnce(revisionResponse(['A'], '501', results));
+  const first = await mountVote(survey, { studioRevision: true });
+  act(() => first.result.current.setSelection(['A']));
+  await act(() => first.result.current.submitSelection());
+  first.unmount();
+  const reopened = await mountVote(survey, { studioRevision: true });
+  const receiptResults = reopened.result.current.receiptResults;
+  expect(getSurveyResults(survey, receiptResults)?.[0].votesCount).toBe(4);
+  expect(
+    getSurveyResults(
+      { ...survey, payload: { ...survey.payload, resultVisibility: 'NONE' } },
+      receiptResults
+    )
+  ).toBeUndefined();
+});
+
+it('checks the exact server input, response and Legacy argument before enabling the new operations', () => {
+  const fields = (...names: string[]) => names.map((name) => ({ name }));
+  jest.mocked(useQuery).mockImplementation(
+    (query) =>
+      ({
+        data:
+          query === SURVEY_VOTE_CAPABILITIES
+            ? {
+                input: { inputFields: fields('expectedAnswerRevision', 'requestId') },
+                payload: { fields: fields('answerRevision', 'selectedOptionIds') },
+                __schema: {
+                  mutationType: { fields: [{ name: 'votesForSurvey', args: fields('requestId') }] }
+                }
+              }
+            : { surveys: [studio] },
+        refetch
+      } as ReturnType<typeof useQuery>)
+  );
+  const { result } = renderHook(() => useSurvey(studio.id));
+  expect(result.current.capabilities).toEqual({ legacyRetry: true, studioRevision: true });
 });

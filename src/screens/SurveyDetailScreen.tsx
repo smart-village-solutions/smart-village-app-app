@@ -60,13 +60,14 @@ const DateComponent = ({
 };
 
 export const SurveyDetailScreen = ({ route }: Props) => {
-  const { refetch, survey } = useSurvey(route.params?.id);
+  const { capabilities, refetch, survey } = useSurvey(route.params?.id);
   if (!survey) return null;
 
   return (
     <SurveyDetail
       key={`${survey.id}-${!!survey.submissionBased}`}
       archived={!!route.params?.archived}
+      capabilities={capabilities}
       refetch={refetch}
       survey={survey}
     />
@@ -76,10 +77,12 @@ export const SurveyDetailScreen = ({ route }: Props) => {
 // eslint-disable-next-line complexity
 const SurveyDetail = ({
   archived,
+  capabilities,
   survey,
   refetch
 }: {
   archived: boolean;
+  capabilities: ReturnType<typeof useSurvey>['capabilities'];
   survey: Survey;
   refetch: () => Promise<unknown>;
 }) => {
@@ -90,14 +93,15 @@ const SurveyDetail = ({
     canSubmit,
     closed,
     previousSubmission,
+    receiptResults,
     selection,
     setSelection,
     showSubmit,
     submitSelection
-  } = useAnswerSelection(survey, archived, refetch);
+  } = useAnswerSelection(survey, archived, refetch, capabilities);
   const visibleSelection = closed ? previousSubmission : selection;
   const RefreshControl = usePullToRefetch(refetch);
-  const results = getSurveyResults(survey);
+  const results = getSurveyResults(survey, receiptResults);
   const showResults =
     archived || getSurveyAvailability(survey) === 'ended' || !!previousSubmission.length;
 
