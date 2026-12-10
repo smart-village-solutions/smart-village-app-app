@@ -80,6 +80,7 @@ jest.mock('../../src/components/FeedbackFooter', () => ({
 
 jest.mock('../../src/hooks', () => ({
   useKeyboardHeight: jest.requireActual('../../src/hooks/keyboardHeight').useKeyboardHeight,
+  useWasteCollectionRefresh: jest.fn(),
   useWasteStreetRehydration: jest.fn(),
   useWasteStreetEditRequest: jest.fn(),
   useRenderSuggestions: jest.fn(() => mockRenderSuggestions),

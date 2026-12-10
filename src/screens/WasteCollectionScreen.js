@@ -54,6 +54,7 @@ import {
   useTriggerExport,
   useWasteStreetEditRequest,
   useWasteStreetRehydration,
+  useWasteCollectionRefresh,
   useWasteMarkedDates,
   useWasteStreet,
   useWasteTypes,
@@ -145,12 +146,29 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
   } = wasteAddresses;
   const wasteTexts = { ...texts.wasteCalendar, ...wasteAddressesTexts };
   const [isRehydrating, setIsRehydrating] = useState(false);
-  const [selectedStreetId, setSelectedStreetId] = useState(waste.streetId);
+  const [selectedStreetId, setStreetId] = useState(waste.streetId);
   const [showCalendar, setShowCalendar] = useState(false);
   const [isDayOverlayVisible, setIsDayOverlayVisible] = useState(false);
   const [selectedDay, setSelectedDay] = useState('');
   const [selectedTypes, setSelectedTypes] = useState();
   const [isReset, setIsReset] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshInFlight = useRef(null);
+  const setSelectedStreetId = useCallback((streetId) => {
+    if (refreshInFlight.current && refreshInFlight.current.streetId !== streetId) {
+      refreshInFlight.current = null;
+      setRefreshing(false);
+    }
+    setStreetId(streetId);
+  }, []);
+
+  useEffect(
+    () => () => {
+      refreshInFlight.current = null;
+    },
+    []
+  );
+
   const renderSuggestions = useRenderSuggestions((item) => {
     if (item?.id) {
       setSelectedStreetId(item.id);
@@ -159,12 +177,9 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
     }
   });
   const { setInputValue, setInputValueCity, setInputValueCitySelected } = renderSuggestions;
-  const { data: typesData, loading: typesLoading, refetch: refetchTypes } = useWasteTypes();
-  const {
-    data: streetData,
-    loading: streetLoading,
-    refetch: refetchStreet
-  } = useWasteStreet({ selectedStreetId });
+  const { data: typesData, loading: typesLoading } = useWasteTypes();
+  const { data: streetData, loading: streetLoading } = useWasteStreet({ selectedStreetId });
+  const refreshCollection = useWasteCollectionRefresh();
   const locationData = getLocationData(streetData);
   const usedTypes = useWasteUsedTypes({ streetData, typesData });
   const { triggerExport } = useTriggerExport({ streetData, wasteTexts });
@@ -176,8 +191,6 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
   const isIOS = device.platform === 'ios';
   const query = QUERY_TYPES.WASTE_STREET;
 
-  const [refreshing, setRefreshing] = useState(false);
-  const refreshInFlight = useRef(null);
   const { refresh: refreshTitle, refreshOffline, refreshFailed } = wasteTexts;
   const refresh = useCallback(async () => {
     if (!selectedStreetId || refreshInFlight.current?.streetId === selectedStreetId) return;
@@ -190,12 +203,9 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
     refreshInFlight.current = request;
     setRefreshing(true);
     try {
-      // Keep the gesture busy until both requests finish, even if one fails first.
-      const results = await Promise.allSettled([refetchStreet(), refetchTypes()]);
-      if (
-        refreshInFlight.current === request &&
-        results.some(({ status }) => status === 'rejected')
-      ) {
+      await refreshCollection(selectedStreetId, () => refreshInFlight.current === request);
+    } catch {
+      if (refreshInFlight.current === request) {
         Alert.alert(refreshTitle, refreshFailed);
       }
     } finally {
@@ -208,8 +218,7 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
     selectedStreetId,
     isConnected,
     isMainserverUp,
-    refetchStreet,
-    refetchTypes,
+    refreshCollection,
     refreshTitle,
     refreshOffline,
     refreshFailed
@@ -245,25 +254,23 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
     });
   }, [markedDates, query, selectedTypes]);
 
+  const resetSelectedStreetId = useCallback(() => {
+    setSelectedStreetId(undefined);
+    setInputValue('');
+    setInputValueCity('');
+    setInputValueCitySelected(false);
+    setIsReset(true);
+  }, [setSelectedStreetId, setInputValue, setInputValueCity, setInputValueCitySelected]);
+
   useEffect(() => {
     if (
-      !!selectedStreetId &&
+      selectedStreetId &&
       _isArray(streetData?.wasteAddresses) &&
       !streetData.wasteAddresses.length
     ) {
-      setSelectedStreetId(undefined);
-      setInputValue('');
-      setInputValueCity('');
-      setInputValueCitySelected(false);
-      setIsReset(true);
+      resetSelectedStreetId();
     }
-  }, [
-    selectedStreetId,
-    setInputValue,
-    setInputValueCity,
-    setInputValueCitySelected,
-    streetData?.wasteAddresses
-  ]);
+  }, [selectedStreetId, resetSelectedStreetId, streetData?.wasteAddresses]);
 
   // Initializes the `selectedTypes` state based on the available waste types (`usedTypes`)
   // and the user's previously selected type keys (`waste.selectedTypeKeys`).
@@ -290,7 +297,7 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
     setIsRehydrating(true);
     if (waste.streetId) setSelectedStreetId(waste.streetId);
     setIsRehydrating(false);
-  }, [waste.streetId]);
+  }, [setSelectedStreetId, waste.streetId]);
 
   useWasteStreetRehydration({
     editStreet: route?.params?.editStreet,
@@ -347,19 +354,12 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
     isReset,
     navigation,
     navigationType,
+    setSelectedStreetId,
     showCalendar,
     streetData,
     usedTypes,
     waste.streetId
   ]);
-
-  const resetSelectedStreetId = useCallback(async () => {
-    setSelectedStreetId(undefined);
-    setInputValue('');
-    setInputValueCity('');
-    setInputValueCitySelected(false);
-    setIsReset(true);
-  }, [setInputValue, setInputValueCity, setInputValueCitySelected]);
 
   useWasteStreetEditRequest({
     editStreet: route?.params?.editStreet,
@@ -387,13 +387,13 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
     setIsDayOverlayVisible(true);
   }, []);
 
-  if (isRehydrating || (!refreshing && (typesLoading || streetLoading))) {
+  if (isRehydrating || (!isReset && !refreshing && (typesLoading || streetLoading))) {
     return <LoadingSpinner loading />;
   }
 
   return (
     <SafeAreaViewFlex>
-      {!hasHeaderSearchBarOption || (selectedStreetId && showCalendar) ? (
+      {!hasHeaderSearchBarOption || isReset || (selectedStreetId && showCalendar) ? (
         !selectedStreetId ? (
           // Use native keyboard insets on iOS so the scroll range follows the keyboard on rotation.
           <DefaultKeyboardAvoidingView enabled={!isIOS}>

@@ -41,7 +41,7 @@ jest.mock('../../src/components', () => {
         if (name === '__esModule') return true;
         return name === 'renderArrow'
           ? jest.fn()
-          : name === 'WasteList' || name === 'WasteInputForm' || name === 'CalendarListToggle'
+          : ['WasteList', 'WasteInputForm', 'CalendarListToggle', 'WasteHeader'].includes(name)
           ? name
           : ({ children }) => React.createElement(View, null, children);
       }
@@ -89,10 +89,14 @@ jest.mock('../../src/hooks', () => ({
   useWasteStreetEditRequest: jest.fn(),
   useWasteStreetRehydration: jest.fn(),
   useWasteStreet: ({ selectedStreetId }) => ({
-    data: selectedStreetId ? mockStreet : undefined,
-    refetch: mockRefetchStreet
+    data: selectedStreetId ? mockStreet : undefined
   }),
-  useWasteTypes: () => ({ data: mockTypes, refetch: mockRefetchTypes }),
+  useWasteTypes: () => ({ data: mockTypes }),
+  useWasteCollectionRefresh: () => async () => {
+    const results = await Promise.allSettled([mockRefetchStreet(), mockRefetchTypes()]);
+    const failure = results.find(({ status }) => status === 'rejected');
+    if (failure) throw failure.reason;
+  },
   useWasteUsedTypes: (...args) => require('../../src/hooks/waste').useWasteUsedTypes(...args),
   useWasteMarkedDates: (...args) => require('../../src/hooks/waste').useWasteMarkedDates(...args)
 }));
@@ -299,4 +303,48 @@ it('finishes a failed calendar refresh and retains cached dates for retry', asyn
   expect(Alert.alert).toHaveBeenCalled();
   expect(tree.root.findByType(ScrollView).props.refreshControl.props.refreshing).toBe(false);
   expect(Object.keys(tree.root.findByType('Calendar').props.markedDates)).toEqual(['2027-01-01']);
+});
+
+it('shows the address form when a calendar refresh removes the saved address in header search mode', async () => {
+  hasHeaderSearchBarOption = true;
+  await act(async () => {
+    render();
+    tree.root.findByType('CalendarListToggle').props.setShowCalendar(true);
+  });
+  mockRefetchStreet.mockImplementationOnce(async () => {
+    mockStreet = { wasteAddresses: [] };
+    render();
+  });
+
+  await act(async () => {
+    await tree.root.findByType(ScrollView).props.refreshControl.props.onRefresh();
+  });
+
+  expect(tree.root.findAllByType('Calendar')).toHaveLength(0);
+  expect(tree.root.findAllByType('WasteInputForm')).toHaveLength(1);
+});
+
+it('suppresses a late refresh error after the user starts editing the address', async () => {
+  hasHeaderSearchBarOption = true;
+  let rejectStreet;
+  mockRefetchStreet.mockImplementationOnce(
+    () =>
+      new Promise((_, reject) => {
+        rejectStreet = reject;
+      })
+  );
+  let pending;
+  await act(async () => {
+    pending = refresh();
+  });
+  await act(async () => {
+    tree.root.findByType('WasteHeader').props.onPress();
+  });
+
+  expect(tree.root.findAllByType('WasteInputForm')).toHaveLength(1);
+  await act(async () => {
+    rejectStreet(new Error('network'));
+    await pending;
+  });
+  expect(Alert.alert).not.toHaveBeenCalled();
 });

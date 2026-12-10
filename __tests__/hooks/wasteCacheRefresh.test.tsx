@@ -8,6 +8,7 @@ import renderer, { act } from 'react-test-renderer';
 
 import appJson from '../../app.json';
 import {
+  useWasteCollectionRefresh,
   useWasteMarkedDates,
   useWasteStreet,
   useWasteTypes,
@@ -77,7 +78,9 @@ it('replaces removed dates and refreshes missing Bio mapping inside the cache in
     pickUpTimes: []
   });
   const requests = [];
-  let fail = false;
+  let nextStreet = updatedStreet;
+  let nextTypes: Record<string, { color: string }> = types;
+  let failedQuery: 'street' | 'types' | undefined;
   const cache = new InMemoryCache();
   cache.writeQuery({
     query: WASTE_STREET,
@@ -100,10 +103,12 @@ it('replaces removed dates and refreshes missing Bio mapping inside the cache in
       (operation) =>
         new Observable((observer) => {
           requests.push(operation.variables);
-          if (fail) observer.error(new Error('offline'));
-          else {
+          const isTypesQuery = !!operation.variables.name;
+          if (failedQuery === (isTypesQuery ? 'types' : 'street')) {
+            observer.error(new Error('offline'));
+          } else {
             observer.next({
-              data: operation.variables.name ? config(types) : updatedStreet
+              data: isTypesQuery ? config(nextTypes) : nextStreet
             });
             observer.complete();
           }
@@ -114,10 +119,11 @@ it('replaces removed dates and refreshes missing Bio mapping inside the cache in
   const Probe = ({ id }) => {
     const street = useWasteStreet({ selectedStreetId: id });
     const configuration = useWasteTypes();
+    const refresh = useWasteCollectionRefresh();
     const usedTypes = useWasteUsedTypes({ streetData: street.data, typesData: configuration.data });
     const markedDates = useWasteMarkedDates({ streetData: street.data, selectedTypes: usedTypes });
     React.useEffect(() => {
-      current = { street, configuration, usedTypes, markedDates };
+      current = { refresh, usedTypes, markedDates };
     });
     return null;
   };
@@ -133,19 +139,43 @@ it('replaces removed dates and refreshes missing Bio mapping inside the cache in
   expect(requests).toEqual([]);
   expect(Object.keys(current.markedDates)).toEqual(['2027-01-01']);
   await act(async () => {
-    await Promise.all([current.street.refetch(), current.configuration.refetch()]);
+    await current.refresh('A', () => true);
     await flush();
   });
   expect(requests).toHaveLength(2);
   expect(Object.keys(current.usedTypes)).toEqual(['paper', 'BIO A']);
   expect(Object.keys(current.markedDates)).toEqual(['2028-02-01']);
   expect(cache.readQuery({ query: WASTE_STREET, variables: { ids: 'A' } })).toEqual(updatedStreet);
-  fail = true;
+  nextStreet = address('A', '2029-01-01');
+  nextTypes = {};
   await act(async () => {
-    await Promise.allSettled([current.street.refetch(), current.configuration.refetch()]);
+    await expect(current.refresh('A', () => true)).rejects.toThrow('Invalid waste type');
     await flush();
   });
   expect(Object.keys(current.markedDates)).toEqual(['2028-02-01']);
+  expect(cache.readQuery({ query: WASTE_STREET, variables: { ids: 'A' } })).toEqual(updatedStreet);
+  expect(cache.readQuery({ query: GET_PUBLIC_JSON_FILE, variables: typeVariables })).toEqual(
+    config(types)
+  );
+
+  nextTypes = { paper: types.paper };
+  failedQuery = 'street';
+  await act(async () => {
+    await expect(current.refresh('A', () => true)).rejects.toThrow('offline');
+    await flush();
+  });
+  expect(Object.keys(current.markedDates)).toEqual(['2028-02-01']);
+  expect(cache.readQuery({ query: GET_PUBLIC_JSON_FILE, variables: typeVariables })).toEqual(
+    config(types)
+  );
+
+  failedQuery = undefined;
+  await act(async () => {
+    await current.refresh('A', () => false);
+    await flush();
+  });
+  expect(Object.keys(current.markedDates)).toEqual(['2028-02-01']);
+  expect(cache.readQuery({ query: WASTE_STREET, variables: { ids: 'A' } })).toEqual(updatedStreet);
   await act(async () => {
     tree.update(
       <ApolloProvider client={client}>
