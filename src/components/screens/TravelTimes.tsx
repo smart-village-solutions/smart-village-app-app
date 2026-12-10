@@ -7,6 +7,7 @@ import { Divider, ListItem } from 'react-native-elements';
 import { Icon, IconUrl, normalize, texts } from '../../config';
 import { momentFormat, normalizeTime } from '../../helpers';
 import { useDetailRefresh } from '../../hooks';
+import { NetworkContext } from '../../NetworkProvider';
 import { QUERY_TYPES, getQuery } from '../../queries';
 import { SettingsContext } from '../../SettingsProvider';
 import { Button } from '../Button';
@@ -48,20 +49,27 @@ export const TravelTimes = ({ id }: { id: string }) => {
     | { travelTimesRealtime?: boolean }
     | undefined;
   const travelTimesRealtime = realtimeSettings?.travelTimesRealtime === true;
+  const { isConnected, isMainserverUp } = useContext(NetworkContext);
+  const canFetchDepartures = isConnected && isMainserverUp;
+  const realtimeFetchPolicy = canFetchDepartures ? 'cache-and-network' : 'cache-only';
 
   const { data, error, loading, refetch } = useQuery(
     getQuery(QUERY_TYPES.POINT_OF_INTEREST_TRAVEL_TIMES, { travelTimesRealtime }),
     {
       variables: { id, date: today },
-      fetchPolicy: travelTimesRealtime ? 'network-only' : undefined
+      fetchPolicy: travelTimesRealtime ? realtimeFetchPolicy : undefined
     }
   );
 
   useDetailRefresh(() => {
+    if (travelTimesRealtime && !canFetchDepartures) return;
+
     const date = moment().format('YYYY-MM-DDTHH:mm');
 
     setToday(date);
-    refetch({ id, date });
+    void refetch({ id, date }).catch(() => {
+      // Apollo exposes the refresh error through the query result.
+    });
   });
 
   if (loading) {
