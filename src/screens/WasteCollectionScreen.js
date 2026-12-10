@@ -11,7 +11,6 @@ import React, {
   useState
 } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
-import { Calendar as RNCalendar } from 'react-native-calendars';
 import { Overlay } from 'react-native-elements';
 import { ScrollView } from 'react-native-gesture-handler';
 
@@ -37,6 +36,7 @@ import {
 import { HEADER_RIGHT_ICON_STROKE_WIDTH } from '../components/headerIconConfig';
 import { DayComponent } from '../components/DayComponent';
 import { FeedbackFooter } from '../components/FeedbackFooter';
+import { ThemedCalendar } from '../components/ThemedCalendar';
 import { consts, device, Icon, normalize, texts } from '../config';
 import { momentFormat, parseListItemsFromQuery } from '../helpers';
 import { getCalendarTheme, setupLocales } from '../helpers/calendarHelper';
@@ -355,7 +355,7 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
                 <Wrapper>
                   <RegularText small>{wasteTexts.calendarIntro}</RegularText>
                 </Wrapper>
-                <RNCalendar
+                <ThemedCalendar
                   dayComponent={DayComponent}
                   firstDay={1}
                   markedDates={markedDates}

@@ -7,7 +7,7 @@ import {
   View,
   ViewStyle
 } from 'react-native';
-import { Calendar, CalendarProps } from 'react-native-calendars';
+import { CalendarProps } from 'react-native-calendars';
 import { Direction } from 'react-native-calendars/src/types';
 import Collapsible from 'react-native-collapsible';
 
@@ -18,6 +18,7 @@ import { useThemeStyles } from '../../hooks/useThemeStyles';
 import { DatesTypes, FilterProps } from '../../types';
 import { Label } from '../Label';
 import { RegularText } from '../Text';
+import { ThemedCalendar } from '../ThemedCalendar';
 import { WrapperRow } from '../Wrapper';
 import { renderArrow as defaultRenderArrow } from '../calendarArrows';
 
@@ -206,7 +207,7 @@ const CalendarView = ({
 
   return (
     <Collapsible collapsed={isCollapsed}>
-      <Calendar
+      <ThemedCalendar
         customHeader={DateFilterCalendarHeader}
         firstDay={1}
         markedDates={markedDates}
