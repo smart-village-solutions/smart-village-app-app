@@ -109,6 +109,19 @@ const SurveyDetail = ({
   const questionTitle = combineLanguages(languages, survey.questionTitle);
 
   const shownTitle = title?.length ? title : questionTitle;
+  const questionDescription =
+    survey.submissionBased && survey.questions?.length === 1
+      ? survey.questions[0].description
+      : undefined;
+  const descriptionUnderQuestion = languages.some((lang) =>
+    questionDescription?.[lang]?.trim()
+  ) && (
+    <Wrapper style={styles.noPaddingBottom}>
+      {languages.map((lang, index) => (
+        <SurveyText key={lang} content={questionDescription?.[lang]?.trim()} italic={index > 0} />
+      ))}
+    </Wrapper>
+  );
 
   const buttonText = previousSubmission?.length
     ? languages.map((lang) => texts.survey.changeAnswer[lang]).join('\n')
@@ -123,6 +136,7 @@ const SurveyDetail = ({
           ref={scrollViewRef}
         >
           {!!shownTitle?.length && <SectionHeader title={shownTitle} />}
+          {!title && descriptionUnderQuestion}
           {!!survey.date?.dateStart && (
             <DateComponent
               date={survey.date.dateStart}
@@ -147,6 +161,7 @@ const SurveyDetail = ({
               <BoldText italic>{survey.questionTitle?.[languages[1]]}</BoldText>
             </Wrapper>
           )}
+          {!!title && descriptionUnderQuestion}
           {survey.responseOptions?.map((responseOption, index) => (
             <SurveyAnswer
               archived={!canSelect}

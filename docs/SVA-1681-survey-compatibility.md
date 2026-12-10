@@ -52,3 +52,7 @@ Der obige Prüfstand und die damaligen Vertragslücken beziehen sich auf die ers
 - Das Upgrade liest sowohl die alte einzelne Options-ID als auch Auswahllisten aus dem bisherigen Legacy-Schlüssel. Eine dort erkennbare Studio-Teilnahme bleibt schreibgeschützt. Gleiches gilt für eine erkennbare unbestätigte Legacy-Anfrage und für eine frühere Studio-Auswahl ohne Revision. Der Server stellt keinen Übernahmevertrag für die alte Sitzungsidentität bereit. Die Schutzwirkung setzt vorhandene lokale Daten voraus.
 
 Die Regressionstests simulieren das Upgrade mit einer bereits gezählten Altbuild-Teilnahme und prüfen, dass dabei keine neue Mutation gesendet wird. Geräteprüfungen folgen auf Studio Sandbox mit Mainserver 62a3d7db und Migration 20261210170000.
+
+## Fragenbeschreibung in der App
+
+Die App zeigt bei Studio-Umfragen mit einer Auswahlfrage die Fragenbeschreibung direkt unter dem Fragetitel an. Damit bleiben auch „Julias 2.“ und „Test Julia Umfrage“ auf Studio Sandbox mit ihren Fragenbeschreibungen abstimmbar.

@@ -22,13 +22,8 @@ export const getAnswerLabel = (lang: 'de' | 'pl', index: number) => {
 const hasText = (content?: Record<string, string | undefined> | null) =>
   Object.values(content ?? {}).some((text) => typeof text === 'string' && text.trim());
 
-const hasUnrenderedStudioText = (
-  survey: Survey,
-  question: NonNullable<Survey['questions']>[number]
-) =>
-  hasText(question.description) ||
-  hasText(survey.payload?.privacyNotice) ||
-  hasText(survey.payload?.transparencyNotice);
+const hasUnrenderedStudioNotices = (survey: Survey) =>
+  hasText(survey.payload?.privacyNotice) || hasText(survey.payload?.transparencyNotice);
 
 const matchesVisibleOptions = (
   survey: Survey,
@@ -60,7 +55,7 @@ export const getSupportedStudioQuestionId = (survey: Survey) => {
     question.id === questionId &&
     question.type === expectedType &&
     questionTitle?.de?.trim() &&
-    !hasUnrenderedStudioText(survey, question) &&
+    !hasUnrenderedStudioNotices(survey) &&
     matchesVisibleOptions(survey, question)
   ) {
     return questionId;

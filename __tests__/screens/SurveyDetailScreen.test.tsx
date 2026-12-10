@@ -3,7 +3,7 @@ import { act, render } from '@testing-library/react-native';
 import React from 'react';
 import { useQuery } from 'react-apollo';
 
-import { DETAILED_SURVEY_WITH_SUBMISSIONS } from '../../src/queries/survey';
+import { SURVEY_VOTE_CAPABILITIES } from '../../src/queries/survey';
 import { SurveyDetailScreen } from '../../src/screens/SurveyDetailScreen';
 import type { Survey } from '../../src/types';
 
@@ -62,7 +62,7 @@ jest.mock('../../src/components', () => {
         {responseOption.id}
       </Text>
     ),
-    SurveyText: Text,
+    SurveyText: ({ content }: { content: string }) => <Text>{content}</Text>,
     Wrapper: View,
     WrapperRow: View
   };
@@ -103,7 +103,10 @@ const showSurvey = async (survey: Survey, archived = false) => {
   jest.mocked(useQuery).mockImplementation(
     (query) =>
       ({
-        data: query === DETAILED_SURVEY_WITH_SUBMISSIONS ? { surveys: [survey] } : undefined,
+        data:
+          query === SURVEY_VOTE_CAPABILITIES
+            ? { __schema: { mutationType: { fields: [] } } }
+            : { surveys: [survey] },
         refetch: jest.fn().mockResolvedValue(undefined)
       } as ReturnType<typeof useQuery>)
   );
@@ -170,4 +173,25 @@ it('keeps the existing legacy archive presentation', async () => {
   expect(view.getByTestId('survey-results')).toHaveTextContent('A=2, B=3');
   expect(view.getByText('Public comment')).toBeOnTheScreen();
   expect(view.queryByText('Comment input')).toBeNull();
+});
+
+it('shows localized Studio question descriptions below the title and enables voting', async () => {
+  const view = await showSurvey({
+    ...studio,
+    title: { de: 'Studio-Umfrage' },
+    description: { de: 'Beschreibung der Umfrage' },
+    questions: studio.questions?.map((question) => ({
+      ...question,
+      description: { de: 'Beschreibung der Frage', pl: 'Opis pytania' }
+    }))
+  });
+
+  expect(
+    view
+      .getAllByText(/Ihre Auswahl|Beschreibung der Frage|Opis pytania/)
+      .map((element) => element.props.children)
+  ).toEqual(['Ihre Auswahl', 'Beschreibung der Frage', 'Opis pytania']);
+  expect(view.getByText('Beschreibung der Umfrage')).toBeOnTheScreen();
+  expect(view.getByTestId('answer-A')).toBeEnabled();
+  expect(view.getByText(/Antwort senden/)).toBeOnTheScreen();
 });
