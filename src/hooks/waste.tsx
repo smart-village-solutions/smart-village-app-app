@@ -193,6 +193,15 @@ export const useFilterCities = (isCityInputFocused: boolean) => {
   };
 };
 
+const normalizeWasteStreetSearch = (value: string) =>
+  value
+    .normalize('NFC')
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/ß/g, 'ss')
+    .replace(/str\.(?=$|[\s(),-])/g, 'strasse');
+
 export const useFilterStreets = (inputValueCity: string, isStreetInputFocused: boolean) => {
   const { globalSettings } = useContext(SettingsContext);
   const { settings = {} } = globalSettings;
@@ -211,13 +220,15 @@ export const useFilterStreets = (inputValueCity: string, isStreetInputFocused: b
       if (hasWasteAddressesTwoStep && inputValueCity === '') return [];
       if (isInputAutoFocus && currentInputValue === '' && !isStreetInputFocused) return [];
 
-      const streets = addressesData
-        ?.filter((address) => {
-          const street = getStreetString(address);
+      const normalizeSearch = hasWasteAddressesTwoStep
+        ? normalizeWasteStreetSearch
+        : (value: string) => value.toLowerCase();
+      const search = normalizeSearch(currentInputValue);
+      const streets = addressesData?.filter((address) => {
+        if (hasWasteAddressesTwoStep && address.city !== inputValueCity) return false;
 
-          return street?.toLowerCase().includes(currentInputValue.toLowerCase());
-        })
-        ?.filter((address) => (hasWasteAddressesTwoStep ? address.city === inputValueCity : true));
+        return normalizeSearch(getStreetString(address)).includes(search);
+      });
 
       if (isInputAutoFocus) {
         return streets || [];
@@ -225,7 +236,14 @@ export const useFilterStreets = (inputValueCity: string, isStreetInputFocused: b
 
       return streets?.slice(0, wasteAddressesStreetCount) || [];
     },
-    [getStreetString, inputValueCity, isStreetInputFocused]
+    [
+      getStreetString,
+      hasWasteAddressesTwoStep,
+      inputValueCity,
+      isInputAutoFocus,
+      isStreetInputFocused,
+      wasteAddressesStreetCount
+    ]
   );
 
   return {
