@@ -146,7 +146,7 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
   } = wasteAddresses;
   const wasteTexts = { ...texts.wasteCalendar, ...wasteAddressesTexts };
   const [isRehydrating, setIsRehydrating] = useState(false);
-  const [selectedStreetId, setStreetId] = useState(waste.streetId);
+  const [selectedStreetId, setSelectedStreetId] = useState(waste.streetId);
   const [showCalendar, setShowCalendar] = useState(false);
   const [isDayOverlayVisible, setIsDayOverlayVisible] = useState(false);
   const [selectedDay, setSelectedDay] = useState('');
@@ -154,12 +154,12 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
   const [isReset, setIsReset] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const refreshInFlight = useRef(null);
-  const setSelectedStreetId = useCallback((streetId) => {
+  const changeSelectedStreetId = useCallback((streetId) => {
     if (refreshInFlight.current && refreshInFlight.current.streetId !== streetId) {
       refreshInFlight.current = null;
       setRefreshing(false);
     }
-    setStreetId(streetId);
+    setSelectedStreetId(streetId);
   }, []);
 
   useEffect(
@@ -171,7 +171,7 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
 
   const renderSuggestions = useRenderSuggestions((item, options) => {
     if (item?.id) {
-      setSelectedStreetId(item.id);
+      changeSelectedStreetId(item.id);
       setIsReset(false);
       navigation.navigate(ScreenName.WasteCollectionSettings, {
         currentSelectedStreetId: item.id,
@@ -252,12 +252,12 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
   }, [markedDates, query, selectedTypes]);
 
   const resetSelectedStreetId = useCallback(() => {
-    setSelectedStreetId(undefined);
+    changeSelectedStreetId(undefined);
     setInputValue('');
     setInputValueCity('');
     setInputValueCitySelected(false);
     setIsReset(true);
-  }, [setSelectedStreetId, setInputValue, setInputValueCity, setInputValueCitySelected]);
+  }, [changeSelectedStreetId, setInputValue, setInputValueCity, setInputValueCitySelected]);
 
   useEffect(() => {
     if (
@@ -292,9 +292,9 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
   // state. The `isRehydrating` flag prevents unnecessary UI updates during this process.
   const rehydrateSelectedStreet = useCallback(() => {
     setIsRehydrating(true);
-    if (waste.streetId) setSelectedStreetId(waste.streetId);
+    if (waste.streetId) changeSelectedStreetId(waste.streetId);
     setIsRehydrating(false);
-  }, [setSelectedStreetId, waste.streetId]);
+  }, [changeSelectedStreetId, waste.streetId]);
 
   useWasteStreetRehydration({
     editStreet: route?.params?.editStreet,
@@ -328,7 +328,7 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
         headerLeft: () => (
           <HeaderLeft
             onPress={() => {
-              setSelectedStreetId(waste.streetId);
+              changeSelectedStreetId(waste.streetId);
               setIsReset(false);
             }}
             backImage={({ tintColor }) => (
@@ -351,7 +351,7 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
     isReset,
     navigation,
     navigationType,
-    setSelectedStreetId,
+    changeSelectedStreetId,
     showCalendar,
     streetData,
     usedTypes,
@@ -407,7 +407,7 @@ export const WasteCollectionScreen = ({ navigation, route }) => {
               </Wrapper>
               <WasteInputForm
                 renderSuggestions={renderSuggestions}
-                setSelectedStreetId={setSelectedStreetId}
+                setSelectedStreetId={changeSelectedStreetId}
               />
             </ScrollView>
           </DefaultKeyboardAvoidingView>

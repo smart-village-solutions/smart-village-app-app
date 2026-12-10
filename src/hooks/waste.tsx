@@ -117,10 +117,10 @@ export const useWasteCollectionRefresh = () => {
         !Object.keys(content).length ||
         !Object.values(content).every(_isPlainObject)
       ) {
-        throw new Error('Invalid waste type configuration');
+        throw new TypeError('Invalid waste type configuration');
       }
       if (!Array.isArray(streetResult.value.data?.wasteAddresses)) {
-        throw new Error('Invalid waste address response');
+        throw new TypeError('Invalid waste address response');
       }
 
       if (!isCurrent()) return;
