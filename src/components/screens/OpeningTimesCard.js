@@ -122,7 +122,14 @@ const isDescriptionOnly = ({
   !timeTo &&
   !getReadableWeekday(weekday);
 
-const hasSharedLongRunningValidity = (openingHours) => {
+const hasVisibleScheduleDetails = ({ open, timeFrom, timeTo, weekday }, inlineDateTime) => {
+  const hasVisibleTime = !!timeFrom || (inlineDateTime && !!timeTo);
+
+  if (getWeekdayOrder(weekday) < weekdayLabels.length) return open === false || hasVisibleTime;
+  return !getReadableWeekday(weekday) && open !== false && hasVisibleTime;
+};
+
+const hasSharedLongRunningValidity = (openingHours, inlineDateTime) => {
   const schedule = openingHours.filter((hour) => !isDescriptionOnly(hour));
   const { dateFrom, dateTo } = schedule[0] ?? {};
   if (!dateFrom || !dateTo) return false;
@@ -140,8 +147,7 @@ const hasSharedLongRunningValidity = (openingHours) => {
         !hour.datePrefix &&
         hour.dateFrom === dateFrom &&
         hour.dateTo === dateTo &&
-        (getWeekdayOrder(hour.weekday) < weekdayLabels.length ||
-          (!getReadableWeekday(hour.weekday) && (hour.timeFrom || hour.timeTo)))
+        hasVisibleScheduleDetails(hour, inlineDateTime)
     )
   );
 };
@@ -183,18 +189,23 @@ export const groupRecurringWeekdayOpeningHours = (openingHours) => {
   );
 };
 
-const limitOpeningHourGroups = (groups, limit) => {
-  const visibleGroups = [];
-  let remaining = limit;
+const isDatedException = (hour) => (hour.dateFrom || hour.dateTo) && !hasRecurringWeekday(hour);
 
-  for (const group of groups) {
-    if (remaining <= 0) break;
+const limitOpeningHourGroups = (groups, openingHours, limit) => {
+  // Keep the dated exceptions that were already in the visible portion of the source list.
+  const visibleExceptions = new Set(openingHours.slice(0, limit).filter(isDatedException));
+  let remaining = limit - visibleExceptions.size;
 
-    visibleGroups.push({ ...group, openingHours: group.openingHours.slice(0, remaining) });
-    remaining -= group.openingHours.length;
-  }
+  return groups.flatMap((group) => {
+    const visibleHours = group.openingHours.filter((hour) => {
+      if (visibleExceptions.has(hour)) return true;
+      if (remaining <= 0) return false;
+      remaining -= 1;
+      return true;
+    });
 
-  return visibleGroups;
+    return visibleHours.length ? [{ ...group, openingHours: visibleHours }] : [];
+  });
 };
 
 const createIndividualOpeningHourGroups = (openingHours) =>
@@ -295,9 +306,14 @@ export const OpeningTimesCard = ({
   const styles = useThemeStyles(createStyles);
   const [moreData, setMoreData] = useState(1);
   const visibleLimit = moreData * MAX_INITIAL_NUM_TO_RENDER;
-  const hideDates = groupRecurringWeekdays && hasSharedLongRunningValidity(openingHours);
+  const hideDates =
+    groupRecurringWeekdays && hasSharedLongRunningValidity(openingHours, inlineDateTime);
   const openingHourGroups = groupRecurringWeekdays
-    ? limitOpeningHourGroups(groupRecurringWeekdayOpeningHours(openingHours), visibleLimit)
+    ? limitOpeningHourGroups(
+        groupRecurringWeekdayOpeningHours(openingHours),
+        openingHours,
+        visibleLimit
+      )
     : createIndividualOpeningHourGroups(openingHours.slice(0, visibleLimit));
 
   const loadMoreItems = () => {
