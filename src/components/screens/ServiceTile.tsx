@@ -177,7 +177,7 @@ export const ServiceTile = ({
 
   return (
     <ServiceBox
-      $fitContent={fitTitle}
+      fitContent={fitTitle}
       bigTile={!!item.tile}
       columns={columns}
       gridWidth={gridWidth}

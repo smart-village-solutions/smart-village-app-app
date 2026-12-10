@@ -1,3 +1,6 @@
+import _omit from 'lodash/omit';
+import React, { forwardRef } from 'react';
+import { View } from 'react-native';
 import styled, { css } from 'styled-components/native';
 
 import { normalize } from '../config';
@@ -18,12 +21,16 @@ const flexBasis = (props) => {
   return `${100 / (safeColumns + tileFactor)}%`;
 };
 
-export const ServiceBox = styled.View`
+const ServiceBoxView = forwardRef((props, ref) => (
+  <View {..._omit(props, 'fitContent')} ref={ref} />
+));
+
+export const ServiceBox = styled(ServiceBoxView)`
   margin: ${normalize(16)}px 0;
   overflow: hidden;
 
   ${(props) =>
-    !props.$fitContent &&
+    !props.fitContent &&
     css`
       aspect-ratio: 1;
     `};

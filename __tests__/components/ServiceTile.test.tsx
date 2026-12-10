@@ -67,14 +67,14 @@ describe('image tile sizing', () => {
     const tree = render(labelledTile);
     layout(tree, 120);
 
-    expect(tree.UNSAFE_getByType(ServiceBox).props.$fitContent).toBe(true);
+    expect(tree.UNSAFE_getByType(ServiceBox).props.fitContent).toBe(true);
     expect(tree.UNSAFE_getByType(TouchableOpacity).props.style).toBeFalsy();
     expect(imageSize(tree).height).toBe(118);
     expect(imageSize(tree).marginBottom).toBe(7);
     expect(tree.UNSAFE_getByType(BoldText).props.numberOfLines).toBe(2);
 
     tree.rerender(React.cloneElement(labelledTile, { isEditMode: true }));
-    expect(tree.UNSAFE_getByType(ServiceBox).props.$fitContent).toBe(false);
+    expect(tree.UNSAFE_getByType(ServiceBox).props.fitContent).toBe(false);
   });
 
   it('keeps the same inset in full and incomplete rows and after resizing', () => {

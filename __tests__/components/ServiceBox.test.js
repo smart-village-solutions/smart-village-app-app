@@ -38,11 +38,21 @@ describe('ServiceBox', () => {
     expect(tree).toMatchSnapshot();
   });
 
-  it('lets a titled artwork cell grow without changing its grid width', () => {
-    const tree = renderSnapshot(<ServiceBox $fitContent bigTile gridWidth={360} gridGap={6} />);
+  it.each([true, false])('keeps fitContent=%s off the native View', (fitContent) => {
+    const tree = renderSnapshot(
+      <ServiceBox
+        fitContent={fitContent}
+        bigTile
+        gridWidth={360}
+        gridGap={6}
+        testID="service-box"
+      />
+    );
     const style = StyleSheet.flatten(tree.props.style);
 
-    expect(style.aspectRatio).toBeUndefined();
+    expect(tree.props).not.toHaveProperty('fitContent');
+    expect(tree.props.testID).toBe('service-box');
+    expect(style.aspectRatio).toBe(fitContent ? undefined : 1);
     expect(style.width).toBe(116);
   });
 
