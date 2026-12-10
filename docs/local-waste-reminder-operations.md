@@ -42,6 +42,35 @@ Zustellung. Samsung-/OEM-Energiesparen ist erst dann eine plausible
 Zustellungsdiagnose, wenn die Registrierung unmittelbar zuvor bestätigt wurde.
 Ein sofortiger nativer Bestand von 0 ist kein Energiesparproblem.
 
+## Android-Update auf 5.1.0
+
+Expo SDK 57 mit `expo-notifications` 57.0.12 lädt gespeicherte Anfragen bei
+einer Paketaktualisierung und registriert zukünftige Auslöser erneut. Beim
+App-Start und beim Ersetzen des Zeitplans gleicht die App ihren gültigen
+Zeitplan mit dem Expo-Bestand ab. Übrige lokale Abfall-Erinnerungen werden
+storniert. Fehlen Abholdaten für eine aktive Abfallart, wartet die App auf
+einen vollständigen Zeitplan. Nach einem Adresswechsel entfernt die App die
+Erinnerungen der bisherigen Adresse. Sind nach der Bereinigung keine lokalen
+Abholerinnerungen mehr vorhanden, plant die App die bekannten Abholungen ein
+und meldet dafür Abdeckung je Abfallart.
+Bewusst deaktivierte Abfallarten werden aus gemeinsamen Meldungen entfernt,
+sobald der Ersatz bestätigt ist und die App die neue Alarm-ID zusammen mit
+den Einstellungen und der dazugehörigen Abdeckung gespeichert hat. Ändert
+sich die Abdeckung während der Server-Synchronisierung, speichert die App
+die bestätigte Registrierungs-ID für weiterhin aktive Einträge und
+synchronisiert die aktuelle Abdeckung beim nächsten Versuch. Fällt
+bestätigte Abdeckung weg, kann der Server wieder zustellen. Der angezeigte
+Bestand kann
+mehrere Slots pro Abfuhr, Termine des Folgejahrs und bei begrenzter lokaler
+Abdeckung bis zu zwei Hinweise zur Aktualisierung umfassen.
+
+Für die Release-Abnahme eine ältere Android-Version mit einem zusätzlichen
+lokalen Abfall-Eintrag und einer gültigen, kurzfristigen Erinnerung vorbereiten.
+5.1.0 als Update installieren und die App öffnen. Im Expo-Bestand prüfen, dass
+der zusätzliche Eintrag entfernt wurde und die gültige Erinnerung erhalten
+bleibt. Anschließend die App in den Hintergrund legen und die tatsächliche
+Zustellung dieser Erinnerung prüfen.
+
 ## Datenschutz
 
 Für interne System-, Diagnose- und Testprotokolle sind nur Hersteller, Modell,

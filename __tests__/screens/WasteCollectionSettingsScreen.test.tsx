@@ -1,5 +1,5 @@
 /* eslint-disable react/prop-types */
-import React from 'react';
+import React, { useEffect as mockUseEffect } from 'react';
 import { DeviceEventEmitter, Linking } from 'react-native';
 import Collapsible from 'react-native-collapsible';
 import { Tooltip } from 'react-native-elements';
@@ -16,8 +16,11 @@ import { lightColors } from '../../src/config/colors';
 import { ThemeContext } from '../../src/ThemeContext';
 import { saveWasteReminderSettings } from '../../src/helpers';
 import {
+  buildWasteReminderSchedule,
+  scheduleWasteReminderNotifications,
   storeWasteReminderSettingsWithoutScheduling,
-  syncWasteReminderSettingsWithServer
+  syncWasteReminderSettingsWithServer,
+  WASTE_REMINDER_NOTIFICATION_INVENTORY_CHANGED_EVENT
 } from '../../src/pushNotifications';
 
 const mockGetLocalNotificationPermission = jest.fn(async () => false);
@@ -53,7 +56,7 @@ const mockNavigation = {
 };
 
 jest.mock('expo-router/react-navigation', () => ({
-  useFocusEffect: (callback) => callback(),
+  useFocusEffect: (callback) => mockUseEffect(callback, [callback]),
   useNavigation: () => mockNavigation,
   useRoute: () => ({ params: { currentSelectedStreetId: 1 } })
 }));
@@ -172,6 +175,8 @@ jest.mock('../../src/helpers', () => ({
 }));
 
 jest.mock('../../src/pushNotifications', () => ({
+  withCurrentWasteReminderServerSync: (_snapshot, operation) => operation(),
+  WASTE_REMINDER_NOTIFICATION_INVENTORY_CHANGED_EVENT: 'wasteReminderNotificationInventoryChanged',
   buildWasteReminderSchedule: jest.fn(() => ({
     hasMoreReminders: false,
     localCoverageUntil: undefined,
@@ -479,7 +484,7 @@ describe('WasteCollectionSettingsScreen', () => {
     }
   );
 
-  it('shows the number of locally scheduled waste notifications when reminders are enabled', async () => {
+  it('updates the displayed scheduled notification count after background cleanup', async () => {
     const globalSettings = {
       ...initialContext.globalSettings,
       navigation: 'tab',
@@ -502,6 +507,16 @@ describe('WasteCollectionSettingsScreen', () => {
     expect(collectText(tree.toJSON()).join(' ')).toContain(
       '2 waste push notifications are currently scheduled locally on this device.'
     );
+
+    mockGetScheduledWasteReminderNotificationCount.mockResolvedValue(1);
+    await act(async () => {
+      DeviceEventEmitter.emit(WASTE_REMINDER_NOTIFICATION_INVENTORY_CHANGED_EVENT);
+    });
+
+    expect(collectText(tree.toJSON()).join(' ')).toContain(
+      '1 waste push notifications are currently scheduled locally on this device.'
+    );
+    act(() => tree.unmount());
   });
 
   it('opens the existing street selection from the settings screen', async () => {
@@ -701,6 +716,56 @@ describe('WasteCollectionSettingsScreen', () => {
     });
 
     expect(mockNavigation.navigate).toHaveBeenCalledWith(ScreenName.Settings);
+  });
+
+  it('sends verified retained coverage when saving with missing pickup dates', async () => {
+    const globalSettings = {
+      ...initialContext.globalSettings,
+      navigation: 'tab',
+      waste: {
+        streetId: 1,
+        streetName: 'Test Street (12345 Berlin)',
+        selectedTypeKeys: ['paper']
+      }
+    };
+    jest.mocked(buildWasteReminderSchedule).mockReturnValueOnce({
+      hasMoreReminders: false,
+      reminders: [],
+      reason: 'no-pickup-dates'
+    });
+    const localCoverageUntil = new Date('2026-06-09T09:00:00');
+    jest.mocked(scheduleWasteReminderNotifications).mockResolvedValueOnce({
+      localCoverageUntil,
+      status: 'waiting-for-data'
+    });
+    jest
+      .mocked(saveWasteReminderSettings)
+      .mockImplementationOnce(async ({ scheduleLocalReminderSettings, updateSettings }) => {
+        const result = await scheduleLocalReminderSettings();
+        await updateSettings(result.localCoverageUntil, result.reminderSyncRegistrations);
+      });
+    let tree;
+    await act(async () => {
+      tree = renderer.create(
+        <SettingsContext.Provider value={{ ...initialContext, globalSettings }}>
+          <WasteCollectionSettingsScreen />
+        </SettingsContext.Provider>
+      );
+    });
+
+    await act(async () => {
+      await tree.root.findByProps({ title: 'Save' }).props.onPress();
+    });
+
+    expect(scheduleWasteReminderNotifications).toHaveBeenCalledWith(
+      expect.objectContaining({ scheduleReason: 'no-pickup-dates' })
+    );
+    expect(syncWasteReminderSettingsWithServer).toHaveBeenCalledWith(
+      expect.objectContaining({ notificationSettings: { paper: true } }),
+      localCoverageUntil,
+      undefined
+    );
+    act(() => tree.unmount());
   });
 
   it('stores waste reminder settings without scheduling when global push notifications are disabled', async () => {

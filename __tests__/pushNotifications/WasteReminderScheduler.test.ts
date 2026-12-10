@@ -58,12 +58,14 @@ describe('buildWasteReminderSchedule', () => {
     expect(schedule.reminders[0]).toEqual({
       id: 'waste:2026-06-03T16:00:00.000Z:paper:2026-06-10',
       pickupDates: ['2026-06-10'],
+      pickupDatesByType: { paper: ['2026-06-10'] },
       reminderAt: new Date('2026-06-03T18:00:00.000+02:00'),
       wasteTypes: ['paper']
     });
     expect(schedule.reminders[1]).toEqual({
       id: 'waste:2026-06-09T07:00:00.000Z:organic,paper:2026-06-10',
       pickupDates: ['2026-06-10'],
+      pickupDatesByType: { organic: ['2026-06-10'], paper: ['2026-06-10'] },
       reminderAt: new Date('2026-06-09T09:00:00.000+02:00'),
       wasteTypes: ['organic', 'paper']
     });
@@ -83,8 +85,29 @@ describe('buildWasteReminderSchedule', () => {
     expect(schedule.reminders[0]).toEqual({
       id: 'waste:2026-06-09T07:00:00.000Z:organic,paper:2026-06-10',
       pickupDates: ['2026-06-10'],
+      pickupDatesByType: { organic: ['2026-06-10'], paper: ['2026-06-10'] },
       reminderAt: new Date('2026-06-09T09:00:00.000+02:00'),
       wasteTypes: ['organic', 'paper']
+    });
+  });
+
+  it('keeps the original type-to-date association when lead times share a trigger', () => {
+    const schedule = buildWasteReminderSchedule({
+      activeReminderRegistrations: [
+        { leadDays: 1, slotId: 'first', time: '09:00', typeKey: 'glass' },
+        { leadDays: 1, slotId: 'first', time: '09:00', typeKey: 'paper' },
+        { leadDays: 2, slotId: 'second', time: '09:00', typeKey: 'paper' }
+      ],
+      now: new Date('2026-06-08T00:00:00'),
+      wasteLocationTypes: [
+        { wasteType: 'glass', pickUpTimes: [{ pickupDate: '2026-06-10' }] },
+        { wasteType: 'paper', pickUpTimes: [{ pickupDate: '2026-06-11' }] }
+      ]
+    });
+
+    expect(schedule.reminders[0]).toMatchObject({
+      reminderAt: new Date('2026-06-09T09:00:00'),
+      pickupDatesByType: { glass: ['2026-06-10'], paper: ['2026-06-11'] }
     });
   });
 
