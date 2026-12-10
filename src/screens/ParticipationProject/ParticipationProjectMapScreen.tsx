@@ -17,6 +17,7 @@ import {
 import { expandMapBounds, getMarkerBounds } from '../../components/map/getMarkerBounds';
 import { consts, normalize, texts } from '../../config';
 import { geoLocationFilteredListItem } from '../../helpers';
+import { visibleContent } from '../../helpers/contentVisibility';
 import {
   buildParticipationProjectPreviewItem,
   getParticipationProjectRadiusFilter,
@@ -161,7 +162,7 @@ export const ParticipationProjectMapScreen = ({
   );
 
   const eligibleProjects = useMemo(() => {
-    const projects = (data?.[QUERY_TYPES.GENERIC_ITEMS] || []).filter(
+    const projects = visibleContent(data?.[QUERY_TYPES.GENERIC_ITEMS] || []).filter(
       (item) =>
         isParticipationProjectMapEligible(item) &&
         selectedMapStatuses.some((status) => isParticipationProjectStatus(item, status))
