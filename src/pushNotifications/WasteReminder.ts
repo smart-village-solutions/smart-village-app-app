@@ -6,13 +6,30 @@ import { formatWasteReminderTime } from '../helpers/wasteReminderTimeHelper';
 import { areValidReminderSettings } from '../jsonValidation/reminderSettingsValidation';
 import { WasteReminderSettingJson } from '../types';
 
-import { ensurePushNotificationToken } from './PermissionHandling';
+import {
+  enqueuePushOperation,
+  ensurePushNotificationToken,
+  getInAppPermission
+} from './PermissionHandling';
 import {
   getPushTokenFromStorage,
   PushNotificationStorageKeys,
   serverConnectionAlert
 } from './TokenHandling';
-import { WasteReminderServerSyncPayload } from './WasteReminderLocalStorage';
+import {
+  enqueueWasteReminderStateOperation,
+  getWasteReminderOwnerKey,
+  markWasteReminderServerSyncSynced,
+  matchesWasteReminderServerSync,
+  preserveWasteReminderStoreIds,
+  readWasteReminderLocalState,
+  readWasteReminderPendingServerDeletions,
+  WasteReminderCoverage,
+  WasteReminderLocalState,
+  WasteReminderServerSyncPayload,
+  writeWasteReminderLocalState,
+  writeWasteReminderPendingServerDeletions
+} from './WasteReminderLocalStorage';
 
 const namespace = appJson.expo.slug as keyof typeof secrets;
 const DEV_WASTE_REMINDER_PUSH_TOKEN = 'ExponentPushToken[dev-waste-reminder]';
@@ -20,7 +37,7 @@ const DEV_WASTE_REMINDER_PUSH_TOKEN = 'ExponentPushToken[dev-waste-reminder]';
 type LocationData = NonNullable<WasteReminderServerSyncPayload['locationData']>;
 
 type SettingInfo = {
-  localCoverageUntil?: Date;
+  localCoverageUntil?: Date | null;
   notifyDaysBefore?: number;
   reminderSlotId?: string;
   reminderTime: Date;
@@ -36,7 +53,7 @@ type SyncActiveTypes = {
 
 type UpdateWasteReminderSettingsParams = {
   isActive: boolean;
-  localCoverageUntil?: Date;
+  localCoverageUntil?: Date | null;
   locationData?: LocationData;
   onDayBefore?: boolean | number;
   reminderSlotId?: string;
@@ -158,7 +175,9 @@ const updateReminderSettings = async ({
     device.platform === 'ios' || device.platform === 'android' ? device.platform : 'undefined';
   const requestBody = {
     waste_registration: {
-      ...(localCoverageUntil ? { local_coverage_until: localCoverageUntil.toISOString() } : {}),
+      ...(localCoverageUntil !== undefined
+        ? { local_coverage_until: localCoverageUntil?.toISOString() ?? null }
+        : {}),
       ...(reminderSlotId ? { reminder_slot_id: reminderSlotId } : {}),
       notify_at: formatTimeOfDay(reminderTime),
       notify_for_waste_type: wasteType,
@@ -189,6 +208,10 @@ const updateReminderSettings = async ({
 
     try {
       const response = await fetch(requestPath, fetchObj);
+      if (!response.ok) {
+        serverConnectionAlert(false);
+        return;
+      }
       const json = await response.json();
 
       return json?.id as number | undefined;
@@ -274,9 +297,195 @@ export const updateWasteReminderSettings = async ({
   }
 };
 
+const getServerRegistrationIdentity = (
+  payload: WasteReminderServerSyncPayload,
+  typeKey: string,
+  slotId?: string
+) => {
+  const { city, street, zip } = payload.locationData ?? {};
+  return JSON.stringify([city, street, zip, typeKey, slotId]);
+};
+
+const activeServerRegistrations = (payload?: WasteReminderServerSyncPayload) => {
+  if (!payload) return [];
+
+  const active = payload.activeReminderRegistrations
+    ? payload.activeReminderRegistrations.filter(({ active }) => active)
+    : payload.usedTypeKeys
+        .filter((typeKey) => payload.notificationSettings[typeKey])
+        .map((typeKey) => ({
+          typeKey,
+          slotId: undefined,
+          storeId: payload.activeTypes[typeKey]?.storeId
+        }));
+
+  return active.map(({ typeKey, slotId, storeId }) => ({
+    identity: getServerRegistrationIdentity(payload, typeKey, slotId),
+    storeId
+  }));
+};
+
+const retryWasteReminderServerDeletions = async (
+  ownerKey: string,
+  ids: (string | number)[],
+  deferred: (string | number)[] = []
+) => {
+  const deleted = await Promise.all(ids.map(deleteReminderSetting));
+  const remaining = ids.filter((_id, index) => !deleted[index]);
+  await writeWasteReminderPendingServerDeletions(ownerKey, [...deferred, ...remaining]);
+  return remaining;
+};
+
+type WasteReminderServerSyncResult = Awaited<
+  ReturnType<typeof syncWasteReminderSettingsWithServer>
+>;
+
+const recordWasteReminderRegistrationReceipts = (
+  result: WasteReminderServerSyncResult,
+  receiptOwner: string,
+  expectedOwner: string | undefined
+) =>
+  enqueueWasteReminderStateOperation(async () => {
+    const state = await readWasteReminderLocalState();
+    const payload = state?.serverSyncPayload;
+    if (!payload || !state) return [];
+    const sameUnmigratedOwner =
+      !expectedOwner?.startsWith('push:') && state.ownerKey === expectedOwner;
+    if (state.ownerKey !== receiptOwner && !sameUnmigratedOwner) return [];
+
+    const currentRegistrations = activeServerRegistrations(payload);
+    const currentIds = new Map(
+      currentRegistrations.map(({ identity, storeId }) => [identity, storeId])
+    );
+    const newIds = new Map(
+      result.acknowledgedActiveRegistrations
+        .filter(
+          ({ identity, storeId }) =>
+            currentIds.has(identity) && currentIds.get(identity) !== storeId
+        )
+        .map(({ identity, storeId }) => [identity, storeId])
+    );
+    if (!newIds.size) return currentRegistrations;
+
+    const nextPayload = { ...payload };
+    if (payload.activeReminderRegistrations) {
+      nextPayload.activeReminderRegistrations = payload.activeReminderRegistrations.map(
+        (registration) => {
+          const storeId = newIds.get(
+            getServerRegistrationIdentity(payload, registration.typeKey, registration.slotId)
+          );
+          return registration.active && storeId != null
+            ? { ...registration, storeId }
+            : registration;
+        }
+      );
+    } else {
+      nextPayload.activeTypes = { ...payload.activeTypes };
+      for (const typeKey of payload.usedTypeKeys) {
+        const storeId = newIds.get(getServerRegistrationIdentity(payload, typeKey));
+        if (storeId != null) nextPayload.activeTypes[typeKey] = { active: true, storeId };
+      }
+    }
+
+    // The receipt identifies the server record. Its settings and coverage can be stale.
+    await writeWasteReminderLocalState({ ...state, serverSyncPayload: nextPayload });
+    return activeServerRegistrations(nextPayload);
+  });
+
+const reconcileWasteReminderServerDeletions = async (
+  currentOwner: string,
+  expectedOwner: string | undefined,
+  remainingDeletions: (string | number)[],
+  result: WasteReminderServerSyncResult
+) => {
+  const owner = await getWasteReminderOwnerKey();
+  const latest = await recordWasteReminderRegistrationReceipts(result, owner, expectedOwner);
+  const desired = new Set(latest.map(({ identity }) => identity));
+  const protectedIds = new Set(latest.map(({ storeId }) => String(storeId)));
+  const idsToDelete = activeServerRegistrations(result.serverSyncPayload).flatMap(
+    ({ identity, storeId }) =>
+      storeId && !desired.has(identity) && !protectedIds.has(String(storeId)) ? [storeId] : []
+  );
+
+  const deferred =
+    owner === currentOwner
+      ? remainingDeletions.filter((id) => !protectedIds.has(String(id)))
+      : await readWasteReminderPendingServerDeletions(owner);
+  if (idsToDelete.length) {
+    await writeWasteReminderPendingServerDeletions(owner, [...deferred, ...idsToDelete]);
+    await retryWasteReminderServerDeletions(owner, idsToDelete, deferred);
+  } else if (owner === currentOwner && deferred.length !== remainingDeletions.length) {
+    await writeWasteReminderPendingServerDeletions(owner, deferred);
+  }
+};
+
+export const withCurrentWasteReminderServerSync = (
+  {
+    payload,
+    ownerKey,
+    coverage
+  }: {
+    payload: WasteReminderServerSyncPayload;
+    ownerKey: string | undefined;
+    coverage?: WasteReminderCoverage;
+  },
+  operation: (
+    mode: WasteReminderLocalState['serverSyncMode'],
+    currentPayload: WasteReminderServerSyncPayload
+  ) => Promise<WasteReminderServerSyncResult | void>
+) =>
+  enqueuePushOperation(async () => {
+    if (!(await getInAppPermission())) return;
+
+    const currentOwner = await getWasteReminderOwnerKey();
+    if (ownerKey?.startsWith('push:') && currentOwner !== ownerKey) return;
+
+    const pendingDeletions = await readWasteReminderPendingServerDeletions(currentOwner);
+    const stateBeforeDeletions = await readWasteReminderLocalState();
+    const activeIds = new Set(
+      activeServerRegistrations(stateBeforeDeletions?.serverSyncPayload).map(({ storeId }) =>
+        String(storeId)
+      )
+    );
+    const remainingDeletions = pendingDeletions.length
+      ? await retryWasteReminderServerDeletions(
+          currentOwner,
+          pendingDeletions.filter((id) => !activeIds.has(String(id)))
+        )
+      : [];
+
+    const currentState = await readWasteReminderLocalState();
+    const currentPayload = preserveWasteReminderStoreIds(payload, currentState?.serverSyncPayload);
+    if (
+      currentState?.serverSyncStatus !== 'pending' ||
+      !matchesWasteReminderServerSync(currentState, currentPayload, ownerKey, { value: coverage })
+    ) {
+      return;
+    }
+
+    const result = await operation(currentState.serverSyncMode, currentPayload);
+    if (!result?.serverSyncPayload) return result;
+
+    if (!result.success) {
+      await markWasteReminderServerSyncSynced(
+        result.serverSyncPayload,
+        currentPayload,
+        ownerKey,
+        {
+          value: coverage
+        },
+        false
+      );
+    }
+
+    await reconcileWasteReminderServerDeletions(currentOwner, ownerKey, remainingDeletions, result);
+    return result;
+  });
+
 export const syncWasteReminderSettingsWithServer = async (
   payload: WasteReminderServerSyncPayload,
-  localCoverageUntil?: Date
+  localCoverageUntil?: WasteReminderCoverage,
+  mode?: WasteReminderLocalState['serverSyncMode']
 ) => {
   logWasteReminderServerDebug('sync started', {
     activeReminderRegistrationsCount: payload.activeReminderRegistrations?.length,
@@ -284,19 +493,37 @@ export const syncWasteReminderSettingsWithServer = async (
     mode: payload.activeReminderRegistrations ? 'flexible' : 'legacy'
   });
 
+  const coverageForType = (typeKey: string) =>
+    localCoverageUntil instanceof Date ? localCoverageUntil : localCoverageUntil?.[typeKey] ?? null;
+
   let errorOccurred = false;
   const resettedActiveTypes: SyncActiveTypes = {};
+  const acknowledgedIds = new Set<string | number>();
+  const acknowledgedActiveRegistrations = (resultPayload: WasteReminderServerSyncPayload) =>
+    activeServerRegistrations(resultPayload).flatMap(({ identity, storeId }) =>
+      storeId && acknowledgedIds.has(storeId) ? [{ identity, storeId }] : []
+    );
   const legacyReminderTime =
     payload.reminderTime instanceof Date ? payload.reminderTime : new Date(payload.reminderTime);
 
   if (payload.activeReminderRegistrations) {
     const syncResults = await Promise.all(
       payload.activeReminderRegistrations.map((registration) =>
-        syncFlexibleReminderRegistration(registration, payload.locationData, localCoverageUntil)
+        syncFlexibleReminderRegistration(
+          registration,
+          payload.locationData,
+          coverageForType(registration.typeKey),
+          mode
+        )
       )
     );
     const activeReminderRegistrations = syncResults.map(({ registration }) => registration);
     errorOccurred = syncResults.some((result) => result.errorOccurred);
+    for (const { errorOccurred, registration } of syncResults) {
+      if (!errorOccurred && registration.active && registration.storeId) {
+        acknowledgedIds.add(registration.storeId);
+      }
+    }
 
     activeReminderRegistrations.forEach((registration) => {
       const currentTypeState = resettedActiveTypes[registration.typeKey];
@@ -315,12 +542,11 @@ export const syncWasteReminderSettingsWithServer = async (
       }
     });
 
+    const serverSyncPayload = { ...payload, activeReminderRegistrations };
     return {
       activeTypes: resettedActiveTypes,
-      serverSyncPayload: {
-        ...payload,
-        activeReminderRegistrations
-      },
+      acknowledgedActiveRegistrations: acknowledgedActiveRegistrations(serverSyncPayload),
+      serverSyncPayload,
       success: !errorOccurred
     };
   }
@@ -331,7 +557,7 @@ export const syncWasteReminderSettingsWithServer = async (
       const storeId = payload.activeTypes[typeKey]?.storeId;
       const newIdToStore = (await updateWasteReminderSettings({
         isActive,
-        localCoverageUntil,
+        localCoverageUntil: coverageForType(typeKey),
         locationData: payload.locationData,
         onDayBefore: payload.onDayBefore,
         reminderTime: legacyReminderTime,
@@ -342,25 +568,28 @@ export const syncWasteReminderSettingsWithServer = async (
       resettedActiveTypes[typeKey] = { active: isActive };
 
       if (isActive && newIdToStore) {
-        resettedActiveTypes[typeKey].storeId = newIdToStore as string | number;
+        const acknowledgedId = newIdToStore as string | number;
+        resettedActiveTypes[typeKey].storeId = acknowledgedId;
+        acknowledgedIds.add(acknowledgedId);
       }
 
       if (isActive && !newIdToStore) {
+        resettedActiveTypes[typeKey].storeId = storeId;
         errorOccurred = true;
       }
 
       if (!isActive && storeId && newIdToStore !== true) {
+        resettedActiveTypes[typeKey].storeId = storeId;
         errorOccurred = true;
       }
     })
   );
 
+  const serverSyncPayload = { ...payload, activeTypes: resettedActiveTypes };
   return {
     activeTypes: resettedActiveTypes,
-    serverSyncPayload: {
-      ...payload,
-      activeTypes: resettedActiveTypes
-    },
+    acknowledgedActiveRegistrations: acknowledgedActiveRegistrations(serverSyncPayload),
+    serverSyncPayload,
     success: !errorOccurred
   };
 };
@@ -368,9 +597,10 @@ export const syncWasteReminderSettingsWithServer = async (
 const syncFlexibleReminderRegistration = async (
   registration: WasteReminderServerSyncActiveRegistration,
   locationData?: LocationData,
-  localCoverageUntil?: Date
+  localCoverageUntil?: Date | null,
+  mode?: WasteReminderLocalState['serverSyncMode']
 ) => {
-  if (registration.active && registration.storeId) {
+  if (mode !== 'coverage-only' && registration.active && registration.storeId) {
     const deletedOldRegistration = await deleteReminderSetting(registration.storeId);
 
     if (!deletedOldRegistration) {

@@ -14,6 +14,7 @@ import { useReadAloudScrollContentContainerStyle } from '../../ReadAloudAvailabi
 import {
   BoldText,
   Button,
+  EmptyMessage,
   HtmlView,
   ImageSection,
   LoadingContainer,
@@ -45,6 +46,7 @@ export const SueDetailScreen = ({ navigation, route }: StackScreenProps<any>) =>
   const { sueStatus = {} } = appDesignSystem;
   const { statuses } = sueStatus;
   const query = route.params?.query ?? QUERY_TYPES.SUE.REQUESTS_WITH_SERVICE_REQUEST_ID;
+  const isPublicReport = query === QUERY_TYPES.SUE.REQUESTS_WITH_SERVICE_REQUEST_ID;
   const queryVariables = route.params?.queryVariables ?? {};
   const scrollContentContainerStyle = useReadAloudScrollContentContainerStyle();
   const [refreshing, setRefreshing] = useState(false);
@@ -53,7 +55,7 @@ export const SueDetailScreen = ({ navigation, route }: StackScreenProps<any>) =>
   const { bottom: safeAreaBottom, top: safeAreaTop } = useSafeAreaInsets();
   const bottomTabBarHeight = useBottomTabBarHeight();
 
-  const { data, refetch, isLoading } = useQuery(
+  const { data, refetch, isLoading, isError, isFetching } = useQuery(
     [QUERY_TYPES.SUE.REQUESTS_WITH_SERVICE_REQUEST_ID, queryVariables?.id],
     () => getQuery(QUERY_TYPES.SUE.REQUESTS_WITH_SERVICE_REQUEST_ID)(queryVariables?.id)
   );
@@ -78,7 +80,18 @@ export const SueDetailScreen = ({ navigation, route }: StackScreenProps<any>) =>
     checkIfMyReport();
   }, [data, queryVariables, route.params]);
 
-  if (query === QUERY_TYPES.SUE.REQUESTS_WITH_SERVICE_REQUEST_ID && isLoading) {
+  const refresh = async () => {
+    if (!isConnected) return;
+
+    setRefreshing(true);
+    try {
+      await refetch();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  if (isPublicReport && isLoading) {
     return (
       <LoadingContainer>
         <ActivityIndicator color={colors.refreshControl} />
@@ -86,8 +99,26 @@ export const SueDetailScreen = ({ navigation, route }: StackScreenProps<any>) =>
     );
   }
 
-  const details =
-    query === QUERY_TYPES.SUE.REQUESTS_WITH_SERVICE_REQUEST_ID ? data : route.params?.details;
+  const details = isPublicReport ? data : route.params?.details;
+
+  if (!details) {
+    const canRetry = isPublicReport && isError;
+
+    return (
+      <EmptyMessage title={canRetry ? texts.sue.detailLoadFailed : texts.empty.content}>
+        {canRetry && (
+          <Wrapper>
+            <Button
+              disabled={!isConnected || isFetching}
+              onPress={refresh}
+              title={texts.sue.retryDetail}
+            />
+          </Wrapper>
+        )}
+      </EmptyMessage>
+    );
+  }
+
   const {
     address,
     description,
@@ -108,12 +139,6 @@ export const SueDetailScreen = ({ navigation, route }: StackScreenProps<any>) =>
       : typeof status === 'string'
       ? status
       : undefined;
-
-  const refresh = async () => {
-    setRefreshing(true);
-    isConnected && (await refetch());
-    setRefreshing(false);
-  };
 
   const mediaContents = (mediaUrl || []).map(
     ({ id, url, visible }: { id: string; url: string; visible: boolean }) => ({

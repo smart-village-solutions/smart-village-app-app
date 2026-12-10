@@ -10,10 +10,12 @@ import { RegularText, Wrapper } from '../components';
 import { createWasteSuggestionStyles } from '../components/waste/wasteInputStyles';
 import { device, namespace, secrets, staticRestSuffix } from '../config';
 import { graphqlFetchPolicy, openLink } from '../helpers';
+import type { WasteAddress } from '../helpers/wasteAddressHelper';
 import { NetworkContext } from '../NetworkProvider';
 import { getQuery, QUERY_TYPES } from '../queries';
 import { getLocationData } from '../screens';
 import { SettingsContext } from '../SettingsProvider';
+import { WasteMarkedDate } from '../types';
 
 import { useStaticContent } from './staticContent';
 import { useRefreshTime } from './TimeHooks';
@@ -150,35 +152,36 @@ export const useWasteUsedTypes = ({ streetData, typesData }) =>
 
 export const useWasteMarkedDates = ({ streetData, selectedTypes }) =>
   useMemo(() => {
-    const dates = {};
+    const dates: Record<string, WasteMarkedDate> = {};
     const wasteLocationTypes = streetData?.[QUERY_TYPES.WASTE_ADDRESSES]?.[0]?.wasteLocationTypes;
 
     if (wasteLocationTypes && selectedTypes) {
-      wasteLocationTypes.forEach((wasteLocationType) => {
+      wasteLocationTypes.forEach(({ wasteType, pickUpTimes }) => {
         // only add marked dates for known types
-        if (!selectedTypes[wasteLocationType.wasteType]) {
+        if (!selectedTypes[wasteType]) {
           return;
         }
 
-        const { color, selected_color: selectedColor } = selectedTypes[wasteLocationType.wasteType];
-        wasteLocationType?.pickUpTimes?.forEach((date) => {
+        const { color, selected_color: selectedColor } = selectedTypes[wasteType];
+        pickUpTimes?.forEach((date) => {
           const pickupDate = date?.pickupDate;
           if (!pickupDate) {
             return;
           }
 
-          const previousEntry = dates[pickupDate] ?? { marked: true, note: null, dots: [] };
-          const colorExists = previousEntry.dots.some((dot) => dot.color === color);
-          const nextDots = colorExists
-            ? previousEntry.dots
-            : [...previousEntry.dots, { color, selectedColor }];
-          const nextNote = previousEntry.note ?? (typeof date.note === 'string' ? date.note : null);
-
-          dates[pickupDate] = {
+          const day = (dates[pickupDate] ??= {
             marked: true,
-            note: nextNote,
-            dots: nextDots
-          };
+            dots: [],
+            notesByType: Object.create(null)
+          });
+          if (!day.dots.some((dot) => dot.color === color)) {
+            day.dots.push({ color, selectedColor });
+          }
+
+          const notes = (day.notesByType[wasteType] ??= []);
+          if (typeof date.note === 'string' && date.note && !notes.includes(date.note)) {
+            notes.push(date.note);
+          }
         });
       });
     }
@@ -241,6 +244,15 @@ export const useFilterCities = (isCityInputFocused: boolean) => {
   };
 };
 
+const normalizeWasteStreetSearch = (value: string) =>
+  value
+    .normalize('NFC')
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/ß/g, 'ss')
+    .replace(/str\.(?=$|[\s(),-])/g, 'strasse');
+
 export const useFilterStreets = (inputValueCity: string, isStreetInputFocused: boolean) => {
   const { globalSettings } = useContext(SettingsContext);
   const { settings = {} } = globalSettings;
@@ -259,13 +271,15 @@ export const useFilterStreets = (inputValueCity: string, isStreetInputFocused: b
       if (hasWasteAddressesTwoStep && inputValueCity === '') return [];
       if (isInputAutoFocus && currentInputValue === '' && !isStreetInputFocused) return [];
 
-      const streets = addressesData
-        ?.filter((address) => {
-          const street = getStreetString(address);
+      const normalizeSearch = hasWasteAddressesTwoStep
+        ? normalizeWasteStreetSearch
+        : (value: string) => value.toLowerCase();
+      const search = normalizeSearch(currentInputValue);
+      const streets = addressesData?.filter((address) => {
+        if (hasWasteAddressesTwoStep && address.city !== inputValueCity) return false;
 
-          return street?.toLowerCase().includes(currentInputValue.toLowerCase());
-        })
-        ?.filter((address) => (hasWasteAddressesTwoStep ? address.city === inputValueCity : true));
+        return normalizeSearch(getStreetString(address)).includes(search);
+      });
 
       if (isInputAutoFocus) {
         return streets || [];
@@ -273,7 +287,14 @@ export const useFilterStreets = (inputValueCity: string, isStreetInputFocused: b
 
       return streets?.slice(0, wasteAddressesStreetCount) || [];
     },
-    [getStreetString, inputValueCity, isStreetInputFocused]
+    [
+      getStreetString,
+      hasWasteAddressesTwoStep,
+      inputValueCity,
+      isInputAutoFocus,
+      isStreetInputFocused,
+      wasteAddressesStreetCount
+    ]
   );
 
   return {
@@ -281,7 +302,13 @@ export const useFilterStreets = (inputValueCity: string, isStreetInputFocused: b
   };
 };
 
-export const useRenderSuggestions = (selectionCallback?: (item: any) => void) => {
+type WasteAddressSelectionOptions = {
+  isAutoSelectedSingleOption?: boolean;
+};
+
+export const useRenderSuggestions = (
+  selectionCallback?: (item: WasteAddress, options?: WasteAddressSelectionOptions) => void
+) => {
   const styles = useThemeStyles(createWasteSuggestionStyles);
   const [inputValueCity, setInputValueCity] = useState('');
   const [inputValueCitySelected, setInputValueCitySelected] = useState(false);
@@ -308,6 +335,14 @@ export const useRenderSuggestions = (selectionCallback?: (item: any) => void) =>
     [setInputValue, setInputValueCity, setInputValueCitySelected, styles.divider, styles.row]
   );
 
+  const onSelectItem = useCallback(
+    (item: WasteAddress, options?: WasteAddressSelectionOptions) => {
+      setInputValue(getStreetString(item));
+      selectionCallback?.(item, options);
+    },
+    [getStreetString, selectionCallback]
+  );
+
   const renderSuggestion = useCallback(
     ({ item }) => {
       const streetString = getStreetString(item);
@@ -316,8 +351,7 @@ export const useRenderSuggestions = (selectionCallback?: (item: any) => void) =>
         <TouchableOpacity
           accessibilityLabel={streetString}
           onPress={() => {
-            setInputValue(streetString);
-            selectionCallback?.(item);
+            onSelectItem(item);
             Keyboard.dismiss();
           }}
         >
@@ -328,7 +362,7 @@ export const useRenderSuggestions = (selectionCallback?: (item: any) => void) =>
         </TouchableOpacity>
       );
     },
-    [getStreetString, selectionCallback, setInputValue, styles.divider, styles.row]
+    [getStreetString, onSelectItem, styles.divider, styles.row]
   );
 
   return {
@@ -338,6 +372,7 @@ export const useRenderSuggestions = (selectionCallback?: (item: any) => void) =>
     setInputValueCity,
     inputValueCitySelected,
     setInputValueCitySelected,
+    onSelectItem,
     renderSuggestionCities,
     renderSuggestion
   };

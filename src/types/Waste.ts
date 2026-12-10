@@ -43,3 +43,9 @@ export type WasteType = {
 export type WasteTypeData = {
   [key: string]: WasteType;
 };
+
+export type WasteMarkedDate = {
+  marked: boolean;
+  dots: { color: string; selectedColor: string }[];
+  notesByType: Record<string, string[]>;
+};

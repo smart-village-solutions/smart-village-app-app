@@ -29,7 +29,7 @@ export const getInAppPermission = async (): Promise<boolean> => {
 // Token refreshes and user permission changes must observe the same ordering.
 let pendingPushOperation = Promise.resolve();
 
-const enqueuePushOperation = <T>(operation: () => Promise<T>): Promise<T> => {
+export const enqueuePushOperation = <T>(operation: () => Promise<T>): Promise<T> => {
   const result = pendingPushOperation.then(operation);
 
   pendingPushOperation = result.then(
@@ -57,18 +57,21 @@ const applyInAppPermission = async (newValue: boolean) => {
     const successfullyHandled = await handleIncomingToken(token);
 
     if (successfullyHandled) {
-      if (!newValue) {
-        try {
-          await clearWasteReminderLocalNotifications();
-        } catch (error) {
-          console.warn(
-            'An error occurred while clearing local waste reminder notifications:',
-            error
-          );
+      try {
+        await addToStore(PushNotificationStorageKeys.IN_APP_PERMISSION, newValue);
+      } finally {
+        if (!newValue) {
+          try {
+            await clearWasteReminderLocalNotifications();
+          } catch (error) {
+            console.warn(
+              'An error occurred while clearing local waste reminder notifications:',
+              error
+            );
+          }
         }
       }
 
-      await addToStore(PushNotificationStorageKeys.IN_APP_PERMISSION, newValue);
       DeviceEventEmitter.emit(PUSH_NOTIFICATION_PERMISSION_CHANGED_EVENT, newValue);
     }
 

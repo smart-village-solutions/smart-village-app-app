@@ -13,6 +13,7 @@ import React, {
 } from 'react';
 import {
   Alert,
+  DeviceEventEmitter,
   FlatList,
   Modal,
   Platform,
@@ -75,9 +76,12 @@ import {
   showSystemPermissionMissingDialog,
   storeWasteReminderSettingsWithoutScheduling,
   syncWasteReminderSettingsWithServer,
+  WASTE_REMINDER_NOTIFICATION_INVENTORY_CHANGED_EVENT,
   WasteReminderRegistration,
+  WasteReminderCoverage,
   WasteReminderServerSyncPayload,
-  WasteReminderServerSyncRegistration
+  WasteReminderServerSyncRegistration,
+  withCurrentWasteReminderServerSync
 } from '../pushNotifications';
 import {
   WasteReminderSettingsByType,
@@ -227,7 +231,7 @@ export const WasteCollectionSettingsScreen = () => {
   const { globalSettings, setGlobalSettings } = useContext(SettingsContext);
   const { navigation: navigationType, settings = {}, waste = {} } = globalSettings;
   const { wasteAddresses = {} } = settings;
-  const { texts: wasteAddressesTexts = {} } = wasteAddresses;
+  const { streetInputInfoText, texts: wasteAddressesTexts = {} } = wasteAddresses;
   const wasteTexts = { ...texts.wasteCalendar, ...wasteAddressesTexts };
   const isInitial = waste.streetId === undefined;
   const [loadedStoredSettingsInitially, setLoadedStoredSettingsInitially] = useState(false);
@@ -323,25 +327,34 @@ export const WasteCollectionSettingsScreen = () => {
   const editStreet = useCallback(() => {
     navigation.popTo(ScreenName.WasteCollection, { editStreet: true });
   }, [navigation]);
-  const refreshScheduledWasteReminderCount = useCallback(async () => {
-    setScheduledWasteReminderCount(await getScheduledWasteReminderNotificationCount());
-  }, []);
-
   useFocusEffect(
     useCallback(() => {
       let isActive = true;
+      let latestCountRequest = 0;
+      const refreshScheduledWasteReminderCount = async () => {
+        const request = ++latestCountRequest;
+        const count = await getScheduledWasteReminderNotificationCount();
+        if (isActive && request === latestCountRequest) {
+          setScheduledWasteReminderCount(count);
+        }
+      };
 
       getInAppPermission().then((permission) => {
         if (isActive) {
           setIsInAppPushEnabled(permission);
         }
       });
+      const subscription = DeviceEventEmitter.addListener(
+        WASTE_REMINDER_NOTIFICATION_INVENTORY_CHANGED_EVENT,
+        refreshScheduledWasteReminderCount
+      );
       void refreshScheduledWasteReminderCount();
 
       return () => {
         isActive = false;
+        subscription.remove();
       };
-    }, [refreshScheduledWasteReminderCount])
+    }, [])
   );
 
   const applyInitialStoredSettingsFallback = useCallback(async () => {
@@ -504,42 +517,49 @@ export const WasteCollectionSettingsScreen = () => {
 
   const updateSettings = useCallback(
     async (
-      localCoverageUntil?: Date,
+      localCoverageUntil?: WasteReminderCoverage,
       reminderSyncRegistrations?: WasteReminderServerSyncRegistration[]
     ) => {
       if (!isInAppPushEnabled) {
         return;
       }
 
-      const {
-        activeTypes: resettedActiveTypes,
-        serverSyncPayload,
-        success
-      } = await syncWasteReminderSettingsWithServer(
-        {
-          activeReminderRegistrations: reminderSyncRegistrations,
-          activeTypes,
-          disruptionRegistrations: disruptionRegistrationsForSync,
-          locationData,
-          notificationSettings: pushReminderNotificationSettings,
-          onDayBefore,
-          reminderTime,
-          usedTypeKeys
-        },
-        localCoverageUntil
+      const payload = {
+        activeReminderRegistrations: reminderSyncRegistrations,
+        activeTypes,
+        disruptionRegistrations: disruptionRegistrationsForSync,
+        locationData,
+        notificationSettings: pushReminderNotificationSettings,
+        onDayBefore,
+        reminderTime,
+        usedTypeKeys
+      };
+      const ownerKey = (await readWasteReminderLocalState())?.ownerKey;
+      await withCurrentWasteReminderServerSync(
+        { payload, ownerKey, coverage: localCoverageUntil },
+        async (mode, currentPayload = payload) => {
+          const result = await syncWasteReminderSettingsWithServer(
+            currentPayload,
+            localCoverageUntil,
+            mode
+          );
+          const { activeTypes: resettedActiveTypes, serverSyncPayload, success } = result;
+
+          if (!_isEmpty(resettedActiveTypes)) {
+            dispatch({
+              type: WasteSettingsActions.resetActiveTypes,
+              payload: resettedActiveTypes
+            });
+          }
+
+          if (success) {
+            await markWasteReminderServerSyncSynced(serverSyncPayload, currentPayload, ownerKey, {
+              value: localCoverageUntil
+            });
+          }
+          return result;
+        }
       );
-
-      // Keep the local truth even if server fallback sync is pending due to offline/errors.
-      if (!_isEmpty(resettedActiveTypes)) {
-        dispatch({
-          type: WasteSettingsActions.resetActiveTypes,
-          payload: resettedActiveTypes
-        });
-      }
-
-      if (success) {
-        await markWasteReminderServerSyncSynced(serverSyncPayload);
-      }
     },
     [
       usedTypeKeys,
@@ -603,10 +623,12 @@ export const WasteCollectionSettingsScreen = () => {
       wasteLocationTypes: streetData?.wasteAddresses?.[0]?.wasteLocationTypes
     });
 
-    await scheduleWasteReminderNotifications({
+    const scheduling = await scheduleWasteReminderNotifications({
+      hasInAppPermission: getInAppPermission,
       hasMoreReminders: schedule.hasMoreReminders,
       localCoverageUntil: schedule.localCoverageUntil,
       reminders: schedule.reminders,
+      scheduleReason: schedule.reason,
       serverSyncPayload: {
         activeReminderRegistrations: reminderSyncRegistrations,
         activeTypes,
@@ -622,10 +644,13 @@ export const WasteCollectionSettingsScreen = () => {
     });
     setScheduledWasteReminderCount(await getScheduledWasteReminderNotificationCount());
 
-    return {
-      reminderSyncRegistrations,
-      localCoverageUntil: schedule.localCoverageUntil
-    };
+    if (scheduling?.status === 'scheduled') {
+      return { reminderSyncRegistrations, localCoverageUntil: schedule.localCoverageUntil };
+    }
+
+    const localCoverageUntil =
+      scheduling && 'localCoverageUntil' in scheduling ? scheduling.localCoverageUntil : undefined;
+    return { reminderSyncRegistrations, localCoverageUntil };
   }, [
     activeTypes,
     locationData,
@@ -711,8 +736,28 @@ export const WasteCollectionSettingsScreen = () => {
       setGlobalSettings(nextGlobalSettings);
       await storeWasteReminderSettingsWithoutScheduling(payload);
       if (isInAppPushEnabled) {
-        const result = await syncWasteReminderSettingsWithServer(payload);
-        if (result.success) await markWasteReminderServerSyncSynced(result.serverSyncPayload);
+        const ownerKey = (await readWasteReminderLocalState())?.ownerKey;
+        await withCurrentWasteReminderServerSync(
+          { payload, ownerKey },
+          async (mode, currentPayload = payload) => {
+            const result = await syncWasteReminderSettingsWithServer(
+              currentPayload,
+              undefined,
+              mode
+            );
+            if (result.success) {
+              await markWasteReminderServerSyncSynced(
+                result.serverSyncPayload,
+                currentPayload,
+                ownerKey,
+                {
+                  value: undefined
+                }
+              );
+            }
+            return result;
+          }
+        );
       }
       navigation.goBack();
     } catch (error) {
@@ -959,6 +1004,12 @@ export const WasteCollectionSettingsScreen = () => {
         setShowDatePicker={setShowDatePicker}
         showDatePicker={showDatePicker}
         showNotificationSettings={showNotificationSettings}
+        autoSelectedStreetHint={
+          routeParams?.isAutoSelectedSingleOption &&
+          selectedStreetId === routeParams.currentSelectedStreetId
+            ? streetInputInfoText
+            : undefined
+        }
         streetName={streetName}
         styles={styles}
         tooltipRef={tooltipRef}
@@ -1051,6 +1102,7 @@ type SelectedStreetSettingsContentProps = {
   setShowDatePicker: React.Dispatch<React.SetStateAction<boolean>>;
   showDatePicker: boolean;
   showNotificationSettings: boolean;
+  autoSelectedStreetHint?: string;
   streetName?: string;
   styles: ReturnType<typeof createStyles>;
   tooltipRef: React.MutableRefObject<TooltipRef | null>;
@@ -1094,6 +1146,7 @@ const SelectedStreetSettingsContent = ({
   setShowDatePicker,
   showDatePicker,
   showNotificationSettings,
+  autoSelectedStreetHint,
   streetName,
   styles,
   tooltipRef,
@@ -1116,6 +1169,11 @@ const SelectedStreetSettingsContent = ({
       }
     >
       {!!locationData && <WasteHeader locationData={locationData} onPress={onEditStreet} />}
+      {!!locationData && !!autoSelectedStreetHint && (
+        <Wrapper>
+          <RegularText small>{autoSelectedStreetHint}</RegularText>
+        </Wrapper>
+      )}
       {!!usedTypeKeys?.length && !!usedTypes && !_isEmpty(typeSettings) && (
         <WasteTypeSelectionList
           onToggleTypeSetting={onToggleTypeSetting}
