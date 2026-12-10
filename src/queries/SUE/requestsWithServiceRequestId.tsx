@@ -10,6 +10,9 @@ export const requestsWithServiceRequestId = async (serviceRequestId: number) => 
 
   const result = await fetch(sueRequestsUrlWithServiceId, sueFetchObj);
 
+  // A missing report replaces any previously cached public detail.
+  if (result.status === 404) return null;
+
   if (!result.ok || result.status === 204) {
     throw new Error(`SUE report lookup failed with HTTP ${result.status}`);
   }

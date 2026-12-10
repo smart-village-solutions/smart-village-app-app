@@ -10,7 +10,7 @@ import { SafeAreaViewFlex } from './SafeAreaViewFlex';
 import { RegularText } from './Text';
 import { Wrapper } from './Wrapper';
 
-export const EmptyMessage = ({ title, showIcon = true }) => {
+export const EmptyMessage = ({ title, showIcon = true, children }) => {
   const { colors } = useTheme();
 
   return (
@@ -25,6 +25,7 @@ export const EmptyMessage = ({ title, showIcon = true }) => {
         <RegularText placeholder small center>
           {title}
         </RegularText>
+        {children}
       </Wrapper>
     </SafeAreaViewFlex>
   );
@@ -39,5 +40,6 @@ const styles = StyleSheet.create({
 
 EmptyMessage.propTypes = {
   title: PropTypes.string.isRequired,
-  showIcon: PropTypes.bool
+  showIcon: PropTypes.bool,
+  children: PropTypes.node
 };

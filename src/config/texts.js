@@ -1709,6 +1709,8 @@ export const texts = {
       status: 'Status'
     },
     location: 'Ort',
+    detailLoadFailed: 'Die Meldung konnte nicht geladen werden.',
+    retryDetail: 'Erneut versuchen',
     myReports: 'Meine Meldungen',
     report: {
       addImage: 'Bilder hinzufügen',

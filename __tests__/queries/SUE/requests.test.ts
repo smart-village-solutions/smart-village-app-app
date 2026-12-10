@@ -1,4 +1,5 @@
 import { File } from 'expo-file-system';
+import { QueryClient } from 'react-query';
 
 import { SUE_STATUS_SOURCE } from '../../../src/config';
 import { addToStore, fetchSueEndpoints, readFromStore } from '../../../src/helpers';
@@ -31,6 +32,33 @@ it.each([204, 503])('rejects a report detail lookup with HTTP %s', async (status
     await expect(requestsWithServiceRequestId(123)).rejects.toThrow(`HTTP ${status}`);
   } finally {
     fetchSpy.mockRestore();
+  }
+});
+
+it('keeps cached public details on a 503 and replaces them with null on a 404', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const key = ['requestsWithServiceRequestId', 123];
+  const lookup = () => client.fetchQuery(key, () => requestsWithServiceRequestId(123));
+  jest.mocked(fetchSueEndpoints).mockResolvedValue({
+    sueRequestsUrlWithServiceId: 'https://example.test/sue/requests/123'
+  } as Awaited<ReturnType<typeof fetchSueEndpoints>>);
+  const fetchSpy = jest
+    .spyOn(global, 'fetch')
+    .mockResolvedValueOnce(new Response('{"service_request_id":123,"title":"Testmeldung"}'))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(new Response(null, { status: 404 }));
+  const logger = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+  try {
+    const publicReport = await lookup();
+    await expect(lookup()).rejects.toThrow('HTTP 503');
+    expect(client.getQueryData(key)).toBe(publicReport);
+    await expect(lookup()).resolves.toBeNull();
+    expect(client.getQueryData(key)).toBeNull();
+  } finally {
+    client.clear();
+    fetchSpy.mockRestore();
+    logger.mockRestore();
   }
 });
 
