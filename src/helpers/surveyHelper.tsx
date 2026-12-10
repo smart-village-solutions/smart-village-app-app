@@ -77,21 +77,39 @@ const surveyTime = new Intl.DateTimeFormat('sv-SE', {
   hourCycle: 'h23'
 });
 
-const getDateAvailability = (date: NonNullable<Survey['date']>, now: Date) => {
-  const { dateStart, dateEnd, timeStart, timeEnd } = date;
+// Studio sends exact instants with an offset. FixedDate retains date-only and minute support.
+const readStudioInstant = (value?: string | null) => {
+  if (typeof value !== 'string' || !/T.*(?:Z|[+-]\d{2}:\d{2})$/.test(value)) return;
+  const instant = Date.parse(value);
+  return Number.isFinite(instant) ? instant : undefined;
+};
+
+const getDateAvailability = (survey: Survey, now: Date) => {
+  const { dateStart, dateEnd, timeStart, timeEnd } = survey.date ?? {};
+  const studio = survey.submissionBased ? survey.payload : undefined;
+  const start = readStudioInstant(studio?.startAt);
+  const end = readStudioInstant(studio?.endAt);
   const local = Object.fromEntries(
     surveyTime.formatToParts(now).map(({ type, value }) => [type, value])
   );
   const timestamp = `${local.year}-${local.month}-${local.day} ${local.hour}:${local.minute}`;
-  if (dateStart && timestamp < `${dateStart} ${timeStart || '00:00'}`) return 'inactive';
-  if (dateEnd && timestamp >= `${dateEnd} ${timeEnd || '24:00'}`) return 'ended';
+  const scheduled =
+    start === undefined
+      ? dateStart && timestamp < `${dateStart} ${timeStart || '00:00'}`
+      : now.getTime() < start;
+  const ended =
+    end === undefined
+      ? dateEnd && timestamp >= `${dateEnd} ${timeEnd || '24:00'}`
+      : now.getTime() > end;
+  if (scheduled) return 'inactive';
+  if (ended) return 'ended';
   return 'ongoing';
 };
 
 export const getSurveyAvailability = (survey: Survey, now = new Date()) => {
   if (survey.status === 'ARCHIVED' || survey.status === 'ENDED') return 'ended';
   if (survey.status && survey.status !== 'ACTIVE') return 'inactive';
-  return survey.date ? getDateAvailability(survey.date, now) : 'ongoing';
+  return getDateAvailability(survey, now);
 };
 
 export const getSurveyResults = (survey: Survey, receiptResults?: Survey['results']) => {

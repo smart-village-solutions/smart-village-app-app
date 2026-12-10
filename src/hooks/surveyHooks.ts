@@ -28,17 +28,17 @@ type VoteCapabilities = { legacyRetry?: boolean; studioRevision?: boolean; loadi
 const hasField = (fields: Named[] | undefined, name: string) =>
   !!fields?.some((field) => field.name === name);
 
-const useVoteCapabilities = (skip: boolean): VoteCapabilities => {
-  const { data, loading, error } = useQuery<{
+const useVoteCapabilities = (skip: boolean) => {
+  const { data, loading, error, refetch } = useQuery<{
     input?: { inputFields: Named[] };
     payload?: { fields: Named[] };
     __schema?: { mutationType?: { fields: Array<Named & { args: Named[] }> } };
   }>(SURVEY_VOTE_CAPABILITIES, { skip, fetchPolicy: 'network-only' });
-  if (loading || error) return { loading };
-
-  return {
+  const mutations = data?.__schema?.mutationType?.fields;
+  const capabilities: VoteCapabilities = {
+    loading: !skip && (loading || !!error || !mutations),
     legacyRetry: hasField(
-      data?.__schema?.mutationType?.fields.find(({ name }) => name === 'votesForSurvey')?.args,
+      mutations?.find(({ name }) => name === 'votesForSurvey')?.args,
       'requestId'
     ),
     studioRevision:
@@ -47,6 +47,7 @@ const useVoteCapabilities = (skip: boolean): VoteCapabilities => {
       hasField(data?.payload?.fields, 'answerRevision') &&
       hasField(data?.payload?.fields, 'selectedOptionIds')
   };
+  return { capabilities, refetchCapabilities: refetch };
 };
 
 export const useSurvey = (id?: string) => {
@@ -69,8 +70,11 @@ export const useSurvey = (id?: string) => {
   });
 
   const { data, refetch } = legacyOnly ? legacy : current;
-  const capabilities = useVoteCapabilities(!id || legacyOnly);
-  const refresh = useCallback(() => refetch().catch(() => undefined), [refetch]);
+  const skipCapabilities = !id || legacyOnly;
+  const { capabilities, refetchCapabilities } = useVoteCapabilities(skipCapabilities);
+  const refresh = useCallback(async () => {
+    await Promise.allSettled([refetch(), skipCapabilities ? undefined : refetchCapabilities()]);
+  }, [refetch, refetchCapabilities, skipCapabilities]);
 
   const survey = data?.surveys?.find((item) => item?.id === id);
 

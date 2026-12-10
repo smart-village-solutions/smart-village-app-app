@@ -7,7 +7,7 @@ import { useApolloClient, useQuery } from 'react-apollo';
 import { Alert } from 'react-native';
 
 import { texts } from '../../src/config/texts';
-import { getSurveyResults } from '../../src/helpers/surveyHelper';
+import { getSurveyAvailability, getSurveyResults } from '../../src/helpers/surveyHelper';
 import { useAnswerSelection, useSurvey } from '../../src/hooks/surveyHooks';
 import {
   DETAILED_SURVEY,
@@ -577,7 +577,11 @@ it('checks the exact server input, response and Legacy argument before enabling 
       } as ReturnType<typeof useQuery>)
   );
   const { result } = renderHook(() => useSurvey(studio.id));
-  expect(result.current.capabilities).toEqual({ legacyRetry: true, studioRevision: true });
+  expect(result.current.capabilities).toMatchObject({
+    legacyRetry: true,
+    studioRevision: true,
+    loading: false
+  });
 });
 
 it.each([studio, legacy])(
@@ -620,3 +624,58 @@ it.each([studio, legacy])(
     expect(JSON.stringify(cache.extract())).toBe(before);
   }
 );
+
+it('waits for a successful schema check and retries it on refresh', async () => {
+  const refetchDetail = jest.fn().mockResolvedValue(undefined);
+  const refetchCapabilities = jest.fn().mockResolvedValue(undefined);
+  let failed = true;
+  jest.mocked(useQuery).mockImplementation((query) => {
+    const response =
+      query === SURVEY_VOTE_CAPABILITIES
+        ? {
+            error: failed ? { networkError: new Error('offline') } : undefined,
+            data: failed
+              ? undefined
+              : {
+                  __schema: { mutationType: { fields: [{ name: 'votesForSurvey', args: [] }] } }
+                },
+            refetch: refetchCapabilities
+          }
+        : { data: { surveys: [studio] }, refetch: refetchDetail };
+    return response as unknown as ReturnType<typeof useQuery>;
+  });
+
+  const view = renderHook(() => {
+    const { capabilities, refetch: refresh } = useSurvey(studio.id);
+    return { ...useAnswerSelection(studio, false, refresh, capabilities), refresh };
+  });
+  await act(async () => undefined);
+  act(() => view.result.current.setSelection(['A']));
+  await act(() => view.result.current.submitSelection());
+  expect(view.result.current.canSelect).toBe(false);
+  expect(mutate).not.toHaveBeenCalled();
+
+  await act(() => view.result.current.refresh());
+  expect(refetchDetail).toHaveBeenCalledTimes(1);
+  expect(refetchCapabilities).toHaveBeenCalledTimes(1);
+  failed = false;
+  await act(async () => view.rerender(undefined));
+
+  expect(view.result.current.canSelect).toBe(true);
+  mutate.mockResolvedValueOnce({ data: { submitSurvey: { success: true, accepted: true } } });
+  act(() => view.result.current.setSelection(['A']));
+  await act(() => view.result.current.submitSelection());
+  expect(mutate).toHaveBeenCalledWith(expect.objectContaining({ mutation: SUBMIT_SURVEY }));
+});
+
+it('keeps Studio voting open until the exact deadline including seconds', () => {
+  const survey: Survey = {
+    ...studio,
+    status: 'ACTIVE',
+    date: { dateStart: null, dateEnd: '2026-12-10', timeEnd: '18:30' },
+    payload: { startAt: '2026-12-10T18:00:15+01:00', endAt: '2026-12-10T18:30:45+01:00' }
+  };
+  expect(getSurveyAvailability(survey, new Date('2026-12-10T17:00:14Z'))).toBe('inactive');
+  expect(getSurveyAvailability(survey, new Date('2026-12-10T17:30:45Z'))).toBe('ongoing');
+  expect(getSurveyAvailability(survey, new Date('2026-12-10T17:30:46Z'))).toBe('ended');
+});
