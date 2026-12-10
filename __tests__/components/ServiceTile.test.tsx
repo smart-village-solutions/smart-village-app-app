@@ -40,7 +40,10 @@ import { ServiceBox } from '../../src/components/ServiceBox';
 import { ServiceTile } from '../../src/components/screens/ServiceTile';
 import { BoldText } from '../../src/components/Text';
 
-const tile = (tileSizeFactor = 1, tileStyle = { backgroundColor: '#63C3EF', borderRadius: 8 }) => (
+const tile = (
+  tileSizeFactor = 1,
+  tileStyle: Record<string, unknown> = { backgroundColor: '#63C3EF', borderRadius: 8 }
+) => (
   <ServiceTile
     draggableId="wohnen"
     item={{ tile: 'https://example.com/wohnen.png', accessibilityLabel: 'Wohnen' } as never}
@@ -62,7 +65,7 @@ describe('image tile sizing', () => {
   it('allows titled artwork cells to grow in viewing mode', () => {
     const element = tile();
     const labelledTile = React.cloneElement(element, {
-      item: { ...element.props.item, title: 'Buten un Binnen', style: { numberOfLines: 2 } }
+      item: { ...element.props.item, title: 'Community services', style: { numberOfLines: 2 } }
     });
     const tree = render(labelledTile);
     layout(tree, 120);
@@ -75,6 +78,48 @@ describe('image tile sizing', () => {
 
     tree.rerender(React.cloneElement(labelledTile, { isEditMode: true }));
     expect(tree.UNSAFE_getByType(ServiceBox).props.fitContent).toBe(false);
+  });
+
+  it('uses the configured width-to-height ratio for the image and its cell on resize', () => {
+    const tree = render(tile(0.8, { aspectRatio: 1.5, borderRadius: 8 }));
+    for (const width of [120, 180]) {
+      layout(tree, width);
+      const image = imageSize(tree);
+      expect(StyleSheet.flatten(tree.UNSAFE_getByType(ServiceBox).props.style).aspectRatio).toBe(
+        1.5
+      );
+      expect(image.width).toBeCloseTo((width - 2) * 0.8);
+      expect(image.height).toBeCloseTo(image.width / 1.5);
+    }
+  });
+
+  it.each([
+    { aspectRatio: 0 },
+    { aspectRatio: -1 },
+    { aspectRatio: '1.5' },
+    { aspectRatio: 1.5, isEditMode: true },
+    { aspectRatio: 1.5, item: { tile: 'tile.png', title: 'Services' } }
+  ])(
+    'keeps square cells for invalid ratios, edit mode and labelled artwork',
+    ({ aspectRatio, ...props }) => {
+      const tree = render(React.cloneElement(tile(1, { aspectRatio }), props));
+      expect(StyleSheet.flatten(tree.UNSAFE_getByType(ServiceBox).props.style).aspectRatio).toBe(
+        props.item ? undefined : 1
+      );
+      expect(imageSize(tree).height).toBe(imageSize(tree).width);
+    }
+  );
+
+  it('uses an item tile style in place of the global style', () => {
+    const withItemStyle = (tileStyle: Record<string, unknown>) => {
+      const element = tile(1, { aspectRatio: 1.4375 });
+      return React.cloneElement(element, { item: { ...element.props.item, style: { tileStyle } } });
+    };
+    const tree = render(withItemStyle({ aspectRatio: 2 }));
+    layout(tree, 120);
+    expect(imageSize(tree).height).toBe(imageSize(tree).width / 2);
+    tree.rerender(withItemStyle({ backgroundColor: '#fff' }));
+    expect(imageSize(tree).height).toBe(imageSize(tree).width);
   });
 
   it('keeps the same inset in full and incomplete rows and after resizing', () => {
@@ -100,7 +145,7 @@ describe('image tile sizing', () => {
   });
 
   it('preserves the default layout for image tiles without a configured background', () => {
-    const tree = render(tile(1, {} as never));
+    const tree = render(tile(1, {}));
     expect(tree.UNSAFE_getByType(TouchableOpacity).props.onLayout).toBeInstanceOf(Function);
     expect(tree.UNSAFE_getByType(TouchableOpacity).props.disabled).toBe(true);
     expect(imageSize(tree).width).toBe(0);

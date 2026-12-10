@@ -50,6 +50,10 @@ export const resolveServiceTileColumns = (
     : fallback;
 };
 
+// Ratio-only configurations use the same column widths and padding as unstyled tiles.
+export const hasServiceTileBoxStyle = (style?: Record<string, unknown> | null) =>
+  Object.keys(style ?? {}).some((key) => key !== 'aspectRatio');
+
 // Pack mixed column overrides by their share of a row, preserving the configured order.
 export const groupServiceTileRows = <
   T extends {
@@ -67,7 +71,7 @@ export const groupServiceTileRows = <
   for (const tile of tiles) {
     const columns = resolveServiceTileColumns(tile.numberOfTiles, orientation, fallback);
     const hasTileStyle =
-      !!Object.keys(tileStyle).length || !!Object.keys(tile.style?.tileStyle ?? {}).length;
+      hasServiceTileBoxStyle(tileStyle) || hasServiceTileBoxStyle(tile.style?.tileStyle);
     // Unstyled icons are narrower (1 / (columns + 1)). Fractional overrides tune their
     // size without reducing the intended row count; integer defaults retain their count.
     const rowColumns = tile.tile || hasTileStyle ? columns : Math.ceil(columns);
