@@ -297,6 +297,25 @@ See [Legacy app color migration](./theme-color-migration.md),
 [Accessibility Settings](./accessibility-settings.md), and
 [App design system dark-mode overrides](./APP_DESIGN_SYSTEM_DARK_MODE.md).
 
+Set the layout overrides in the versioned `globalSettings` StaticContent JSON on Main-Server:
+
+```json
+{
+  "settings": {
+    "compactHomeWidgets": true,
+    "titleFontFamily": "bold",
+    "iconDefaults": { "size": 26, "strokeWidth": 1.75 }
+  }
+}
+```
+
+Omitted settings use the matching `expo.extra` values, then the shared defaults. Each
+`iconDefaults` field falls back independently. A size or stroke width passed to a named icon takes
+precedence. Choose a title font family available in the app's font configuration.
+
+Set `compactHomeWidgets` to `false` to use the responsive layout even if the bundled default is
+compact. The responsive layout also applies with enlarged system or app text.
+
 #### Navigation and route names
 
 - New BUS navigation uses `BusIndex`, `BusCategory`, and `BusDetail`.
@@ -309,14 +328,16 @@ See [Legacy app color migration](./theme-color-migration.md),
 - The `Detail` screen now resolves bookmark and share actions internally by content type. Restoring
   old tenant-specific header options may render duplicate actions.
 - Configure tab colors and icon fill behavior through the dark-mode-aware `tabNavigation` static
-  content.
+  content. An optional bundled `expo.extra.tabNavigation` with the same JSON shape preserves a
+  tenant's tab layout when the server has no usable tab configuration.
 - Dynamic tabs and service tiles may set `iconSet` to force one supported icon family. Preserve
   tenant icon names and overrides together; an unresolved name renders a question-mark fallback.
 - Dynamic `tabNavigation` entries may also use `svg`/`activeSvg` or `icon`/`activeIcon`, with
   optional `themeImages.light/dark` raster variants. Verify those assets and their focus states;
   see [Tab Navigation Icons](./TAB_NAVIGATION_ICONS.md).
-- Shared regular headers now show global search by default, except on the Search screen. Review
-  tenant-specific header overrides for duplicate search actions and available space.
+- Shared regular headers show the search action when `settings.search` is configured, except on
+  the Search screen. Move any legacy top-level `search` configuration to `settings.search` in
+  the v5 record. Review tenant headers for duplicate search actions and available space.
 - `getScreenOptions` can expose profile login/logout through `withProfile`, but the reviewed default
   stack does not currently enable it. Enabling the header action therefore requires an explicit
   navigation-code decision in addition to `settings.profile`.
@@ -359,7 +380,7 @@ Example skeleton for newly introduced settings:
       "apiKey": "<publishable-client-key>",
       "areaId": "<political-area-id>",
       "federalState": "BB",
-      "initialFilter": ["LIFE_SITUATIONS", "SEARCH", "ATOZ"],
+      "initialFilter": ["lifeSituations", "search", "aToZ"],
       "lifeSituationsRootSearchWord": "Lebenslagen für Bürgerinnen und Bürger"
     },
     "accessibility": {
@@ -505,7 +526,7 @@ New configuration:
       "apiKey": "<publishable-client-key>",
       "areaId": "...",
       "federalState": "BB",
-      "initialFilter": ["LIFE_SITUATIONS", "SEARCH", "ATOZ"]
+      "initialFilter": ["lifeSituations", "search", "aToZ"]
     }
   }
 }

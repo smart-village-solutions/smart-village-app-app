@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useContext } from 'react';
 import { StyleSheet } from 'react-native';
 
 import { consts, IconProps, IconUrl, normalize } from '../../config';
+import { useTheme } from '../../hooks/useTheme';
 import { Image } from '../Image';
 import { BoldText } from '../Text';
 import { WrapperRow } from '../Wrapper';
@@ -9,6 +10,7 @@ import { normalizeStyleValues } from '../../helpers';
 
 import { WidgetContent } from './WidgetContent';
 import { WidgetContainer } from './WidgetContainer';
+import { WidgetLayoutContext } from './WidgetLayoutContext';
 
 const WIDGET_ICON_SIZE = 24;
 
@@ -43,10 +45,18 @@ type WidgetIconStyle = {
 };
 
 const WidgetVisual = ({ Icon, count, iconStyle, image, svg }: WidgetVisualProps) => {
+  const { mode } = useContext(WidgetLayoutContext);
+  const { colors } = useTheme();
+  const isCompact = mode === 'compact';
   const { color, fillColor, strokeColor, strokeWidth } = (iconStyle || {}) as WidgetIconStyle;
-  const themedIconProps = { color, fillColor, strokeColor, strokeWidth };
+  const themedIconProps = {
+    color: color ?? (isCompact ? colors.textMuted : undefined),
+    fillColor,
+    strokeColor,
+    strokeWidth
+  };
   const visualStyle = [!!count?.toString() && styles.iconWithCount, iconStyle];
-  const iconSize = normalize(WIDGET_ICON_SIZE);
+  const iconSize = isCompact ? undefined : normalize(WIDGET_ICON_SIZE);
 
   return (
     <WrapperRow center style={styles.visual}>
@@ -70,7 +80,7 @@ const WidgetVisual = ({ Icon, count, iconStyle, image, svg }: WidgetVisualProps)
         <Icon size={iconSize} style={visualStyle} {...themedIconProps} />
       )}
       {count !== undefined && (
-        <BoldText primary big style={styles.count}>
+        <BoldText primary={!isCompact} lighter={isCompact} big style={styles.count}>
           {count}
         </BoldText>
       )}

@@ -2,6 +2,8 @@ import { fireEvent, render } from '@testing-library/react-native';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+jest.mock('../../app.json', () => ({ expo: { extra: {} } }));
+
 const mockUseWindowDimensions = jest.fn(() => ({
   fontScale: 1,
   height: 800,
@@ -14,8 +16,10 @@ jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   default: mockUseWindowDimensions
 }));
 
+const mockUseSafeAreaInsets = jest.fn(() => ({ bottom: 0, left: 0, right: 0, top: 0 }));
+
 jest.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ bottom: 0, left: 0, right: 0, top: 0 })
+  useSafeAreaInsets: () => mockUseSafeAreaInsets()
 }));
 
 jest.mock('../../src/AccessibilityProvider', () => {
@@ -72,15 +76,17 @@ jest.mock('../../src/components/widgets/WeatherWidget', () => ({
 jest.mock('../../src/components/widgets/WebWidget', () => ({
   WebWidget: () => <MockMeasuredWidget name="web" />
 }));
+import appJson from '../../app.json';
 import { AccessibilityContext } from '../../src/AccessibilityProvider';
 import { SettingsContext } from '../../src/SettingsProvider';
 import { Widgets } from '../../src/components/widgets/Widgets';
 import { WidgetLayoutContext } from '../../src/components/widgets/WidgetLayoutContext';
 
 function MockMeasuredWidget({ name }: { name: string }) {
-  const { onLabelWidth } = React.useContext(WidgetLayoutContext);
+  const { mode, onLabelWidth } = React.useContext(WidgetLayoutContext);
   return (
     <Text
+      accessibilityHint={mode}
       testID={`${name}-label`}
       onTextLayout={() => onLabelWidth?.(name === 'survey' ? 112 : 64)}
     >
@@ -89,12 +95,13 @@ function MockMeasuredWidget({ name }: { name: string }) {
   );
 }
 
-const configuredWidgets = (enabled: unknown, count = 4) => (
+const configuredWidgets = (enabled: unknown, count = 4, compactHomeWidgets?: boolean) => (
   <SettingsContext.Provider
     value={
       {
         globalSettings: {
           settings: {
+            compactHomeWidgets,
             accessibility: {
               enabledFeatures: { balanceWidgetRows: enabled }
             }
@@ -121,6 +128,70 @@ const getItemViewsByWidth = (views: ReturnType<typeof render>, width: string) =>
     .filter((view) => StyleSheet.flatten(view.props.style)?.width === width);
 
 describe('Widgets responsive layout', () => {
+  beforeEach(() => {
+    delete (appJson.expo.extra as Record<string, unknown>).compactHomeWidgets;
+    mockUseSafeAreaInsets.mockReset();
+    mockUseSafeAreaInsets.mockReturnValue({ bottom: 0, left: 0, right: 0, top: 0 });
+  });
+
+  it('preserves the configured compact row at standard text size and adapts at larger sizes', () => {
+    (appJson.expo.extra as Record<string, unknown>).compactHomeWidgets = true;
+    const content = (scale: number) => (
+      <AccessibilityContext.Provider value={{ textScaleMultiplier: scale } as never}>
+        {configuredWidgets(false, 6)}
+      </AccessibilityContext.Provider>
+    );
+    const tree = render(content(1));
+
+    expect(tree.getAllByA11yHint('compact')).toHaveLength(6);
+    const compactRow = tree
+      .UNSAFE_getAllByType(View)
+      .find((view) => StyleSheet.flatten(view.props.style)?.justifyContent === 'space-around');
+    expect(StyleSheet.flatten(compactRow?.props.style)?.paddingVertical).toBe(12);
+
+    tree.rerender(content(1.3));
+
+    expect(tree.getAllByA11yHint('grid')).toHaveLength(6);
+    expect(tree.queryAllByA11yHint('compact')).toHaveLength(0);
+  });
+
+  it('keeps compact widgets inside both horizontal safe area insets', () => {
+    mockUseSafeAreaInsets.mockReturnValue({ bottom: 0, left: 47, right: 21, top: 0 });
+    const tree = render(configuredWidgets(false, 6, true));
+    const getCompactRowStyle = () => {
+      const row = tree
+        .UNSAFE_getAllByType(View)
+        .find((view) => StyleSheet.flatten(view.props.style)?.justifyContent === 'space-around');
+      return StyleSheet.flatten(row?.props.style);
+    };
+
+    expect(getCompactRowStyle()).toMatchObject({ paddingLeft: 47, paddingRight: 21 });
+
+    mockUseSafeAreaInsets.mockReturnValue({ bottom: 0, left: 21, right: 47, top: 0 });
+    tree.rerender(configuredWidgets(false, 6, true));
+
+    expect(getCompactRowStyle()).toMatchObject({ paddingLeft: 21, paddingRight: 47 });
+  });
+
+  it('updates the compact layout when global settings change and honors an explicit false', () => {
+    (appJson.expo.extra as Record<string, unknown>).compactHomeWidgets = true;
+    const tree = render(configuredWidgets(false, 4, false));
+
+    expect(tree.getAllByA11yHint('grid')).toHaveLength(4);
+    tree.rerender(configuredWidgets(false, 4, true));
+    expect(tree.getAllByA11yHint('compact')).toHaveLength(4);
+  });
+
+  it('uses the responsive layout for large text even when global settings enable compact mode', () => {
+    const tree = render(
+      <AccessibilityContext.Provider value={{ textScaleMultiplier: 1.3 } as never}>
+        {configuredWidgets(false, 4, true)}
+      </AccessibilityContext.Provider>
+    );
+
+    expect(tree.getAllByA11yHint('grid')).toHaveLength(4);
+  });
+
   it('reduces columns when a measured title needs more room and adapts to container resizing', () => {
     const tree = render(configuredWidgets(true, 3));
     expect(getItemViewsByWidth(tree, `${100 / 3}%`)).toHaveLength(3);
