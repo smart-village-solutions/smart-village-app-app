@@ -26,26 +26,36 @@ type Props = {
   onAction: (action: KlimaTalerAction) => void;
 };
 
-const formatCoins = (config: KlimaTalerWidgetConfiguration, coins?: number) => {
-  if (coins === undefined) return config.texts.unavailableBalance;
-  const wholeCoins = Math.trunc(coins);
+export const formatWidgetNumber = (number: number, locale: string) => {
   try {
-    return wholeCoins.toLocaleString(config.texts.locale);
+    return number.toLocaleString(locale);
   } catch {
-    return wholeCoins.toLocaleString('de-DE');
+    return number.toLocaleString('de-DE');
   }
 };
 
+const cardActions: Record<KlimaTalerWidgetConfiguration['layout'], KlimaTalerAction[]> = {
+  standard: ['main', 'wallet', 'map', 'badges'],
+  paired: ['map', 'main', 'badges', 'wallet'],
+  combined: ['main', 'companion', 'wallet', 'map', 'badges']
+};
+
 export const KlimaTalerCard = ({ state, opening = false, config, onAction }: Props) => {
-  const promo = state.phase === 'noSession';
+  const promo = state.phase === 'noSession' || state.showPromoWhileLoading === true;
+  const actions = cardActions[config.layout];
   const visible = (name: KlimaTalerAction) =>
-    config.actions[name].enabled && (!promo || config.actions[name].showInPromo);
+    config.actions[name].enabled &&
+    (!promo || config.actions[name].showInPromo) &&
+    (name !== 'companion' ||
+      (config.companion.enabled &&
+        (config.companion.content !== 'service' || !!config.companion.routeName)));
   const action = (name: KlimaTalerAction) =>
     visible(name) && (
       <CardAction
         key={name}
         name={name}
         config={config}
+        accessibilityLabel={name === 'companion' ? config.companion.accessibilityLabel : undefined}
         promo={promo}
         opening={opening}
         onAction={onAction}
@@ -54,15 +64,26 @@ export const KlimaTalerCard = ({ state, opening = false, config, onAction }: Pro
 
   return (
     <View
-      style={[styles.card, { backgroundColor: config.colors.background }, config.styles.card]}
+      style={[
+        styles.card,
+        config.layout === 'paired' && styles.mediumCard,
+        { backgroundColor: config.colors.background },
+        config.styles.card
+      ]}
       testID="klimaTalerCard"
     >
       <View style={styles.header}>
         <CardSummary state={state} config={config} promo={promo} />
         {action('settings')}
       </View>
-      <View style={[styles.actions, config.styles.actions]}>
-        {(['main', 'wallet', 'map', 'badges'] as const).map(action)}
+      <View
+        style={[
+          styles.actions,
+          config.layout === 'paired' && styles.mediumActions,
+          config.styles.actions
+        ]}
+      >
+        {actions.map(action)}
       </View>
     </View>
   );
@@ -71,7 +92,14 @@ export const KlimaTalerCard = ({ state, opening = false, config, onAction }: Pro
 const CardLogo = ({ config, promo }: { config: KlimaTalerWidgetConfiguration; promo: boolean }) => {
   const [failedUri, setFailedUri] = useState<string>();
   if (!config.show.logo) return null;
-  const logoStyle = [styles.logo, promo && styles.promoLogo, config.styles.logo];
+  const compact = config.layout === 'paired';
+  const size = promo ? config.logo.promoSize : config.logo.size;
+  const logoStyle = [
+    styles.logo,
+    promo && styles.promoLogo,
+    compact && styles.mediumLogo,
+    config.styles.logo
+  ];
   const uri = config.logo.uri;
   return uri && uri !== failedUri && /^https:\/\//i.test(uri) ? (
     <Image
@@ -92,14 +120,15 @@ const CardLogo = ({ config, promo }: { config: KlimaTalerWidgetConfiguration; pr
     >
       <Icon.NamedIcon
         name={config.logo.icon}
-        size={promo ? config.logo.promoSize : config.logo.size}
+        size={compact ? Math.min(32, size) : size}
         color={config.logo.color || config.colors.text}
       />
     </View>
   );
 };
 
-const balanceSize = (config: KlimaTalerWidgetConfiguration) => config.styles.balance.fontSize ?? 46;
+const balanceSize = (config: KlimaTalerWidgetConfiguration) =>
+  config.styles.balance.fontSize ?? (config.layout === 'paired' ? 32 : 46);
 
 const CardSummary = ({
   state,
@@ -110,27 +139,13 @@ const CardSummary = ({
   const { fontScale } = useWindowDimensions();
   const effectiveScale = resolveEffectiveTextScale(fontScale, textScaleMultiplier);
   const largeText = effectiveScale > 1.3;
-  const balanceVisible = !promo && config.show.balance;
+  const compact = config.layout === 'paired';
+  const stacked = largeText || compact;
   return (
-    <View style={[styles.summary, largeText && styles.stacked, config.styles.summary]}>
-      <CardLogo config={config} promo={promo} />
-      <View style={[styles.copy, largeText && styles.stackedCopy]}>
-        {config.show.title && (
-          <Text
-            italic={false}
-            accessibilityRole="header"
-            accessible={!balanceVisible}
-            importantForAccessibility={balanceVisible ? 'no' : 'auto'}
-            style={[
-              styles.label,
-              promo && styles.title,
-              { color: config.colors.text },
-              config.styles.title
-            ]}
-          >
-            {promo ? config.texts.title : config.texts.balance}
-          </Text>
-        )}
+    <View style={[styles.summary, stacked && styles.stacked, config.styles.summary]}>
+      {(!compact || promo) && <CardLogo config={config} promo={promo} />}
+      <View style={[styles.copy, stacked && styles.stackedCopy]}>
+        <CardTitle config={config} promo={promo} />
         {promo && config.show.description && (
           <Text
             italic={false}
@@ -145,6 +160,27 @@ const CardSummary = ({
   );
 };
 
+const CardTitle = ({ config, promo }: Pick<Props, 'config'> & { promo: boolean }) => {
+  if (!config.show.title) return null;
+  const balanceVisible = !promo && config.show.balance;
+  return (
+    <Text
+      italic={false}
+      accessibilityRole="header"
+      accessible={!balanceVisible}
+      importantForAccessibility={balanceVisible ? 'no' : 'auto'}
+      style={[
+        styles.label,
+        promo && styles.title,
+        { color: config.colors.text },
+        config.styles.title
+      ]}
+    >
+      {promo ? config.texts.title : config.texts.balance}
+    </Text>
+  );
+};
+
 const CardBalanceRow = ({
   state,
   config,
@@ -152,7 +188,8 @@ const CardBalanceRow = ({
 }: Pick<Props, 'state' | 'config'> & { scale: number }) => {
   const [numberWidth, setNumberWidth] = useState(0);
   return (
-    <View style={styles.balanceRow}>
+    <View style={[styles.balanceRow, config.layout === 'paired' && styles.mediumBalanceRow]}>
+      {config.layout === 'paired' && <CardLogo config={config} promo={false} />}
       <View
         style={styles.balanceValue}
         onLayout={({ nativeEvent }) => setNumberWidth(nativeEvent.layout.width)}
@@ -160,7 +197,11 @@ const CardBalanceRow = ({
         {config.show.balance && (
           <CardBalance
             config={config}
-            value={formatCoins(config, state.coins)}
+            value={
+              state.coins === undefined
+                ? config.texts.unavailableBalance
+                : formatWidgetNumber(Math.trunc(state.coins), config.texts.locale)
+            }
             width={numberWidth}
             scale={scale}
           />
@@ -260,70 +301,171 @@ const CardBalance = ({
   );
 };
 
-const CardAction = ({
+export const CardAction = ({
   name,
   config,
   promo,
   opening,
-  onAction
-}: Omit<Props, 'state'> & { name: KlimaTalerAction; promo: boolean }) => {
+  onAction,
+  accessibilityLabel
+}: Omit<Props, 'state'> & {
+  name: KlimaTalerAction;
+  promo: boolean;
+  accessibilityLabel?: string;
+}) => {
   const { isReduceMotionEnabled, isReduceTransparencyEnabled, isHighContrastEnabled } =
     useContext(AccessibilityContext);
   const main = name === 'main';
+  const primary = main || name === 'companion';
   const action = config.actions[name];
   const label = promo ? action.promoLabel : action.label;
   const busy = !!opening && ['provider', 'badges'].includes(action.target);
-  const color = main ? config.colors.buttonText : config.colors.shortcutIcon;
+  const spinning = busy && !isReduceMotionEnabled;
+  const color = primary ? config.colors.buttonText : config.colors.shortcutIcon;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={busy ? config.texts.opening : label}
-      accessibilityHint={
-        ['provider', 'map', 'badges'].includes(action.target)
-          ? undefined
-          : action.alertMessage || config.texts.comingSoonMessage
-      }
+      accessibilityLabel={busy ? config.texts.opening : accessibilityLabel || label}
+      accessibilityHint={cardActionHint(name, config)}
       accessibilityState={{ busy, disabled: busy }}
       disabled={busy}
       onPress={() => onAction(name)}
       style={({ pressed }) => [
         styles.button,
-        main ? styles.mainButton : styles.shortcut,
+        primary ? primaryButtonStyles(config.layout, name) : styles.shortcut,
         name === 'settings' && styles.settings,
-        { backgroundColor: main ? config.colors.button : config.colors.shortcut },
-        main ? config.styles.button : config.styles.shortcut,
+        { backgroundColor: primary ? config.colors.button : config.colors.shortcut },
+        primary ? config.styles.button : config.styles.shortcut,
         styles.touchTarget,
         pressed && !(isReduceTransparencyEnabled || isHighContrastEnabled) && styles.pressed
       ]}
     >
-      {main && (
-        <Text italic={false} style={[styles.buttonText, { color }, config.styles.buttonText]}>
+      <CardActionContent
+        config={config}
+        label={label}
+        icon={action.icon}
+        color={color}
+        main={main}
+        primary={primary}
+        spinning={spinning}
+      />
+    </Pressable>
+  );
+};
+
+const cardActionHint = (name: KlimaTalerAction, config: KlimaTalerWidgetConfiguration) => {
+  const action = config.actions[name];
+  if (name === 'companion' || ['provider', 'map', 'badges'].includes(action.target)) return;
+  return action.alertMessage || config.texts.comingSoonMessage;
+};
+
+const primaryButtonStyles = (
+  layout: KlimaTalerWidgetConfiguration['layout'],
+  name: KlimaTalerAction
+) => [
+  styles.mainButton,
+  layout !== 'standard' && styles.variantButton,
+  layout === 'paired' && name === 'main' && styles.mediumMainButton
+];
+
+const CardActionContent = ({
+  config,
+  label,
+  icon,
+  color,
+  main,
+  primary,
+  spinning
+}: {
+  config: KlimaTalerWidgetConfiguration;
+  label: string;
+  icon: string;
+  color: string;
+  main: boolean;
+  primary: boolean;
+  spinning: boolean;
+}) => {
+  const showIcon = !primary || (main && config.layout === 'standard');
+  return (
+    <>
+      {primary && (
+        <Text
+          italic={false}
+          style={[
+            styles.buttonText,
+            buttonTextAlignment[config.layout],
+            { color },
+            config.styles.buttonText,
+            !showIcon && spinning && styles.hiddenButtonContent
+          ]}
+        >
           {label}
         </Text>
       )}
-      <View
-        accessible={false}
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      >
-        {busy && !isReduceMotionEnabled ? (
+      <CardActionIcon
+        name={icon}
+        color={color}
+        size={main ? 20 : 22}
+        visible={showIcon}
+        spinning={spinning}
+      />
+    </>
+  );
+};
+
+const CardActionIcon = ({
+  name,
+  color,
+  size,
+  visible,
+  spinning
+}: {
+  name: string;
+  color: string;
+  size: number;
+  visible: boolean;
+  spinning: boolean;
+}) => {
+  if (!visible && !spinning) return null;
+  return (
+    <View
+      pointerEvents="none"
+      accessible={false}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={visible ? undefined : styles.buttonSpinner}
+    >
+      {visible && (
+        <View style={spinning && styles.hiddenButtonContent}>
+          <Icon.NamedIcon name={name} size={size} color={color} />
+        </View>
+      )}
+      {spinning && (
+        <View style={styles.buttonSpinner}>
           <ActivityIndicator color={color} size="small" />
-        ) : (
-          <Icon.NamedIcon name={action.icon} size={main ? 20 : 22} color={color} />
-        )}
-      </View>
-    </Pressable>
+        </View>
+      )}
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
   card: { borderRadius: 16, padding: 20, gap: 14, minHeight: 180 },
+  mediumCard: {
+    flexGrow: 1,
+    width: '100%',
+    maxWidth: '100%',
+    padding: 12,
+    gap: 8,
+    justifyContent: 'space-between'
+  },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: 4 },
   summary: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 80 },
   stacked: { flexDirection: 'column', alignItems: 'flex-start' },
   stackedCopy: { flex: 0, width: '100%' },
   logo: { width: 72, height: 80 },
   promoLogo: { width: 60, height: 60 },
+  mediumLogo: { width: 32, height: 32 },
   icon: { alignItems: 'center', justifyContent: 'center' },
   copy: { flex: 1, minWidth: 0, gap: 4 },
   label: { fontFamily: 'regular', fontSize: 14, lineHeight: 18 },
@@ -331,9 +473,11 @@ const styles = StyleSheet.create({
   description: { fontFamily: 'regular', fontSize: 14, lineHeight: 18 },
   coins: { fontFamily: 'bold', fontSize: 46, lineHeight: 54, fontVariant: ['tabular-nums'] },
   balanceRow: { flexDirection: 'row', alignItems: 'center' },
+  mediumBalanceRow: { flexWrap: 'wrap', columnGap: 4 },
   balanceValue: { flex: 1, minWidth: 0 },
   statusIndicator: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'stretch' },
+  mediumActions: { gap: 4 },
   button: {
     borderRadius: 10,
     minHeight: 44,
@@ -343,9 +487,25 @@ const styles = StyleSheet.create({
     gap: 8
   },
   mainButton: { flexGrow: 1, flexBasis: 130, paddingHorizontal: 12, paddingVertical: 10 },
+  variantButton: { flexBasis: 'auto', paddingHorizontal: 8 },
+  // Let the label wrap inside the remaining space before moving a shortcut to another row.
+  mediumMainButton: { flexBasis: 0, paddingHorizontal: 4 },
   shortcut: { width: 48, minHeight: 48 },
   touchTarget: { minWidth: 48, minHeight: 48 },
   settings: { borderRadius: 22 },
   buttonText: { fontFamily: 'condbold', fontSize: 15, lineHeight: 20, flexShrink: 1 },
+  mediumButtonText: { textAlign: 'center' },
+  hiddenButtonContent: { opacity: 0 },
+  buttonSpinner: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
   pressed: { opacity: 0.8 }
 });
+
+const buttonTextAlignment = {
+  paired: styles.mediumButtonText,
+  standard: undefined,
+  combined: undefined
+};

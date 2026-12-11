@@ -50,6 +50,25 @@ test('disabled and unauthenticated modules never fetch statistics', async () => 
   expect(native.fetchStatistics).not.toHaveBeenCalled();
 });
 
+test('provider opening and return preserve discovery until the first balance is verified', async () => {
+  const { native, summary } = setup();
+  native.getUserUUID.mockResolvedValueOnce(null);
+  await summary.refresh();
+
+  summary.pause();
+  expect(summary.getSnapshot()).toEqual({ phase: 'loading', showPromoWhileLoading: true });
+  expect(native.fetchStatistics).not.toHaveBeenCalled();
+
+  summary.resume();
+  const refresh = summary.refresh();
+  expect(summary.getSnapshot()).toEqual({ phase: 'loading', showPromoWhileLoading: true });
+  await refresh;
+  expect(summary.getSnapshot()).toEqual({ phase: 'ready', coins: 0 });
+
+  summary.pause();
+  expect(summary.getSnapshot()).toEqual({ phase: 'loading' });
+});
+
 test('Android never calls the unsafe native statistics method', async () => {
   const { native, summary } = setup('android');
   await summary.refresh();
