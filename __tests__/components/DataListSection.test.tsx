@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import React from 'react';
-import { render } from '@testing-library/react-native';
+import { fireEvent, render } from '@testing-library/react-native';
 
 import { DataListSection } from '../../src/components/DataListSection';
 
@@ -29,6 +29,12 @@ jest.mock('../../src/config', () => ({
   Icon: { ArrowRight: () => null },
   normalize: (value: number) => value
 }));
+jest.mock('../../src/components/Button', () => ({
+  Button: ({ onPress, title }: { onPress: () => void; title: string }) => {
+    const { Text } = jest.requireActual('react-native');
+    return <Text onPress={onPress}>{title}</Text>;
+  }
+}));
 jest.mock('../../src/components/ListComponent', () => ({
   ListComponent: (props: Record<string, any>) => {
     mockListProps = props;
@@ -37,6 +43,39 @@ jest.mock('../../src/components/ListComponent', () => ({
 }));
 
 describe('DataListSection', () => {
+  it('keeps the overview button when an opted-in POI list has no cards', () => {
+    const navigateButton = jest.fn();
+    const { getByText } = render(
+      <DataListSection
+        buttonTitle="Alle Orte und Touren anzeigen"
+        navigateButton={navigateButton}
+        navigation={{} as any}
+        query="pointsOfInterestAndTours"
+        sectionTitle="Wegweiser"
+        showButton
+        showWhenEmpty
+      />
+    );
+
+    expect(getByText('Wegweiser')).toBeTruthy();
+    fireEvent.press(getByText('Alle Orte und Touren anzeigen'));
+    expect(navigateButton).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps POI responses separate when their query timestamps match', () => {
+    const { parseListItemsFromQuery } = jest.requireMock('../../src/helpers');
+    const stops = [{ id: 'stop' }];
+    const museums = [{ id: 'museum' }];
+    parseListItemsFromQuery.mockReturnValueOnce(stops).mockReturnValueOnce(museums);
+    const props = { navigation: {} as any, query: 'pointsOfInterestAndTours', queryUpdatedAt: 1 };
+    const screen = render(<DataListSection {...props} sectionData={stops} />);
+    expect(mockListProps.data).toEqual(stops);
+    screen.rerender(<DataListSection {...props} sectionData={museums} />);
+    expect(mockListProps.data).toEqual(museums);
+    screen.rerender(<DataListSection {...props} sectionData={stops} />);
+    expect(mockListProps.data).toEqual(stops);
+  });
+
   it('renders additional data when the main query has no records', () => {
     const additionalEvent = {
       id: 'generic-event-1',
