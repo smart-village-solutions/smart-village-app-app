@@ -25,6 +25,7 @@ export const texts = {
     retry: 'Erneut versuchen',
     storageError: 'Die Geschenkserien konnten nicht gelesen oder geändert werden.',
     permission: 'Bitte erlaube lokale Mitteilungen in den Systemeinstellungen.',
+    appPermission: 'Bitte aktiviere die Push-Benachrichtigungen in den App-Einstellungen.',
     limited:
       'Der Gerätespeicher für Mitteilungen ist begrenzt. Weitere Erinnerungen werden beim Öffnen der App ergänzt.',
     failed: 'Die Erinnerungen konnten nicht vollständig eingerichtet werden.',

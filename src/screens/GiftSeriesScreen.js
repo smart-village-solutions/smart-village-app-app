@@ -68,6 +68,16 @@ ChildRow.propTypes = {
 const GiftSeriesManager = ({ config, navigation }) => {
   const { data: content } = useStaticContent({ name: config.contentName, type: 'json' });
   const { state, storageError, busy, retry } = useGiftSeriesState();
+  const permissionActions = {
+    permission: {
+      title: texts.pushNotifications.settings,
+      onPress: showSystemPermissionMissingDialog
+    },
+    appPermission: {
+      title: texts.eventReminders.appSettings,
+      onPress: () => navigation.navigate(ScreenName.Settings)
+    }
+  };
   return (
     <SafeAreaViewFlex horizontal>
       <ScrollView>
@@ -97,12 +107,7 @@ const GiftSeriesManager = ({ config, navigation }) => {
             {state.status !== 'ready' && (
               <Wrapper>
                 <RegularText accessibilityRole="alert">{copy[state.status]}</RegularText>
-                {state.status === 'permission' && (
-                  <Button
-                    title={texts.pushNotifications.settings}
-                    onPress={showSystemPermissionMissingDialog}
-                  />
-                )}
+                {permissionActions[state.status] && <Button {...permissionActions[state.status]} />}
                 {state.status === 'failed' && (
                   <Button title={copy.retry} disabled={busy} onPress={retry} />
                 )}

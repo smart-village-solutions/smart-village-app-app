@@ -12,8 +12,8 @@ import {
 import { defaultGiftSeriesConfig } from '../../src/giftSeries/settings';
 import { reconcileReminderDates } from '../../src/pushNotifications/LocalReminderQueue';
 import {
-  getLocalNotificationPermission,
-  requestLocalNotificationPermission
+  getInAppPermission,
+  getLocalNotificationPermission
 } from '../../src/pushNotifications/PermissionHandling';
 
 jest.mock('expo-crypto', () => ({ randomUUID: jest.fn(() => 'id-' + ++mockSequence) }));
@@ -29,8 +29,8 @@ jest.mock('expo-notifications', () => ({
   cancelScheduledNotificationAsync: jest.fn(async (id) => mockPending.delete(id))
 }));
 jest.mock('../../src/pushNotifications/PermissionHandling', () => ({
-  getLocalNotificationPermission: jest.fn(),
-  requestLocalNotificationPermission: jest.fn()
+  getInAppPermission: jest.fn(),
+  getLocalNotificationPermission: jest.fn()
 }));
 
 let mockSequence = 0;
@@ -45,7 +45,7 @@ beforeEach(async () => {
   mockPending.clear();
   mockPending.set(foreign.identifier, foreign);
   getLocalNotificationPermission.mockResolvedValue(true);
-  requestLocalNotificationPermission.mockResolvedValue(true);
+  getInAppPermission.mockResolvedValue(true);
 });
 afterEach(() => jest.useRealTimers());
 
@@ -79,7 +79,7 @@ it('serializes independent records, repairs only a changed plan and cancels a de
 });
 
 it('preserves data after permission denial, failures, and retries', async () => {
-  requestLocalNotificationPermission.mockResolvedValue(false);
+  getLocalNotificationPermission.mockResolvedValueOnce(false);
   const { children, status } = await addGiftSeries('Ada', '2008-06-15');
   expect(status).toBe('permission');
   expect(mockPending.size).toBe(1);
@@ -92,7 +92,6 @@ it('preserves data after permission denial, failures, and retries', async () => 
   getLocalNotificationPermission.mockResolvedValue(false);
   expect((await refreshGiftSeries()).status).toBe('permission');
   expect([...mockPending.values()]).toEqual([foreign]);
-  expect(requestLocalNotificationPermission).toHaveBeenCalledTimes(1);
 });
 
 it('uses the earliest available iOS slots and replenishes them without cancelling other reminders', async () => {
@@ -108,7 +107,7 @@ it('uses the earliest available iOS slots and replenishes them without cancellin
   expect(mockPending.get(foreign.identifier)).toEqual(foreign);
 });
 
-it('rejects invalid data before writing or requesting permission', async () => {
+it('rejects invalid data before writing or checking permission', async () => {
   for (const args of [
     ['  ', '2025-02-28'],
     ['Ada', '2025-02-29'],
@@ -117,7 +116,7 @@ it('rejects invalid data before writing or requesting permission', async () => {
     await expect(addGiftSeries(...args)).rejects.toThrow();
   }
   expect((await refreshGiftSeries()).children).toEqual([]);
-  expect(requestLocalNotificationPermission).not.toHaveBeenCalled();
+  expect(getLocalNotificationPermission).not.toHaveBeenCalled();
 });
 
 it('honors the Android default channel independently of OS permission', async () => {
@@ -218,7 +217,6 @@ it('suspends only gift alarms when disabled and restores records with the latest
     'Marktplatz',
     'Marktplatz'
   ]);
-  expect(requestLocalNotificationPermission).toHaveBeenCalledTimes(1);
 });
 
 it('updates a single series under the shared budget, removing even overdue deselected alarms', async () => {

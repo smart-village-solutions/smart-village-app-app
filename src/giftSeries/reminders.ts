@@ -5,8 +5,8 @@ import { Platform } from 'react-native';
 import { forEachSequential } from '../helpers/forEachSequential';
 import { addToStore, readFromStore, removeFromStore } from '../helpers/storageHelper';
 import {
-  getLocalNotificationPermission,
-  requestLocalNotificationPermission
+  getInAppPermission,
+  getLocalNotificationPermission
 } from '../pushNotifications/PermissionHandling';
 import {
   assertRoomForNotifications,
@@ -44,7 +44,8 @@ const readChildren = async (): Promise<GiftSeries[]> => {
   }
   return current ?? legacy ?? [];
 };
-type Status = 'ready' | 'permission' | 'limited' | 'failed';
+type PermissionStatus = 'ready' | 'permission' | 'appPermission';
+type Status = PermissionStatus | 'limited' | 'failed';
 export type GiftSeriesState = { children: GiftSeries[]; status: Status };
 
 const cancelRequests = (requests: Notifications.NotificationRequest[]) =>
@@ -52,13 +53,14 @@ const cancelRequests = (requests: Notifications.NotificationRequest[]) =>
     Notifications.cancelScheduledNotificationAsync(identifier)
   );
 
-const permissionAvailable = async (request: boolean) => {
-  const granted = await (request
-    ? requestLocalNotificationPermission()
-    : getLocalNotificationPermission());
-  if (!granted || Platform.OS !== 'android') return granted;
-  const channel = await Notifications.getNotificationChannelAsync('default');
-  return !!channel && channel.importance !== Notifications.AndroidImportance.NONE;
+const getGiftReminderPermission = async (): Promise<PermissionStatus> => {
+  if (!(await getLocalNotificationPermission())) return 'permission';
+  if (Platform.OS === 'android') {
+    const channel = await Notifications.getNotificationChannelAsync('default');
+    if (!channel || channel.importance === Notifications.AndroidImportance.NONE)
+      return 'permission';
+  }
+  return (await getInAppPermission()) ? 'ready' : 'appPermission';
 };
 
 const replaceChangedPlans = async (
@@ -130,11 +132,7 @@ const pendingGiftDeliveries = (
   return delayed;
 };
 
-const reconcile = async (
-  children: GiftSeries[],
-  config: GiftSeriesConfig,
-  requestPermission = false
-): Promise<Status> => {
+const reconcile = async (children: GiftSeries[], config: GiftSeriesConfig): Promise<Status> => {
   const now = new Date();
   const plan = children
     .flatMap((child) => giftNotificationPlan(child, now, config))
@@ -142,11 +140,11 @@ const reconcile = async (
   const pending = await Notifications.getAllScheduledNotificationsAsync();
   const ours = pending.filter(({ identifier }) => isGiftNotification(identifier));
   plan.push(...pendingGiftDeliveries(ours, children, config, now));
-  const available = !plan.length || (await permissionAvailable(requestPermission));
+  const permission = plan.length ? await getGiftReminderPermission() : 'ready';
   const { selected: desired, eligibleCount } = await selectTimedNotifications(
     'gift',
     pending,
-    available ? plan : [],
+    permission === 'ready' ? plan : [],
     (entry) => ({
       identifier: entry.identifier,
       when: entry.date.getTime()
@@ -154,7 +152,7 @@ const reconcile = async (
   );
   const changed = await replaceChangedPlans(ours, desired);
 
-  if (!available) return 'permission';
+  if (permission !== 'ready') return permission;
   if (changed) {
     const registered = new Set(
       (await Notifications.getAllScheduledNotificationsAsync()).map((entry) => entry.identifier)
@@ -171,12 +169,11 @@ const reconcile = async (
 
 const snapshot = async (
   children: GiftSeries[],
-  config: GiftSeriesConfig,
-  requestPermission = false
+  config: GiftSeriesConfig
 ): Promise<GiftSeriesState> => {
   // A saved record survives a scheduling failure. A retry must never insert the child twice.
   try {
-    return { children, status: await reconcile(children, config, requestPermission) };
+    return { children, status: await reconcile(children, config) };
   } catch {
     return { children, status: 'failed' };
   }
@@ -225,7 +222,7 @@ export const addGiftSeries = (name: string, birthDate: string, timing?: GiftRemi
     const firstGiftAge = nextBirthday(birthDate, now, config.hour).age;
     const next = [...children, { id: randomUUID(), firstName, birthDate, firstGiftAge, timing }];
     await addToStore(giftStorageKey, next);
-    return snapshot(next, config, firstGiftAge <= config.maxAge);
+    return snapshot(next, config);
   });
 
 export const updateGiftSeriesTiming = (id: string, change: GiftReminderTiming) =>

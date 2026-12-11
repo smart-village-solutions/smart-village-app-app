@@ -20,11 +20,26 @@ import { texts } from '../config/texts';
 import { GiftReminderSettings } from '../giftSeries/GiftReminderSettings';
 import { GIFT_SERIES_REFRESHED } from '../giftSeries/GiftSeriesRuntime';
 import { localDateKey } from '../giftSeries/plan';
-import { addGiftSeries } from '../giftSeries/reminders';
+import { addGiftSeries, refreshGiftSeries } from '../giftSeries/reminders';
 import { useGiftSeriesConfig } from '../giftSeries/useGiftSeriesConfig';
-import { showSystemPermissionMissingDialog } from '../pushNotifications/PermissionHandling';
+import {
+  requestLocalNotificationPermission,
+  showSystemPermissionMissingDialog
+} from '../pushNotifications/PermissionHandling';
 
 const copy = texts.giftSeries;
+
+const requestPermissionAfterSave = async () => {
+  const granted = await requestLocalNotificationPermission();
+  if (!granted) {
+    showSystemPermissionMissingDialog();
+    return;
+  }
+
+  const result = await refreshGiftSeries();
+  DeviceEventEmitter.emit(GIFT_SERIES_REFRESHED, result);
+  if (result.status === 'permission') showSystemPermissionMissingDialog();
+};
 
 export const GiftSeriesCreateScreen = ({ navigation }) => {
   const config = useGiftSeriesConfig();
@@ -48,7 +63,10 @@ export const GiftSeriesCreateScreen = ({ navigation }) => {
       DeviceEventEmitter.emit(GIFT_SERIES_REFRESHED, result);
       if (navigation.isFocused()) {
         navigation.goBack();
-        if (result.status === 'permission') showSystemPermissionMissingDialog();
+        if (result.status === 'permission') {
+          // The overview can show the saved child while the system prompt is open.
+          void requestPermissionAfterSave().catch(() => undefined);
+        }
       }
     } catch {
       setSaveError(true);

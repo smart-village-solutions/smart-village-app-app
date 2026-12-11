@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import * as Notifications from 'expo-notifications';
 import React from 'react';
-import { Alert, Button as TestBackButton } from 'react-native';
+import { Alert, Button as TestBackButton, DeviceEventEmitter } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { giftStorageKey } from '../../src/giftSeries/keys';
@@ -13,6 +13,12 @@ import { SettingsContext } from '../../src/SettingsProvider';
 import { GiftSeriesCreateScreen } from '../../src/screens/GiftSeriesCreateScreen';
 import { GiftSeriesEditScreen } from '../../src/screens/GiftSeriesEditScreen';
 import { GiftSeriesScreen } from '../../src/screens/GiftSeriesScreen';
+import {
+  getInAppPermission,
+  getLocalNotificationPermission,
+  PUSH_NOTIFICATION_PERMISSION_CHANGED_EVENT,
+  requestLocalNotificationPermission
+} from '../../src/pushNotifications/PermissionHandling';
 
 jest.mock('../../src/SettingsProvider', () => ({
   SettingsContext: jest.requireActual('react').createContext({ globalSettings: { settings: {} } })
@@ -26,8 +32,9 @@ jest.mock('expo-notifications', () => ({
 }));
 jest.mock('../../src/pushNotifications/PermissionHandling', () => ({
   PUSH_NOTIFICATION_PERMISSION_CHANGED_EVENT: 'permissionChange',
-  getLocalNotificationPermission: async () => true,
-  requestLocalNotificationPermission: async () => true
+  getInAppPermission: jest.fn(),
+  getLocalNotificationPermission: jest.fn(),
+  requestLocalNotificationPermission: jest.fn()
 }));
 jest.mock('../../src/hooks/staticContent', () => ({
   useStaticContent: jest.fn(() => ({
@@ -98,6 +105,12 @@ jest.mock('../../src/components', () => {
 let mockId = 0;
 const mockAlarms = new Map();
 
+beforeEach(() => {
+  getInAppPermission.mockReset().mockResolvedValue(true);
+  getLocalNotificationPermission.mockReset().mockResolvedValue(true);
+  requestLocalNotificationPermission.mockReset().mockResolvedValue(true);
+});
+
 // Keep the overview mounted under the form, as the app's stack navigator does.
 const Campaign = ({ giftSeries }) => {
   const [route, setRoute] = React.useState();
@@ -162,6 +175,50 @@ it('validates, saves two children, renders their next birthdays after remount an
     expect(Notifications.cancelScheduledNotificationAsync).toHaveBeenCalledTimes(4);
   } finally {
     dialog.mockRestore();
+    jest.useRealTimers();
+  }
+});
+
+it('shows the first saved child while permission is pending and schedules only while app push is on', async () => {
+  jest.useFakeTimers().setSystemTime(new Date(2026, 5, 1, 8));
+  try {
+    await AsyncStorage.clear();
+    mockAlarms.clear();
+    getLocalNotificationPermission.mockResolvedValue(false);
+    getInAppPermission.mockResolvedValue(false);
+    let grantPermission;
+    requestLocalNotificationPermission.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          grantPermission = resolve;
+        })
+    );
+    const tree = render(<Campaign giftSeries={{ enabled: true }} />);
+    fireEvent.press(await tree.findByText('Neue Geschenkserie anlegen'));
+    fireEvent.changeText(tree.getByLabelText('Vorname'), 'Ada');
+    fireEvent.press(tree.getByText('Choose birthday'));
+    fireEvent.press(tree.getByText('Speichern'));
+
+    expect(await tree.findByText('Ada')).toBeTruthy();
+    expect(tree.queryByText('Angaben zum Kind')).toBeNull();
+    expect(requestLocalNotificationPermission).toHaveBeenCalledTimes(1);
+    expect(mockAlarms.size).toBe(0);
+    await act(async () => {
+      getLocalNotificationPermission.mockResolvedValue(true);
+      grantPermission(true);
+    });
+    expect(await tree.findByText(/aktiviere die Push-Benachrichtigungen/)).toBeTruthy();
+    expect(mockAlarms.size).toBe(0);
+
+    getInAppPermission.mockResolvedValue(true);
+    act(() => DeviceEventEmitter.emit(PUSH_NOTIFICATION_PERMISSION_CHANGED_EVENT, true));
+    await waitFor(() => expect(mockAlarms.size).toBe(4));
+    getInAppPermission.mockResolvedValue(false);
+    act(() => DeviceEventEmitter.emit(PUSH_NOTIFICATION_PERMISSION_CHANGED_EVENT, false));
+    await waitFor(() => expect(mockAlarms.size).toBe(0));
+    expect(tree.getByText('Ada')).toBeTruthy();
+    expect(JSON.parse(await AsyncStorage.getItem(giftStorageKey))).toHaveLength(1);
+  } finally {
     jest.useRealTimers();
   }
 });
