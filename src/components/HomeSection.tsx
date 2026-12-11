@@ -12,6 +12,7 @@ import {
   useVolunteerData
 } from '../hooks';
 import { getQuery, QUERY_TYPES } from '../queries';
+import { GET_FILTERED_POINTS_OF_INTEREST_AND_TOURS } from '../queries/pointsOfInterestAndTours';
 import { ReactQueryClient } from '../ReactQueryClient';
 import { SettingsContext } from '../SettingsProvider';
 
@@ -20,6 +21,7 @@ import { DataListSection } from './DataListSection';
 type Props = {
   buttonTitle: string;
   dateTimeFormat?: string;
+  excludePoiCategoryIds?: (number | string)[];
   fetchPolicy:
     | 'cache-first'
     | 'network-only'
@@ -28,6 +30,7 @@ type Props = {
     | 'standby'
     | 'cache-and-network';
   isIndexStartingAt1: boolean;
+  includePoiCategoryIds?: (number | string)[];
   navigate: () => void;
   navigation: StackNavigationProp<Record<string, object | undefined>>;
   placeholder?: React.ReactElement;
@@ -43,28 +46,50 @@ type Props = {
 export const HomeSection = ({
   buttonTitle,
   dateTimeFormat,
+  excludePoiCategoryIds,
   isIndexStartingAt1 = false,
+  includePoiCategoryIds,
   navigate,
   navigation,
   placeholder,
   query,
-  queryVariables,
+  queryVariables: initialQueryVariables,
   showVolunteerEvents = false,
   skipLastDivider = false,
   title,
   titleDetail
 }: Props) => {
+  const isPointsOfInterestAndTours = query === QUERY_TYPES.POINTS_OF_INTEREST_AND_TOURS;
+  const includeIds =
+    Array.isArray(includePoiCategoryIds) && includePoiCategoryIds.length
+      ? includePoiCategoryIds.map(String)
+      : undefined;
+  const excludeIds =
+    Array.isArray(excludePoiCategoryIds) && excludePoiCategoryIds.length
+      ? excludePoiCategoryIds.map(String)
+      : undefined;
+  const hasPoiCategoryFilters = isPointsOfInterestAndTours && (includeIds || excludeIds);
+  const queryVariables = hasPoiCategoryFilters
+    ? {
+        ...initialQueryVariables,
+        includePoiCategoryIds: includeIds,
+        excludePoiCategoryIds: excludeIds
+      }
+    : initialQueryVariables;
   const { globalSettings } = useContext(SettingsContext);
   const genericItemEventSources =
     globalSettings?.settings?.eventCalendar?.genericItemEventSources || [];
-  const isPointsOfInterestAndTours = query === QUERY_TYPES.POINTS_OF_INTEREST_AND_TOURS;
   // `dataUpdatedAt` is provided by react-query and changes whenever a successful fetch updates data.
   const { data, dataUpdatedAt, isLoading, refetch } = useQuery(
     [query, queryVariables],
     async () => {
       const client = await ReactQueryClient();
 
-      return await client.request(getQuery(query), queryVariables);
+      const request = hasPoiCategoryFilters
+        ? GET_FILTERED_POINTS_OF_INTEREST_AND_TOURS
+        : getQuery(query);
+
+      return client.request(request, queryVariables);
     },
     isPointsOfInterestAndTours
       ? {
@@ -118,6 +143,7 @@ export const HomeSection = ({
       : undefined
   );
 
+  const showEmptyPoiPreview = Boolean(hasPoiCategoryFilters && data != null);
   let showButton = !!data?.[query]?.length;
 
   if (isEventCalendar) {
@@ -126,7 +152,9 @@ export const HomeSection = ({
 
   if (isPointsOfInterestAndTours) {
     showButton =
-      !!data?.[QUERY_TYPES.POINTS_OF_INTEREST]?.length || !!data?.[QUERY_TYPES.TOURS]?.length;
+      showEmptyPoiPreview ||
+      !!data?.[QUERY_TYPES.POINTS_OF_INTEREST]?.length ||
+      !!data?.[QUERY_TYPES.TOURS]?.length;
   }
 
   const loading = isLoading || isLoadingVolunteerEvents || isLoadingGenericItemEvents;
@@ -159,6 +187,7 @@ export const HomeSection = ({
       sectionTitle={title}
       sectionTitleDetail={titleDetail}
       showButton={showButton}
+      showWhenEmpty={showEmptyPoiPreview}
       skipLastDivider={skipLastDivider}
     />
   );

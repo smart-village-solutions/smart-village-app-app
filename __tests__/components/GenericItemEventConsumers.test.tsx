@@ -14,6 +14,7 @@ import { SettingsContext } from '../../src/SettingsProvider';
 const mockUseGenericItemEvents = jest.fn();
 const mockUseVolunteerData = jest.fn();
 const mockUseHomeRefresh = jest.fn();
+const mockRequest = jest.fn();
 let mockDataListProps: Record<string, any>;
 let mockWidgetProps: Record<string, any>;
 let mockListProps: Record<string, any>;
@@ -55,6 +56,9 @@ jest.mock('react-query', () => ({
   useInfiniteQuery: jest.fn(([_, variables]) =>
     variables?.dateRange ? mockSubListInfiniteResult : mockInfiniteResult
   )
+}));
+jest.mock('../../src/ReactQueryClient', () => ({
+  ReactQueryClient: async () => ({ request: mockRequest })
 }));
 jest.mock('../../src/hooks', () => ({
   useGenericItemEvents: (options: unknown) => mockUseGenericItemEvents(options),
@@ -670,6 +674,54 @@ describe('Generic Item event consumers', () => {
         '2030-01-02': expect.objectContaining({ marked: true })
       })
     );
+  });
+
+  it('sends both POI filters and keeps the guide link after an empty preview fails to refresh', async () => {
+    mockQueryResult = {
+      ...mockQueryResult,
+      data: { pointsOfInterest: [], tours: [] },
+      isSuccess: true
+    };
+    const { useQuery } = jest.requireMock('react-query');
+    const { GET_FILTERED_POINTS_OF_INTEREST_AND_TOURS } = jest.requireActual(
+      '../../src/queries/pointsOfInterestAndTours'
+    );
+    const preview = () => (
+      <SettingsContext.Provider value={settingsValue}>
+        <HomeSection
+          buttonTitle="all"
+          excludePoiCategoryIds={['34']}
+          includePoiCategoryIds={[12, 34]}
+          isIndexStartingAt1={false}
+          navigate={jest.fn()}
+          navigation={{} as any}
+          query="pointsOfInterestAndTours"
+          queryVariables={{ limit: 3 }}
+          title="POIs"
+        />
+      </SettingsContext.Provider>
+    );
+    const { rerender } = render(preview());
+    const call = useQuery.mock.calls.find(
+      ([key]: unknown[][]) => key[0] === 'pointsOfInterestAndTours'
+    );
+    await call[1]();
+    expect(mockDataListProps.showWhenEmpty).toBe(true);
+    expect(mockDataListProps.showButton).toBe(true);
+    expect(mockRequest).toHaveBeenCalledWith(
+      GET_FILTERED_POINTS_OF_INTEREST_AND_TOURS,
+      expect.objectContaining({
+        limit: 3,
+        includePoiCategoryIds: ['12', '34'],
+        excludePoiCategoryIds: ['34']
+      })
+    );
+
+    mockQueryResult = { ...mockQueryResult, isSuccess: false, isRefetchError: true };
+    rerender(preview());
+
+    expect(mockDataListProps.showWhenEmpty).toBe(true);
+    expect(mockDataListProps.showButton).toBe(true);
   });
 
   it('adds configured occurrences to the home event section and enables its button', () => {
