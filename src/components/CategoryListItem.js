@@ -44,7 +44,8 @@ export class CategoryListItem extends React.PureComponent {
       markerImage,
       navigation,
       noSubtitle = false,
-      section
+      section,
+      showIcon = true
     } = this.props;
     const {
       bottomDivider,
@@ -77,7 +78,7 @@ export class CategoryListItem extends React.PureComponent {
         Component={Touchable}
         accessibilityLabel={`(${title}) ${consts.a11yLabel.poiCount} ${count} ${consts.a11yLabel.button}`}
       >
-        {renderCategoryIcon(iconName, markerImage, colors.darkText)}
+        {showIcon && renderCategoryIcon(iconName, markerImage, colors.darkText)}
 
         <ListItem.Content>
           {noSubtitle || !subtitle ? null : <RegularText small>{subtitle}</RegularText>}
@@ -126,5 +127,6 @@ CategoryListItem.propTypes = {
   markerImage: PropTypes.object,
   navigation: PropTypes.object.isRequired,
   noSubtitle: PropTypes.bool,
-  section: PropTypes.object.isRequired
+  section: PropTypes.object.isRequired,
+  showIcon: PropTypes.bool
 };

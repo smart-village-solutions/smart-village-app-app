@@ -1,10 +1,11 @@
 import _filter from 'lodash/filter';
 import PropTypes from 'prop-types';
-import React from 'react';
+import React, { useContext } from 'react';
 import { ActivityIndicator, SectionList, StyleSheet } from 'react-native';
 
 import { normalize, texts } from '../config';
 import { useMapSettings } from '../hooks/map/mapFeatureConfig';
+import { SettingsContext } from '../SettingsProvider';
 import { ThemeContext } from '../ThemeContext';
 
 import { CategoryListItem } from './CategoryListItem';
@@ -12,11 +13,19 @@ import { LoadingContainer } from './LoadingContainer';
 import { SectionHeader } from './SectionHeader';
 
 export const CategoryList = (props) => {
+  const { globalSettings } = useContext(SettingsContext);
+  const showIcons = globalSettings?.sections?.categoryListShowIcons !== false;
   const { data: mapSettings } = useMapSettings({
-    skip: !props.data?.some(({ iconName }) => iconName)
+    skip: !showIcons || !props.data?.some(({ iconName }) => iconName)
   });
 
-  return <CategoryListContent {...props} markerImages={mapSettings?.markerImages} />;
+  return (
+    <CategoryListContent
+      {...props}
+      markerImages={mapSettings?.markerImages}
+      showIcons={showIcons}
+    />
+  );
 };
 
 class CategoryListContent extends React.PureComponent {
@@ -43,7 +52,8 @@ class CategoryListContent extends React.PureComponent {
       navigation,
       noSubtitle = false,
       queryVariables,
-      refreshControl
+      refreshControl,
+      showIcons
     } = this.props;
     const {
       categoryTitlesPointsOfInterest = texts.categoryTitles.pointsOfInterest,
@@ -95,6 +105,7 @@ class CategoryListContent extends React.PureComponent {
             navigation={navigation}
             noSubtitle={noSubtitle}
             section={section}
+            showIcon={showIcons}
           />
         )}
         renderSectionHeader={this.renderSectionHeader}
@@ -129,5 +140,6 @@ CategoryList.propTypes = {
 
 CategoryListContent.propTypes = {
   ...CategoryList.propTypes,
-  markerImages: PropTypes.object
+  markerImages: PropTypes.object,
+  showIcons: PropTypes.bool.isRequired
 };

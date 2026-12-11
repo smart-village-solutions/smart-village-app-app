@@ -99,6 +99,10 @@ same key in the `mapSettings` JSON record's `markerImages`. For example,
 `haltestellenPin` resolves to the PNG URI in `markerImages.haltestellenPin.uri`.
 Categories with an empty `iconName` remain text-only.
 
+Set `globalSettings.sections.categoryListShowIcons` to `false` to hide category
+icons in the list. Icons are shown by default. This setting leaves the map markers
+and navigation arrows visible.
+
 ## Icon Mapping System
 
 ### Mappings are Optional!

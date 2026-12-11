@@ -26,12 +26,13 @@ const category = {
 };
 const navigation = { push: jest.fn() };
 
-const categoryList = (iconName = category.iconName, svgFolderUrl?: string) => (
+const categoryList = (iconName = category.iconName, svgFolderUrl?: string, showIcons?: boolean) => (
   <SettingsContext.Provider
     value={{
       ...initialContext,
       globalSettings: {
         ...initialContext.globalSettings,
+        sections: { categoryListShowIcons: showIcons },
         settings: { icons: { svgFolderUrl } }
       }
     }}
@@ -74,7 +75,7 @@ describe('Category list icons', () => {
     } as Response);
     const screen = render(categoryList(category.iconName, 'https://example.com/icons'));
 
-    await waitFor(() => expect(screen.UNSAFE_getByType(SvgXml)).toBeTruthy());
+    await waitFor(() => expect(screen.UNSAFE_getAllByType(SvgXml)).toHaveLength(2));
     expect(screen.UNSAFE_queryByType(Image)).toBeNull();
   });
 
@@ -83,5 +84,18 @@ describe('Category list icons', () => {
 
     expect(useMapSettings).toHaveBeenLastCalledWith({ skip: true });
     expect(screen.UNSAFE_queryByType(Image)).toBeNull();
+  });
+
+  it('hides category icons and skips icon requests when categoryListShowIcons is false', () => {
+    const fetchMock = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValue({ ok: false, status: 404 } as Response);
+    const screen = render(categoryList(category.iconName, 'https://example.com/icons', false));
+
+    expect(screen.getByText('Haltestelle')).toBeTruthy();
+    expect(screen.UNSAFE_queryByType(Image)).toBeNull();
+    expect(screen.UNSAFE_getAllByType(SvgXml)).toHaveLength(1); // The navigation arrow stays visible.
+    expect(useMapSettings).toHaveBeenLastCalledWith({ skip: true });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
