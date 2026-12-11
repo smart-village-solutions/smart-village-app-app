@@ -1,7 +1,7 @@
 import _upperFirst from 'lodash/upperFirst';
 import PropTypes from 'prop-types';
 import React from 'react';
-import { StyleSheet } from 'react-native';
+import { Image, StyleSheet } from 'react-native';
 import { Badge, ListItem } from 'react-native-elements';
 
 import { consts, Icon, IconUrl, normalize } from '../config';
@@ -10,13 +10,42 @@ import { ThemeContext } from '../ThemeContext';
 import { BoldText, RegularText } from './Text';
 import { Touchable } from './Touchable';
 
+const renderCategoryIcon = (iconName, markerImage, color) => {
+  if (!iconName) return null;
+
+  const SelectedIcon = Icon[_upperFirst(iconName)];
+  if (SelectedIcon) return <SelectedIcon color={color} />;
+
+  const markerUri = markerImage?.uri ?? markerImage?.source?.uri;
+  const fallback =
+    typeof markerUri === 'string' && markerUri.trim() ? (
+      <Image
+        accessible={false}
+        importantForAccessibility="no"
+        resizeMode="contain"
+        source={{ uri: markerUri }}
+        style={markerIconStyles.image}
+      />
+    ) : undefined;
+
+  return <IconUrl fallback={fallback} iconName={iconName} />;
+};
+
 export class CategoryListItem extends React.PureComponent {
   static contextType = ThemeContext;
 
   render() {
     const { colors } = this.context;
     const styles = createStyles(colors);
-    const { categoryTitles, index, item, navigation, noSubtitle = false, section } = this.props;
+    const {
+      categoryTitles,
+      index,
+      item,
+      markerImage,
+      navigation,
+      noSubtitle = false,
+      section
+    } = this.props;
     const {
       bottomDivider,
       iconName,
@@ -31,9 +60,6 @@ export class CategoryListItem extends React.PureComponent {
     const { categoryTitlesPointsOfInterest } = categoryTitles;
     const count =
       section.title === categoryTitlesPointsOfInterest ? pointsOfInterestTreeCount : toursTreeCount;
-
-    const IconKey = iconName ? _upperFirst(iconName) : undefined;
-    const SelectedIcon = IconKey && Icon[IconKey] ? Icon[IconKey] : null;
 
     return (
       <ListItem
@@ -51,13 +77,7 @@ export class CategoryListItem extends React.PureComponent {
         Component={Touchable}
         accessibilityLabel={`(${title}) ${consts.a11yLabel.poiCount} ${count} ${consts.a11yLabel.button}`}
       >
-        {iconName ? (
-          SelectedIcon ? (
-            <SelectedIcon color={colors.darkText} />
-          ) : (
-            <IconUrl iconName={iconName} />
-          )
-        ) : null}
+        {renderCategoryIcon(iconName, markerImage, colors.darkText)}
 
         <ListItem.Content>
           {noSubtitle || !subtitle ? null : <RegularText small>{subtitle}</RegularText>}
@@ -92,10 +112,18 @@ const createStyles = (colors) =>
     }
   });
 
+const markerIconStyles = StyleSheet.create({
+  image: {
+    height: normalize(24),
+    width: normalize(24)
+  }
+});
+
 CategoryListItem.propTypes = {
   categoryTitles: PropTypes.object.isRequired,
   index: PropTypes.number.isRequired,
   item: PropTypes.object.isRequired,
+  markerImage: PropTypes.object,
   navigation: PropTypes.object.isRequired,
   noSubtitle: PropTypes.bool,
   section: PropTypes.object.isRequired

@@ -7,11 +7,12 @@ import { useStaticContent } from '../staticContent';
 
 const { MAP, REFRESH_INTERVALS } = consts;
 
-export const useMapSettings = () => {
+export const useMapSettings = ({ skip = false }: { skip?: boolean } = {}) => {
   const { data, loading } = useStaticContent({
     name: 'mapSettings',
     refreshInterval: REFRESH_INTERVALS.ONCE_PER_MINUTE,
     refreshTimeKey: 'map-settings',
+    skip,
     type: 'json'
   });
 

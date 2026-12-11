@@ -4,13 +4,22 @@ import React from 'react';
 import { ActivityIndicator, SectionList, StyleSheet } from 'react-native';
 
 import { normalize, texts } from '../config';
+import { useMapSettings } from '../hooks/map/mapFeatureConfig';
 import { ThemeContext } from '../ThemeContext';
 
 import { CategoryListItem } from './CategoryListItem';
 import { LoadingContainer } from './LoadingContainer';
 import { SectionHeader } from './SectionHeader';
 
-export class CategoryList extends React.PureComponent {
+export const CategoryList = (props) => {
+  const { data: mapSettings } = useMapSettings({
+    skip: !props.data?.some(({ iconName }) => iconName)
+  });
+
+  return <CategoryListContent {...props} markerImages={mapSettings?.markerImages} />;
+};
+
+class CategoryListContent extends React.PureComponent {
   static contextType = ThemeContext;
 
   keyExtractor = (item, index) => `index${index}-id${item.id}`;
@@ -30,6 +39,7 @@ export class CategoryList extends React.PureComponent {
       data,
       ListFooterComponent,
       ListHeaderComponent,
+      markerImages,
       navigation,
       noSubtitle = false,
       queryVariables,
@@ -81,6 +91,7 @@ export class CategoryList extends React.PureComponent {
             categoryTitles={{ categoryTitlesPointsOfInterest, categoryTitlesTours }}
             index={index}
             item={item}
+            markerImage={item.iconName ? markerImages?.[item.iconName] : undefined}
             navigation={navigation}
             noSubtitle={noSubtitle}
             section={section}
@@ -114,4 +125,9 @@ CategoryList.propTypes = {
   noSubtitle: PropTypes.bool,
   queryVariables: PropTypes.object,
   refreshControl: PropTypes.object
+};
+
+CategoryListContent.propTypes = {
+  ...CategoryList.propTypes,
+  markerImages: PropTypes.object
 };

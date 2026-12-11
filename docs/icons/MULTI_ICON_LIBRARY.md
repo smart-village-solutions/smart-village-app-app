@@ -91,6 +91,14 @@ import { Icon } from './config/icons/Icon';
 
 If `iconSet` is not specified, the icon is searched according to globalSettings priority order.
 
+### 4. Category list icons
+
+The category list uses a built-in icon or a remote SVG for the category's
+`iconName`. If neither is available, it can reuse the image registered under the
+same key in the `mapSettings` JSON record's `markerImages`. For example,
+`haltestellenPin` resolves to the PNG URI in `markerImages.haltestellenPin.uri`.
+Categories with an empty `iconName` remain text-only.
+
 ## Icon Mapping System
 
 ### Mappings are Optional!
