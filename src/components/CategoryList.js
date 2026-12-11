@@ -1,16 +1,34 @@
 import _filter from 'lodash/filter';
 import PropTypes from 'prop-types';
-import React from 'react';
+import React, { useContext } from 'react';
 import { ActivityIndicator, SectionList, StyleSheet } from 'react-native';
 
 import { normalize, texts } from '../config';
+import { useMapSettings } from '../hooks/map/mapFeatureConfig';
+import { SettingsContext } from '../SettingsProvider';
 import { ThemeContext } from '../ThemeContext';
 
 import { CategoryListItem } from './CategoryListItem';
 import { LoadingContainer } from './LoadingContainer';
 import { SectionHeader } from './SectionHeader';
 
-export class CategoryList extends React.PureComponent {
+export const CategoryList = (props) => {
+  const { globalSettings } = useContext(SettingsContext);
+  const showIcons = globalSettings?.sections?.categoryListShowIcons !== false;
+  const { data: mapSettings } = useMapSettings({
+    skip: !showIcons || !props.data?.some(({ iconName }) => iconName)
+  });
+
+  return (
+    <CategoryListContent
+      {...props}
+      markerImages={mapSettings?.markerImages}
+      showIcons={showIcons}
+    />
+  );
+};
+
+class CategoryListContent extends React.PureComponent {
   static contextType = ThemeContext;
 
   keyExtractor = (item, index) => `index${index}-id${item.id}`;
@@ -30,10 +48,12 @@ export class CategoryList extends React.PureComponent {
       data,
       ListFooterComponent,
       ListHeaderComponent,
+      markerImages,
       navigation,
       noSubtitle = false,
       queryVariables,
-      refreshControl
+      refreshControl,
+      showIcons
     } = this.props;
     const {
       categoryTitlesPointsOfInterest = texts.categoryTitles.pointsOfInterest,
@@ -81,9 +101,11 @@ export class CategoryList extends React.PureComponent {
             categoryTitles={{ categoryTitlesPointsOfInterest, categoryTitlesTours }}
             index={index}
             item={item}
+            markerImage={item.iconName ? markerImages?.[item.iconName] : undefined}
             navigation={navigation}
             noSubtitle={noSubtitle}
             section={section}
+            showIcon={showIcons}
           />
         )}
         renderSectionHeader={this.renderSectionHeader}
@@ -114,4 +136,10 @@ CategoryList.propTypes = {
   noSubtitle: PropTypes.bool,
   queryVariables: PropTypes.object,
   refreshControl: PropTypes.object
+};
+
+CategoryListContent.propTypes = {
+  ...CategoryList.propTypes,
+  markerImages: PropTypes.object,
+  showIcons: PropTypes.bool.isRequired
 };
