@@ -102,11 +102,8 @@ export const KlimaTalerWidget = ({ text, additionalProps }: WidgetProps) => {
   );
   if (config.layout !== 'paired' || !config.companion.enabled) return card;
 
-  const onCompanionPress = config.companion.routeName
-    ? openCompanionRoute
-    : config.companion.content === 'vouchers'
-    ? openVoucherIndex
-    : undefined;
+  const onVoucherPress = config.companion.content === 'vouchers' ? openVoucherIndex : undefined;
+  const onCompanionPress = config.companion.routeName ? openCompanionRoute : onVoucherPress;
 
   return (
     <KlimaTalerCardPair

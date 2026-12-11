@@ -140,7 +140,7 @@ export const blendColorOverBackground = (color: string, background: string) => {
   const { alpha } = foreground;
   if (alpha === 1) return color;
   const base = parseColor(background);
-  if (!base || base.alpha !== 1) return;
+  if (base?.alpha !== 1) return;
   const channels = (['red', 'green', 'blue'] as const).map((channel) =>
     Math.round(foreground[channel] * alpha + base[channel] * (1 - alpha))
   );

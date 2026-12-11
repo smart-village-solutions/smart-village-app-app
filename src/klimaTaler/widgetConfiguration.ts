@@ -215,6 +215,10 @@ export const resolveKlimaTalerWidget = (
 };
 export type KlimaTalerWidgetConfiguration = ReturnType<typeof resolveKlimaTalerWidget>;
 
+type KlimaTalerWidgetColors = Partial<KlimaTalerWidgetConfiguration['colors']> & {
+  dark?: Partial<KlimaTalerWidgetConfiguration['colors']>;
+};
+
 export type KlimaTalerWidgetOptions = {
   layout?: KlimaTalerWidgetLayout;
   enabled?: boolean;
@@ -230,7 +234,7 @@ export type KlimaTalerWidgetOptions = {
     routeName?: string;
     params?: Record<string, unknown>;
     texts?: Partial<KlimaTalerWidgetConfiguration['companion']['texts']>;
-    colors?: KlimaTalerWidgetOptions['colors'];
+    colors?: KlimaTalerWidgetColors;
     styles?: Partial<CardStyles>;
     style?: {
       tileStyle?: ViewStyle;
@@ -242,9 +246,7 @@ export type KlimaTalerWidgetOptions = {
   statusTexts?: Partial<KlimaTalerWidgetConfiguration['statusTexts']>;
   show?: Partial<KlimaTalerWidgetConfiguration['show']>;
   logo?: Partial<KlimaTalerWidgetConfiguration['logo']>;
-  colors?: Partial<KlimaTalerWidgetConfiguration['colors']> & {
-    dark?: Partial<KlimaTalerWidgetConfiguration['colors']>;
-  };
+  colors?: KlimaTalerWidgetColors;
   styles?: Partial<CardStyles>;
   actions?: Partial<
     Record<
