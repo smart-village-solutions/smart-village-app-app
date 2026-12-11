@@ -1,4 +1,4 @@
-import { fireEvent, render } from '@testing-library/react-native';
+import { fireEvent, render, within } from '@testing-library/react-native';
 import React from 'react';
 import { ActivityIndicator, Alert, Image, StyleSheet, View } from 'react-native';
 
@@ -13,7 +13,16 @@ import { SummaryState } from '../../src/klimaTaler/createSummary';
 
 let mockState: SummaryState = { phase: 'loading' };
 let mockOpening = false;
+let mockVouchers: { quota?: { availableQuantity: number } }[] | undefined;
+const mockUseVoucherWidgetData = jest.fn(() => ({
+  data: mockVouchers && { genericItems: mockVouchers },
+  loading: false
+}));
 const mockNavigation = { navigate: jest.fn() };
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
+  __esModule: true,
+  default: () => ({ width: 400, height: 800, scale: 2, fontScale: 1 })
+}));
 jest.mock('expo-router/react-navigation', () => ({
   useNavigation: () => mockNavigation,
   useFocusEffect: () => undefined
@@ -35,10 +44,155 @@ jest.mock('../../src/klimaTaler/entry', () => ({
   }
 }));
 jest.mock('../../src/config', () => ({ normalize: (value: number) => value }));
+jest.mock('../../src/components/widgets/VoucherWidget', () => ({
+  voucherIndexParams: () => ({ query: 'vouchers' }),
+  useVoucherWidgetData: () => mockUseVoucherWidgetData()
+}));
 
 beforeEach(() => {
   mockOpening = false;
+  mockVouchers = undefined;
   jest.clearAllMocks();
+});
+
+test.each(['paired', 'combined'] as const)(
+  '%s supports a service tile destination and skips the voucher query',
+  (layout) => {
+    mockState = { phase: 'ready', coins: 42 };
+    const screen = render(
+      <KlimaTalerWidget
+        additionalProps={{
+          layout,
+          companion: {
+            content: 'service',
+            title: 'Stadtleben',
+            texts: { description: 'Orte entdecken' },
+            accessibilityLabel: 'Stadtleben öffnen',
+            routeName: 'Index',
+            params: { title: 'Stadtleben', query: 'pointsOfInterest' }
+          }
+        }}
+      />
+    );
+    if (layout === 'paired') expect(screen.getByText('Orte entdecken')).toBeTruthy();
+    expect(mockUseVoucherWidgetData).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByRole('button', { name: 'Stadtleben öffnen' }));
+    expect(mockNavigation.navigate).toHaveBeenCalledWith('Index', {
+      title: 'Stadtleben',
+      query: 'pointsOfInterest'
+    });
+  }
+);
+
+test.each(['paired', 'combined'] as const)('%s can hide the companion independently', (layout) => {
+  mockState = { phase: 'ready', coins: 42 };
+  const screen = render(
+    <KlimaTalerWidget additionalProps={{ layout, companion: { enabled: false } }} />
+  );
+  expect(screen.getByRole('button', { name: 'Klima-Taler' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Marktplatz' })).toBeNull();
+  expect(screen.queryByTestId('klimaTalerCompanionCard')).toBeNull();
+  expect(mockUseVoucherWidgetData).not.toHaveBeenCalled();
+});
+
+test('paired layout adapts onboarding copy and opens the existing voucher index', () => {
+  mockState = { phase: 'noSession' };
+  mockVouchers = [{}, { quota: { availableQuantity: 0 } }];
+  const screen = render(<KlimaTalerWidget additionalProps={{ layout: 'paired' }} />);
+
+  expect(screen.getByText(/Dein Klima-.*Bonus/)).toBeTruthy();
+  expect(screen.getByText('Taler sammeln. Vorteile entdecken.')).toBeTruthy();
+  expect(screen.getByLabelText('1 aktuelles Angebot')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Abzeichen' })).toBeNull();
+  fireEvent.press(screen.getByRole('button', { name: 'Klima-Taler entdecken' }));
+  expect(openKlimaTaler).toHaveBeenCalledWith();
+  fireEvent.press(screen.getByRole('button', { name: 'Marktplatz' }));
+  expect(mockNavigation.navigate).toHaveBeenCalledWith('VoucherIndex', { query: 'vouchers' });
+});
+
+test('paired cards only sit side by side when space and text scale allow it', () => {
+  mockState = { phase: 'ready', coins: 42 };
+  const widget = (textScaleMultiplier: number) => (
+    <AccessibilityContext.Provider value={{ textScaleMultiplier } as never}>
+      <KlimaTalerWidget additionalProps={{ layout: 'paired' }} />
+    </AccessibilityContext.Provider>
+  );
+  const screen = render(widget(1));
+  const pair = () => screen.getByTestId('klimaTalerCardPair');
+  const columnWidths = () =>
+    pair().children.map((column) =>
+      typeof column === 'string' ? undefined : StyleSheet.flatten(column.props.style)?.width
+    );
+  fireEvent(pair(), 'layout', { nativeEvent: { layout: { width: 365 } } });
+  expect(pair()).toHaveStyle({ flexDirection: 'row' });
+  expect(columnWidths()).toEqual([178.5, 178.5]);
+  fireEvent(pair(), 'layout', { nativeEvent: { layout: { width: 270 } } });
+  expect(StyleSheet.flatten(pair().props.style).flexDirection).toBeUndefined();
+  screen.rerender(widget(1.5));
+  fireEvent(pair(), 'layout', { nativeEvent: { layout: { width: 365 } } });
+  expect(StyleSheet.flatten(pair().props.style).flexDirection).toBeUndefined();
+  expect(columnWidths()).toEqual([undefined, undefined]);
+
+  screen.rerender(widget(0.9));
+  expect(pair()).toHaveStyle({ flexDirection: 'row' });
+  expect(columnWidths()).toEqual([178.5, 178.5]);
+});
+
+test('paired card places the flexible primary action between the two 48-point shortcuts', () => {
+  mockState = { phase: 'ready', coins: 42 };
+  const screen = render(<KlimaTalerWidget additionalProps={{ layout: 'paired' }} />);
+  const actions = screen.getAllByRole('button');
+  expect(actions.map(({ props }) => props.accessibilityLabel)).toEqual([
+    'Karte',
+    'Klima-Taler',
+    'Abzeichen',
+    'Marktplatz'
+  ]);
+  expect(actions[1]).toHaveStyle({ flexBasis: 0, flexGrow: 1, minWidth: 48, minHeight: 48 });
+  expect(actions[0]).toHaveStyle({ width: 48, minHeight: 48 });
+  expect(actions[2]).toHaveStyle({ width: 48, minHeight: 48 });
+});
+
+test('combined layout opens the map by default and exposes the provider shortcuts directly', () => {
+  mockState = { phase: 'ready', coins: 42 };
+  const screen = render(<KlimaTalerWidget additionalProps={{ layout: 'combined' }} />);
+  expect(screen.queryByTestId('klimaTalerCompanionCard')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Klima-Taler' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Karte' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Abzeichen' })).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: 'Marktplatz' }));
+  expect(mockNavigation.navigate).toHaveBeenCalledWith(
+    'Index',
+    expect.objectContaining({ queryVariables: { initialFilter: 'map' }, includeKlimaTaler: true })
+  );
+});
+
+test('combined layout can open the configured Mainserver places list', () => {
+  mockState = { phase: 'ready', coins: 42 };
+  const globalSettings = {
+    settings: {
+      'klima-taler': {
+        offers: { source: 'mainserver', categoryId: 42, dataProviderId: 7 }
+      }
+    }
+  };
+  const screen = render(
+    <SettingsContext.Provider
+      value={{ globalSettings } as unknown as React.ContextType<typeof SettingsContext>}
+    >
+      <KlimaTalerWidget
+        additionalProps={{ layout: 'combined', actions: { companion: { target: 'list' } } }}
+      />
+    </SettingsContext.Provider>
+  );
+  fireEvent.press(screen.getByRole('button', { name: 'Marktplatz' }));
+  expect(mockNavigation.navigate).toHaveBeenCalledWith(
+    'Index',
+    expect.objectContaining({
+      queryVariables: { initialFilter: 'list', categoryIds: ['42'] },
+      includeKlimaTaler: false
+    })
+  );
 });
 
 test('real zero is prominent, with direct modal entry and no diagnostic labels', () => {
@@ -107,6 +261,51 @@ test('opening keeps the card in place and disables repeated taps', () => {
   expect(button.props.accessibilityState).toMatchObject({ busy: true, disabled: true });
   fireEvent.press(button);
   expect(openKlimaTaler).not.toHaveBeenCalled();
+});
+
+test.each(['standard', 'paired', 'combined'] as const)(
+  '%s keeps the discovery content and action visibility while opening',
+  (layout) => {
+    mockState = { phase: 'noSession' };
+    const widget = () => (
+      <KlimaTalerWidget additionalProps={{ layout, actions: { badges: true } }} />
+    );
+    const screen = render(widget());
+    const discovery = screen.getByText(/Dein Klima-.*Bonus/).props.children;
+
+    mockState = { phase: 'loading', showPromoWhileLoading: true };
+    mockOpening = true;
+    screen.rerender(widget());
+    expect(screen.getByText(/Dein Klima-.*Bonus/).props.children).toEqual(discovery);
+    expect(screen.queryByText(/Deine Klima-.*Taler/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Abzeichen' })).toBeNull();
+    const button = screen.getByRole('button', { name: 'Klima-Taler wird geöffnet …' });
+    const indicator = within(button).UNSAFE_getByType(ActivityIndicator);
+    expect(indicator.parent).toHaveStyle({ position: 'absolute' });
+    expect(button.props.accessibilityState).toMatchObject({ busy: true, disabled: true });
+
+    mockState = { phase: 'ready', coins: 0 };
+    mockOpening = false;
+    screen.rerender(widget());
+    expect(screen.getByLabelText('Deine Klima-Taler: 0')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Abzeichen' })).toBeTruthy();
+  }
+);
+
+test('opening the compact balance card keeps the spinner out of the label layout', () => {
+  mockState = { phase: 'loading' };
+  mockOpening = true;
+  const screen = render(
+    <KlimaTalerWidget additionalProps={{ layout: 'paired', actions: { badges: false } }} />
+  );
+  const button = screen.getByRole('button', { name: 'Klima-Taler wird geöffnet …' });
+
+  expect(within(button).getByText(/^Klima-.*Taler$/, { includeHiddenElements: true })).toHaveStyle({
+    opacity: 0
+  });
+  expect(within(button).UNSAFE_getByType(ActivityIndicator).parent).toHaveStyle({
+    position: 'absolute'
+  });
 });
 
 test('refresh uses an inline busy indicator and removes it when the balance is ready', () => {

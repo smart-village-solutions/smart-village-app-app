@@ -71,3 +71,57 @@ test('regular display keeps customer appearance intact', () => {
   );
   expect(accessibleKlimaTalerConfiguration(config, lightColors, defaults)).toEqual(config);
 });
+
+test.each([
+  ['paired', 'rgba(255, 255, 255, 0.2)'],
+  ['combined', 'rgba(255, 255, 255, 0.18)']
+] as const)('%s keeps the prototype shortcut surface in both themes', (layout, shortcut) => {
+  for (const palette of [lightColors, darkColors]) {
+    const config = resolveKlimaTalerWidget({ layout }, palette);
+    const { colors } = accessibleKlimaTalerConfiguration(config, palette, defaults);
+    expect(colors.shortcut).toBe(shortcut);
+    expect(colors.shortcutIcon).toBe(palette.onPrimary);
+  }
+});
+
+test('configured shortcut translucency is composited for reduced transparency', () => {
+  const config = resolveKlimaTalerWidget(
+    {
+      layout: 'paired',
+      colors: { background: '#007d32', shortcut: '#ffffff33', shortcutIcon: '#ffffff' }
+    },
+    lightColors
+  );
+  expect(accessibleKlimaTalerConfiguration(config, lightColors, defaults).colors.shortcut).toBe(
+    '#ffffff33'
+  );
+  const { colors } = accessibleKlimaTalerConfiguration(config, lightColors, {
+    ...defaults,
+    isReduceTransparencyEnabled: true
+  });
+  expect(colors.shortcut).toBe('rgb(51, 151, 91)');
+  expect(getContrastRatio(colors.shortcutIcon, colors.shortcut)).toBeGreaterThanOrEqual(3);
+});
+
+test('a translucent shortcut with insufficient icon contrast uses the theme fallback', () => {
+  const config = resolveKlimaTalerWidget(
+    { layout: 'combined', colors: { shortcut: 'rgba(255, 255, 255, 0.9)' } },
+    lightColors
+  );
+  const { colors } = accessibleKlimaTalerConfiguration(config, lightColors, defaults);
+  expect(colors.shortcut).toBe(lightColors.surface);
+  expect(colors.shortcutIcon).toBe(lightColors.text);
+});
+
+test.each([lightColors, darkColors])(
+  'variant colors fall back to a readable theme pair',
+  (palette) => {
+    const config = resolveKlimaTalerWidget(
+      { layout: 'paired', colors: { text: '#008000', background: '#008000' } },
+      palette
+    );
+    const { colors } = accessibleKlimaTalerConfiguration(config, palette, defaults);
+    expect(colors.background).toBe(palette.surface);
+    expect(getContrastRatio(colors.text, colors.background)).toBeGreaterThanOrEqual(4.5);
+  }
+);

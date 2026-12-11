@@ -133,6 +133,20 @@ export const getContrastRatio = (foreground: string, background: string) => {
   return (lighter + 0.05) / (darker + 0.05);
 };
 
+export const blendColorOverBackground = (color: string, background: string) => {
+  const foreground =
+    color === 'transparent' ? { red: 0, green: 0, blue: 0, alpha: 0 } : parseColor(color);
+  if (!foreground) return;
+  const { alpha } = foreground;
+  if (alpha === 1) return color;
+  const base = parseColor(background);
+  if (base?.alpha !== 1) return;
+  const channels = (['red', 'green', 'blue'] as const).map((channel) =>
+    Math.round(foreground[channel] * alpha + base[channel] * (1 - alpha))
+  );
+  return `rgb(${channels.join(', ')})`;
+};
+
 const sanitizeOverrides = (basePalette: ThemeColorPalette, overrides?: ThemePaletteOverrides) => {
   if (!overrides || typeof overrides !== 'object') return {};
 

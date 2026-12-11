@@ -85,15 +85,103 @@ Configure the card through `additionalProps` on its entry in `globalSettings.wid
 | `styles`      | React Native JSON style objects for `card`, `summary`, `logo`, `title`, `description`, `balance`, `status`, `actions`, `button`, `buttonText`, `shortcut`. Dimensions use density-independent pixels. Styles override color/layout defaults; balance typography still adapts to available width. The compact status indicator uses only `status.color`; legacy status text layout and typography overrides no longer apply. |
 | `actions`     | `main`, `wallet`, `map`, `badges`, `settings`. Each accepts `false` or an object with the fields below.                                                                                                                                                                                                                                                                                                                     |
 
-Action fields are `enabled`, `label`, `promoLabel`, `icon`, `showInPromo`, `target`, `alertTitle`, and `alertMessage`. Main is visible in both card states and opens the provider by default. Other actions are hidden by default until explicitly enabled. Explicit action objects or `true` enable a shortcut. Karte defaults to the public map target and is visible before onboarding as well; other shortcuts retain their configured promotional visibility and show a configurable coming-soon alert unless assigned a supported target. Use `false` or `enabled: false` to hide them. Explicit placeholders remain unsupported product functions, not completed deep links. Their individual `alertTitle`/`alertMessage` override the shared alert copy when nonempty. `target: "provider"` opens the general provider screen; `"comingSoon"` (and unknown targets) shows the alert. `target: "map"` opens the existing POI map with Klima-Taler locations. The badge shortcut defaults to `target: "badges"`, opening the SDK badge page on a compatible native build. Wallet and settings deep links are not implemented. In particular, the wallet shortcut does not open an unrelated SVA wallet. Each shortcut can be hidden independently without affecting the others.
+Action fields are `enabled`, `label`, `promoLabel`, `icon`, `showInPromo`, `target`, `alertTitle`, and `alertMessage`. Main opens the provider by default and appears in both card states. Each layout provides its own default shortcuts. An explicit action object or `true` enables a shortcut. Set `false` or `enabled: false` to hide it and `showInPromo` to control discovery visibility. `target: "provider"` opens the general provider screen. `target: "map"` opens the existing POI map with Klima-Taler locations. The badge shortcut uses `target: "badges"` to open the SDK badge page on a compatible build. Wallet and settings use the coming-soon alert by default. Unsupported targets also show the alert. The individual `alertTitle` and `alertMessage` override the shared copy when nonempty.
 
 Explicit `additionalProps.texts` values override `text` on the widget entry. Appearance settings under `settings["klima-taler"]` are not read. Settings updates apply on refresh without a native rebuild. Wrong scalar types and unknown fields are ignored. Customer styles should retain readable contrast, text scaling and at least 48-point touch targets.
+
+### Home layout variants
+
+Set `additionalProps.layout` on a `klima-taler` entry in `globalSettings.widgets`. Use
+the same widget ID when changing layouts to preserve the saved position.
+
+| Layout | Home presentation |
+| --- | --- |
+| `standard` (default) | The existing full-width card and existing shortcut defaults. Missing and unknown layout values use this layout. |
+| `paired` (Schritt 2) | Two medium cards in one widget row. The row stacks on narrower screens or at larger text sizes. The Klima-Taler card uses shorter discovery copy before onboarding. The Marktplatz card counts currently available vouchers and opens the existing voucher index. |
+| `combined` (Schritt 3) | One wide card with separate Klima-Taler and Marktplatz actions and Karte and Abzeichen shortcuts. |
+
+![Standard, Schritt 2 and Schritt 3 before the first provider session, during opening and after the balance is verified](assets/klima-taler/home-widget-states.png)
+
+The iPhone 17 Pro preview uses the app's widget components and controlled test data.
+The last column shows an authenticated SDK session with a verified zero balance.
+
+In the paired layout, the standard actions are ordered Karte, Klima-Taler and Abzeichen.
+The main label can wrap inside its button to leave room for both shortcuts.
+Schritt 2 and Schritt 3 use a light overlay on the card for icon shortcuts. Set
+`additionalProps.colors.shortcut` and `shortcutIcon` to customize the pair, including
+`colors.dark` for dark mode. Contrast is measured against the visible shortcut surface.
+Reduce Transparency renders that surface as an opaque color.
+Both columns use equal measured widths when the text size changes while Home is open.
+
+For example, append this entry after the existing Home widgets:
+
+```json
+{
+  "id": "klima-taler-home",
+  "widgetName": "klima-taler",
+  "additionalProps": {
+    "layout": "paired"
+  }
+}
+```
+
+For the initial release, keep `globalSettings.settings["klima-taler"]` set to
+`false`. Enable it when the compatible release is available and the configuration
+has been validated. To keep provider entry points available while hiding only the
+Home widget, set the entry's `additionalProps.enabled` to `false`.
+For side-by-side testing, add three entries with distinct IDs and set their layouts
+to `standard`, `paired` and `combined`. For rollout, use a single entry with a stable
+ID and change its layout from `paired` to `combined` when the new Marktplatz
+destination is ready.
+
+Use the existing `texts`, `colors`, `logo` and `actions` options for the Klima-Taler
+card, including its discovery title, description and `actions.main.promoLabel`.
+The second destination is configured through `additionalProps.companion`.
+Defaults use Marktplatz copy and `content: "vouchers"`. In the paired layout this
+fetches the voucher count and opens the current voucher index. Both cards move
+together when widget personalization is enabled.
+
+Use `content: "service"` to display configurable content without a voucher query.
+For example:
+
+```json
+{
+  "content": "service",
+  "title": "Stadtleben",
+  "texts": {
+    "description": "Orte vor Ort entdecken",
+    "action": "Orte ansehen"
+  },
+  "accessibilityLabel": "Stadtleben öffnen",
+  "iconName": "map-pin",
+  "routeName": "Index",
+  "params": {
+    "query": "pointsOfInterest",
+    "title": "Stadtleben"
+  }
+}
+```
+
+As with service tiles, use `iconName` with an optional `iconSet`, an `svg` from the
+instance icon configuration, or an HTTPS image in `icon`. Use `style.tileStyle`,
+`style.fontStyle` and `style.iconStyle` for tile-style overrides. `colors` supports
+dark overrides, and `styles` supports the card typography and button slots.
+`texts` also accepts `title`, `singularOffer`, `pluralOffers`, `loading` and
+`unavailable`. Set `enabled: false` to hide the companion in both layouts.
+
+In the combined layout the companion is a shortcut with the configured label
+and destination. A configured `routeName` and `params` take precedence in both
+layouts. With the voucher preset and no explicit route, the combined layout uses
+`additionalProps.actions.companion.target`. It defaults to `map`, and accepts
+`list` for the existing Mainserver places list with a valid imported-offers
+category, or `vouchers` for the existing voucher index. A service companion
+without a route is displayed as static content in the paired layout.
 
 ### Theme and accessibility
 
 The card follows SVA's active light/dark palette through `useTheme`, including customer theme palettes. Colors resolve in this order: active app palette, shared `additionalProps.colors` fields, then `additionalProps.colors.dark` fields when the resolved theme is dark (including system-selected dark mode). Missing or incorrectly typed dark fields retain their shared or palette value. Switching themes updates the mounted widget immediately. Explicit `styles` colors still override these colors, so configure theme-dependent colors in `colors` rather than hard-coding them in `styles`. Accessibility adjustments described below take precedence. It uses the shared text component for system/app text scaling and bold text. At large text sizes, the summary stacks vertically and the balance can wrap instead of shrinking away the user's preferred size.
 
-High contrast takes precedence over widget branding colors and uses the theme's surface/text pairs with visible borders. Reduce Transparency replaces translucent color pairs with opaque theme pairs, removes configured opacity, and disables faded press feedback. Grayscale adapts configured colors; the existing app-wide filter also covers logo images. Reduce Motion replaces the balance refresh spinner with a static icon and suppresses the opening spinner while retaining accessible busy/disabled states; widget ordering continues to use the existing reduced-motion behavior.
+High contrast takes precedence over widget branding colors and uses the theme's surface/text pairs with visible borders. Reduce Transparency uses opaque colors, removes configured opacity, and disables faded press feedback. Grayscale adapts configured colors; the existing app-wide filter also covers logo images. Reduce Motion replaces the balance refresh spinner with a static icon and suppresses the opening spinner while retaining accessible busy/disabled states; widget ordering continues to use the existing reduced-motion behavior.
 
 Actions have separate screen-reader labels, minimum 48-point touch targets, and coming-soon hints for placeholder destinations. Decorative artwork is excluded from the accessibility tree. The balance includes its meaning in its spoken label and announces updates politely on Android. These settings apply to the SVA widget. The provider's own native screens remain controlled by the Changers SDK; the current SDK bridge has no theme or accessibility preference API.
 
@@ -162,7 +250,13 @@ The card keeps its compact height during refresh. A small indicator beside the b
 
 The memory-only cache is scoped to provider identity. Home revisits reuse verified values for up to five minutes; pull-to-refresh and provider return request fresh statistics. Backgrounding or provider entry hides old values until identity is revalidated. Temporary failures can display a verified cached value as stale. Late results cannot overwrite a newer session. Rendering and refreshing never activate the module, create accounts or request permissions.
 
-Provider entry pauses new summary reads and waits for an in-flight native statistics request before opening SDK UI. Dismissal or cancellation resumes refreshes; stale results remain hidden and identity is revalidated before displaying a balance.
+Provider entry pauses new summary reads and waits for an in-flight native statistics request before opening SDK UI. The discovery card keeps its copy and configured shortcuts while opening and during revalidation. The opening indicator is drawn within the existing button bounds. Dismissal or cancellation resumes refreshes; stale results remain hidden and identity is revalidated before displaying a balance.
+
+On iOS, Changers establishes the SDK session before presenting its provider screens.
+Closing provider onboarding early preserves that session. When the refreshed
+statistics include a verified balance, the widget shows the balance even if the
+user has more steps to finish in the provider UI. The widget currently uses SDK
+authentication and identity to determine whether to show discovery.
 
 ## Android statistics safety
 

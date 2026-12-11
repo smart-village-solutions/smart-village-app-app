@@ -1,7 +1,13 @@
 import type { ImageStyle, TextStyle, ViewStyle } from 'react-native';
 
 import { texts } from '../config/texts';
+import type { IconLibrary } from '../IconProvider';
 import type { ResolvedThemeMode, ThemeColorPalette } from '../types/Theme';
+
+const variantShortcutColors = {
+  paired: 'rgba(255, 255, 255, 0.2)',
+  combined: 'rgba(255, 255, 255, 0.18)'
+};
 
 export const configurationObject = (value: unknown): Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -22,14 +28,33 @@ const mergeFields = <T extends Record<string, string | boolean | number>>(
   ) as { [K in keyof T]: T[K] extends boolean ? boolean : T[K] };
 };
 
-export const KLIMA_TALER_ACTIONS = ['main', 'wallet', 'map', 'badges', 'settings'] as const;
+export const KLIMA_TALER_ACTIONS = [
+  'main',
+  'wallet',
+  'map',
+  'badges',
+  'settings',
+  'companion'
+] as const;
 export type KlimaTalerAction = (typeof KLIMA_TALER_ACTIONS)[number];
+export type KlimaTalerWidgetLayout = 'standard' | 'paired' | 'combined';
 const defaultTargets: Record<KlimaTalerAction, string> = {
   main: 'provider',
   map: 'map',
   badges: 'badges',
   wallet: 'comingSoon',
-  settings: 'comingSoon'
+  settings: 'comingSoon',
+  companion: 'map'
+};
+const defaultActions: Record<KlimaTalerWidgetLayout, KlimaTalerAction[]> = {
+  standard: ['main'],
+  paired: ['main', 'map', 'badges'],
+  combined: ['main', 'map', 'badges', 'companion']
+};
+const promoActions: Record<KlimaTalerWidgetLayout, KlimaTalerAction[]> = {
+  standard: ['main', 'map'],
+  paired: ['main'],
+  combined: ['main', 'map', 'companion']
 };
 export type CardStyles = {
   card: ViewStyle;
@@ -45,6 +70,33 @@ export type CardStyles = {
   shortcut: ViewStyle;
 };
 
+const resolveCompanionOptions = (value: unknown) => {
+  const companion = configurationObject(value);
+  const marketplace = texts.klimaTaler.marketplace;
+  const title = typeof companion.title === 'string' ? companion.title : undefined;
+  return {
+    ...mergeFields(
+      { enabled: true, accessibilityLabel: '', iconName: '', iconSet: '', icon: '', svg: '' },
+      companion
+    ),
+    content: companion.content === 'service' ? 'service' : 'vouchers',
+    routeName: typeof companion.routeName === 'string' ? companion.routeName.trim() : '',
+    params: configurationObject(companion.params),
+    texts: mergeFields(
+      {
+        ...marketplace,
+        title: title ?? marketplace.title,
+        description: '',
+        action: title ?? marketplace.action
+      },
+      companion.texts
+    ),
+    colors: configurationObject(companion.colors),
+    styles: configurationObject(companion.styles),
+    style: configurationObject(companion.style)
+  };
+};
+
 export const resolveKlimaTalerWidget = (
   additionalProps: unknown,
   colors: ThemeColorPalette,
@@ -54,12 +106,16 @@ export const resolveKlimaTalerWidget = (
   const widget = configurationObject(additionalProps);
   const copy = texts.klimaTaler.card;
   const actions = configurationObject(widget.actions);
+  const layout =
+    widget.layout === 'paired' || widget.layout === 'combined' ? widget.layout : 'standard';
+  const companion = resolveCompanionOptions(widget.companion);
   return {
+    layout,
     enabled: widget.enabled !== false,
     texts: mergeFields(
       {
         title: title ?? copy.title,
-        description: copy.description,
+        description: layout === 'paired' ? copy.compactDescription : copy.description,
         balance: title ?? copy.balance,
         opening: texts.klimaTaler.opening,
         unavailableBalance: '–',
@@ -70,6 +126,7 @@ export const resolveKlimaTalerWidget = (
       widget.texts
     ),
     statusTexts: mergeFields(texts.klimaTaler.widget, widget.statusTexts),
+    companion,
     show: mergeFields(
       { logo: true, title: true, description: true, balance: true, status: true },
       widget.show
@@ -82,7 +139,8 @@ export const resolveKlimaTalerWidget = (
           text: colors.onPrimary,
           button: colors.onPrimary,
           buttonText: colors.primary,
-          shortcut: colors.lighterPrimaryRgba,
+          shortcut:
+            layout === 'standard' ? colors.lighterPrimaryRgba : variantShortcutColors[layout],
           shortcutIcon: colors.onPrimary
         },
         widget.colors
@@ -107,21 +165,30 @@ export const resolveKlimaTalerWidget = (
     actions: Object.fromEntries(
       KLIMA_TALER_ACTIONS.map((name) => {
         const defaults = {
-          main: { label: copy.open, promoLabel: copy.discover, icon: 'arrow-right' },
+          main: {
+            label: layout === 'standard' ? copy.open : texts.klimaTaler.title,
+            promoLabel: copy.discover,
+            icon: 'arrow-right'
+          },
           wallet: { label: copy.wallet, promoLabel: copy.wallet, icon: 'wallet' },
           map: { label: copy.map, promoLabel: copy.map, icon: 'map-pin' },
           badges: { label: copy.badges, promoLabel: copy.badges, icon: 'medal' },
-          settings: { label: copy.settings, promoLabel: copy.settings, icon: 'settings' }
+          settings: { label: copy.settings, promoLabel: copy.settings, icon: 'settings' },
+          companion: {
+            label: companion.texts.action,
+            promoLabel: companion.texts.action,
+            icon: ''
+          }
         };
         const action = mergeFields(
           {
             ...defaults[name],
             // Preserve explicitly configured shortcuts; unfinished defaults stay hidden.
             enabled:
-              name === 'main' ||
+              defaultActions[layout].includes(name) ||
               actions[name] === true ||
               Object.keys(configurationObject(actions[name])).length > 0,
-            showInPromo: name === 'main' || name === 'map',
+            showInPromo: promoActions[layout].includes(name),
             target: defaultTargets[name],
             alertTitle: '',
             alertMessage: ''
@@ -148,15 +215,38 @@ export const resolveKlimaTalerWidget = (
 };
 export type KlimaTalerWidgetConfiguration = ReturnType<typeof resolveKlimaTalerWidget>;
 
+type KlimaTalerWidgetColors = Partial<KlimaTalerWidgetConfiguration['colors']> & {
+  dark?: Partial<KlimaTalerWidgetConfiguration['colors']>;
+};
+
 export type KlimaTalerWidgetOptions = {
+  layout?: KlimaTalerWidgetLayout;
   enabled?: boolean;
+  companion?: {
+    enabled?: boolean;
+    content?: 'vouchers' | 'service';
+    title?: string;
+    accessibilityLabel?: string;
+    iconName?: string;
+    iconSet?: IconLibrary;
+    icon?: string;
+    svg?: string;
+    routeName?: string;
+    params?: Record<string, unknown>;
+    texts?: Partial<KlimaTalerWidgetConfiguration['companion']['texts']>;
+    colors?: KlimaTalerWidgetColors;
+    styles?: Partial<CardStyles>;
+    style?: {
+      tileStyle?: ViewStyle;
+      fontStyle?: TextStyle;
+      iconStyle?: ViewStyle & { color?: string; size?: number };
+    };
+  };
   texts?: Partial<KlimaTalerWidgetConfiguration['texts']>;
   statusTexts?: Partial<KlimaTalerWidgetConfiguration['statusTexts']>;
   show?: Partial<KlimaTalerWidgetConfiguration['show']>;
   logo?: Partial<KlimaTalerWidgetConfiguration['logo']>;
-  colors?: Partial<KlimaTalerWidgetConfiguration['colors']> & {
-    dark?: Partial<KlimaTalerWidgetConfiguration['colors']>;
-  };
+  colors?: KlimaTalerWidgetColors;
   styles?: Partial<CardStyles>;
   actions?: Partial<
     Record<

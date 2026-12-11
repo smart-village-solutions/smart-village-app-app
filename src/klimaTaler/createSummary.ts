@@ -13,6 +13,7 @@ export type SummaryState = {
     | 'unsupported';
   coins?: number;
   stale?: boolean;
+  showPromoWhileLoading?: true;
 };
 
 // Memory-only cache, scoped to the provider identity. Never activates or creates an account.
@@ -33,6 +34,11 @@ export const createSummary = (
     state = next;
     listeners.forEach((listener) => listener());
   };
+  // Keep the discovery layout during revalidation without retaining a balance or session.
+  const loadingState = (): SummaryState =>
+    state.phase === 'noSession' || state.showPromoWhileLoading
+      ? { phase: 'loading', showPromoWhileLoading: true }
+      : { phase: 'loading' };
   const identity = async (current: () => boolean) => {
     const status = await client.getStatus();
     if (!current()) return null;
@@ -106,7 +112,7 @@ export const createSummary = (
     generation++;
     pending = undefined;
     validatedAt = undefined;
-    set({ phase: isEnabled() ? 'loading' : 'disabled' });
+    set(isEnabled() ? loadingState() : { phase: 'disabled' });
   };
   return {
     getSnapshot: () => state,
@@ -136,7 +142,7 @@ export const createSummary = (
       validatedAt = undefined;
       const requestGeneration = ++generation;
       const current = () => generation === requestGeneration && isEnabled();
-      set({ phase: 'loading' });
+      set(loadingState());
       pending = Promise.resolve().then(async () => {
         let uuid: string | null = null;
         try {
