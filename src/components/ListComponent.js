@@ -56,6 +56,7 @@ export const ListComponent = ({
   data,
   estimatedItemSize,
   fetchMoreData,
+  paginationVersion = 0,
   hasNextPage,
   horizontal,
   isIndexStartingAt1,
@@ -97,6 +98,7 @@ export const ListComponent = ({
       estimatedItemSize={estimatedItemSize}
       refetch={refetch}
       fetchMoreData={fetchMoreData}
+      paginationVersion={paginationVersion}
       hasNextPage={hasNextPage}
       isLoading={isLoading}
       isFetchingNextPage={isFetchingNextPage}
@@ -125,6 +127,7 @@ ListComponent.propTypes = {
   data: PropTypes.array,
   estimatedItemSize: PropTypes.number,
   fetchMoreData: PropTypes.func,
+  paginationVersion: PropTypes.number,
   hasNextPage: PropTypes.bool,
   horizontal: PropTypes.bool,
   isIndexStartingAt1: PropTypes.bool,

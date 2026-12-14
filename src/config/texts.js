@@ -551,6 +551,7 @@ export const texts = {
     list: 'Schade, es wurden keine passenden Einträge gefunden, bitte zu einem späteren Zeitpunkt erneut versuchen.'
   },
   errors: {
+    listRefresh: 'Die Liste konnte nicht aktualisiert werden. Bitte versuchen Sie es erneut.',
     image: {
       processingBody:
         'Das Bild konnte nicht verarbeitet werden. Bitte wählen Sie ein anderes Bild.',
