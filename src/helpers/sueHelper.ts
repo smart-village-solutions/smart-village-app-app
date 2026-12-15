@@ -75,10 +75,12 @@ export const getSueLimitOfAreaCity = ({
   return areaName.replace(/\s*\[[^\]]*]\s*/g, '').trim();
 };
 
-export const fetchSueEndpoints = async (serviceRequestId?: number) => {
-  const configurations = await storageHelper.configurations();
-  const { sueConfig = {} } = configurations;
-  const { apiConfig = {} } = sueConfig;
+export const fetchSueEndpoints = async (
+  serviceRequestId?: number,
+  currentApiConfig?: Record<string, unknown>
+) => {
+  const apiConfig =
+    currentApiConfig ?? (await storageHelper.configurations())?.sueConfig?.apiConfig;
   const { apiKey, serverUrl } = getSueApiConfig(apiConfig);
 
   const sueFetchObj = {
