@@ -153,6 +153,8 @@ export const ServiceTile = ({
     })
   );
   const hasTileStyle = !!Object.keys(itemTileStyle).length || !!Object.keys(tileStyle).length;
+  const hasTileArtwork = !!item.tile && !item.icon && !item.iconName && !item.svg;
+  const fitTitle = hasTileArtwork && !!item.title && !isEditMode;
   const waitingForWidth = !!item.tile && contentWidth <= 0;
   const inset = hasTileStyle ? 2 * normalize(1) : normalize(14) / 2;
   const imageSize = Math.max(0, Math.min(contentWidth, (contentWidth - inset) * tileSizeFactor));
@@ -175,6 +177,7 @@ export const ServiceTile = ({
 
   return (
     <ServiceBox
+      fitContent={fitTitle}
       bigTile={!!item.tile}
       columns={columns}
       gridWidth={gridWidth}
@@ -184,14 +187,13 @@ export const ServiceTile = ({
       style={[
         normalizedTileStyle,
         isEditMode && styles.editableTile,
-        styles.squareTile,
         waitingForWidth && styles.unmeasured
       ]}
       accessibilityElementsHidden={waitingForWidth}
       importantForAccessibility={waitingForWidth ? 'no-hide-descendants' : 'auto'}
     >
       <TouchableOpacity
-        style={[hasTileStyle && styles.button]}
+        style={!fitTitle && hasTileStyle && styles.button}
         onLayout={
           item.tile ? ({ nativeEvent: { layout } }) => setContentWidth(layout.width) : undefined
         }
@@ -243,7 +245,8 @@ export const ServiceTile = ({
                   height: serviceIconSize
                 },
                 bigTileContentStyle,
-                !!item.tile && { height: imageSize }
+                !!item.tile && { height: imageSize },
+                fitTitle && styles.artworkWithTitle
               ]}
               PlaceholderContent={null}
               resizeMode="contain"
@@ -262,7 +265,7 @@ export const ServiceTile = ({
               center
               accessibilityLabel={`(${item.title}) ${consts.a11yLabel.button}`}
               numberOfLines={itemNumberOfLines || numberOfLines}
-              style={[normalizedFontStyle, bigTileContentStyle]}
+              style={[normalizedFontStyle, bigTileContentStyle, fitTitle && styles.artworkTitle]}
             >
               {item.title}
             </BoldText>
@@ -292,8 +295,12 @@ const createStyles = (colors) => ({
     marginBottom: 0
   },
 
-  squareTile: {
-    aspectRatio: 1
+  artworkWithTitle: {
+    marginBottom: normalize(7)
+  },
+
+  artworkTitle: {
+    alignSelf: 'center'
   },
 
   serviceIcon: {
