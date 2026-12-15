@@ -7,7 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- upgrade Expo to SDK 58 and React Native to 0.88.2, requiring new iOS and Android builds with fingerprint-based OTA runtimes
+- use React Navigation 7 directly for server-configured tabs, drawers and stacks
+
 ### Fixed
+
+- include the native iOS alert window sizing fix for dialogs occasionally clipped in the upper-left corner
 
 - remove outdated local waste reminders when verifying or replacing the current schedule
 - keep filter fields and actions clear of display cutouts and system navigation in landscape

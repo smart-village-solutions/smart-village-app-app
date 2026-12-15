@@ -22,6 +22,24 @@ Reference points used while preparing this guide:
 - Reviewed remote Main-Server `saas` head: `d3c803683d6b041421df656644c610ede61878c5`
   (26 August 2026)
 
+### SDK 58 changes after the reviewed snapshot
+
+For branches based on [Expo SDK 58](https://expo.dev/changelog/sdk-58), the following changes
+supersede the SDK 57 instructions in sections 3, 4 and the release checklist.
+
+- Use Expo 58.1.3, React Native 0.88.2, React 19.3.0, Reanimated 4.7.1 and Worklets 0.13.0.
+  Regenerate the native projects and build new development and production binaries.
+- Keep the direct React Navigation 7 packages and imports. Expo Router 58 removed the standalone
+  navigation container and navigator factories used by dynamic tenant layouts. Remove the
+  `expo-router` plugin from tenant configs. Verify nested links and notification taps with both
+  drawer and tab layouts.
+- Use the `fingerprint` runtime policy and keep `fingerprint.config.js`. App and build versions
+  remain part of the fingerprint. The JavaScript-only `extra` settings, including the OTA counter,
+  are excluded. Publish updates only to matching native builds.
+- Check iOS alerts at cold start, on resume, after rotation and during modal transitions.
+  [React Native's alert fix](https://github.com/facebook/react-native/pull/57251) sizes the
+  presentation window to the active scene. Check that the whole dialog is visible and centered.
+
 ### 1.1. The `v5.0.0` tag is the migration source of truth
 
 At the time of writing, `v5.0.0` has not been released and the tag does not exist yet. The reviewed

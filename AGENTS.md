@@ -5,7 +5,7 @@ This document defines how AI agents should work in this repository.
 ## 1) Project Context
 
 - Project: `smart-village-app`
-- Stack: React Native + Expo (SDK 57), TypeScript/JavaScript
+- Stack: React Native + Expo (SDK 58), TypeScript/JavaScript
 - Package manager: Yarn (`1.22.22`)
 - Node version: `22.13.0`
 
