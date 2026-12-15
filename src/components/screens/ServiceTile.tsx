@@ -10,7 +10,7 @@ import {
   resolveServiceTileIconSize,
   resolveServiceTileStyle
 } from '../../helpers';
-import { resolveServiceTileColumns } from '../../helpers/serviceTileLayout';
+import { hasServiceTileBoxStyle, resolveServiceTileColumns } from '../../helpers/serviceTileLayout';
 import { IconLibrary } from '../../IconProvider';
 import { OrientationContext } from '../../OrientationProvider';
 import { Image } from '../Image';
@@ -55,7 +55,6 @@ const omitTileDimensionOverrides = (style: { [key: string]: any } = {}) => {
   delete sanitizedStyle.minHeight;
   delete sanitizedStyle.maxWidth;
   delete sanitizedStyle.maxHeight;
-  delete sanitizedStyle.aspectRatio;
 
   return sanitizedStyle;
 };
@@ -146,15 +145,24 @@ export const ServiceTile = ({
     fallbackStyle: iconStyle,
     itemStyle: itemIconStyle
   });
-  const normalizedTileStyle = omitTileDimensionOverrides(
+  const { aspectRatio: imageAspectRatio, ...normalizedTileStyle } = omitTileDimensionOverrides(
     resolveServiceTileStyle({
       fallbackStyle: tileStyle,
       itemStyle: itemTileStyle
     })
   );
-  const hasTileStyle = !!Object.keys(itemTileStyle).length || !!Object.keys(tileStyle).length;
+  const hasTileStyle = hasServiceTileBoxStyle(itemTileStyle) || hasServiceTileBoxStyle(tileStyle);
   const hasTileArtwork = !!item.tile && !item.icon && !item.iconName && !item.svg;
   const fitTitle = hasTileArtwork && !!item.title && !isEditMode;
+  const imageOnly = hasTileArtwork && !item.title && !item.query;
+  const aspectRatio =
+    imageOnly &&
+    !isEditMode &&
+    typeof imageAspectRatio === 'number' &&
+    Number.isFinite(imageAspectRatio) &&
+    imageAspectRatio > 0
+      ? imageAspectRatio
+      : 1;
   const waitingForWidth = !!item.tile && contentWidth <= 0;
   const inset = hasTileStyle ? 2 * normalize(1) : normalize(14) / 2;
   const imageSize = Math.max(0, Math.min(contentWidth, (contentWidth - inset) * tileSizeFactor));
@@ -186,6 +194,7 @@ export const ServiceTile = ({
       orientation={orientation}
       style={[
         normalizedTileStyle,
+        !fitTitle && { aspectRatio },
         isEditMode && styles.editableTile,
         waitingForWidth && styles.unmeasured
       ]}
@@ -193,7 +202,7 @@ export const ServiceTile = ({
       importantForAccessibility={waitingForWidth ? 'no-hide-descendants' : 'auto'}
     >
       <TouchableOpacity
-        style={!fitTitle && hasTileStyle && styles.button}
+        style={!fitTitle && (hasTileStyle || aspectRatio !== 1) && styles.button}
         onLayout={
           item.tile ? ({ nativeEvent: { layout } }) => setContentWidth(layout.width) : undefined
         }
@@ -245,7 +254,7 @@ export const ServiceTile = ({
                   height: serviceIconSize
                 },
                 bigTileContentStyle,
-                !!item.tile && { height: imageSize },
+                !!item.tile && { height: imageSize / aspectRatio },
                 fitTitle && styles.artworkWithTitle
               ]}
               PlaceholderContent={null}

@@ -34,6 +34,15 @@ describe('serviceTileStyle', () => {
     expect(style).toEqual({ color: '#C44D36', fontSize: 28 });
   });
 
+  it('scales dimensions while preserving the unitless tile aspect ratio', () => {
+    expect(resolveServiceTileStyle({ fallbackStyle: { aspectRatio: 1.4375, padding: 3 } })).toEqual(
+      {
+        aspectRatio: 1.4375,
+        padding: 6
+      }
+    );
+  });
+
   it.each([
     {
       level: 'Sehr klein',

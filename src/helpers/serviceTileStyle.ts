@@ -22,7 +22,9 @@ export const resolveServiceTileStyle = ({
 }: ServiceTileStyleOptions) => {
   const selectedStyle = Object.keys(itemStyle).length ? itemStyle : fallbackStyle;
 
-  return normalizeStyleValues(selectedStyle);
+  const { aspectRatio, ...style } = selectedStyle;
+  const normalized = normalizeStyleValues(style);
+  return aspectRatio === undefined ? normalized : { ...normalized, aspectRatio };
 };
 
 export const resolveServiceTileIconSize = ({
