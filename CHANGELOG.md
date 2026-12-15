@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - include the native iOS alert window sizing fix for dialogs occasionally clipped in the upper-left corner
-
+- restore accessible waste reminder switches and recovery actions for scheduling and permission errors
 - remove outdated local waste reminders when verifying or replacing the current schedule
 - keep filter fields and actions clear of display cutouts and system navigation in landscape
 - keep waste address suggestions reachable when rotating with the iOS keyboard open

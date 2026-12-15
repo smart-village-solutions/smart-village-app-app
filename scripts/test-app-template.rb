@@ -65,6 +65,15 @@ class AppTemplateTest < Minitest::Test
     assert_equal "#abcdef", config.fetch("android").fetch("adaptiveIcon").fetch("backgroundColor")
   end
 
+  def test_shared_and_tenant_builds_use_native_runtime_fingerprints
+    shared = JSON.parse(File.read(File.expand_path("../app.json", __dir__))).fetch("expo")
+    [shared, render].each do |config|
+      assert_equal "fingerprint", config.fetch("runtimeVersion").fetch("policy")
+      plugins = config.fetch("plugins").map { |plugin| plugin.is_a?(Array) ? plugin.first : plugin }
+      refute_includes plugins, "expo-router"
+    end
+  end
+
   def test_native_template_alignment
     config = render
     plugins = config.fetch("plugins").map { |plugin| plugin.is_a?(Array) ? plugin.first : plugin }
