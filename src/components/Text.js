@@ -68,14 +68,25 @@ const updateColorForHighContrast = (style, isHighContrastEnabled, colors) => {
   return style;
 };
 
-export const Text = ({ children, style, italic, ignoreTextScale = false, ...props }) => {
+export const Text = ({
+  children,
+  style,
+  listTextStyle,
+  italic,
+  ignoreTextScale = false,
+  ...props
+}) => {
   const {
     isBoldTextEnabled,
     isHighContrastEnabled,
     textScaleMultiplier = 1
   } = useContext(AccessibilityContext);
   const { colors } = useTheme();
-  const flattenedStyle = StyleSheet.flatten(style || {});
+  const flattenedStyle = StyleSheet.flatten(listTextStyle ? [style, listTextStyle] : style || {});
+  // Keep an inherited line height unless it would clip the configured text.
+  if (listTextStyle && flattenedStyle.lineHeight < flattenedStyle.fontSize) {
+    flattenedStyle.lineHeight = Math.ceil(flattenedStyle.fontSize * 1.25);
+  }
   const baseStyle = scaleTypography(flattenedStyle, ignoreTextScale ? 1 : textScaleMultiplier);
   const adjustedStyle = updateColorForHighContrast(baseStyle, isHighContrastEnabled, colors);
 
@@ -100,6 +111,7 @@ const themeColor = (props, token) => props.theme?.[token] || lightColors[token];
 Text.propTypes = {
   children: PropTypes.node,
   ignoreTextScale: PropTypes.bool,
+  listTextStyle: PropTypes.object,
   style: PropTypes.oneOfType([PropTypes.array, PropTypes.number, PropTypes.object]),
   italic: PropTypes.bool
 };

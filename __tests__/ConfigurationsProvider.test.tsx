@@ -92,6 +92,26 @@ describe('ConfigurationsProvider', () => {
     mockUseStaticContent.mockReturnValue({ data: undefined, refetch: jest.fn() });
   });
 
+  it('loads list styles independently and tolerates a failed refresh', async () => {
+    const refetch = jest.fn().mockRejectedValue(new Error('offline'));
+    mockUseStaticContent.mockImplementation(({ name }: { name: string }) => ({
+      data: undefined,
+      refetch: name === 'listStyles' ? refetch : jest.fn()
+    }));
+    renderProvider();
+
+    expect(mockUseStaticContent).toHaveBeenCalledWith({
+      name: 'listStyles',
+      type: 'json',
+      refreshTimeKey: 'publicJsonFile-listStyles'
+    });
+
+    await renderer.act(async () => {
+      await mockUseHomeRefresh.mock.calls[0][0]();
+    });
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
   it('converts configured design-system colors while grayscale mode is enabled', () => {
     renderProvider(
       {},
@@ -119,16 +139,17 @@ describe('ConfigurationsProvider', () => {
   it('refetches SUE configuration on home refresh when base apiConfig is complete and whichApi is invalid', async () => {
     const refetchSueConfig = jest.fn().mockResolvedValue(undefined);
     const refetchSueProgress = jest.fn().mockResolvedValue(undefined);
+    const refetchListStyles = jest.fn().mockResolvedValue(undefined);
 
     mockReactQueryUseQuery.mockReturnValue({
       data: undefined,
       refetch: refetchSueConfig
     });
 
-    mockUseStaticContent.mockReturnValue({
+    mockUseStaticContent.mockImplementation(({ name }: { name: string }) => ({
       data: undefined,
-      refetch: refetchSueProgress
-    });
+      refetch: name === 'listStyles' ? refetchListStyles : refetchSueProgress
+    }));
 
     renderProvider({
       apiConfig: {
@@ -146,5 +167,6 @@ describe('ConfigurationsProvider', () => {
 
     expect(refetchSueConfig).toHaveBeenCalledTimes(1);
     expect(refetchSueProgress).toHaveBeenCalledTimes(1);
+    expect(refetchListStyles).toHaveBeenCalledTimes(1);
   });
 });

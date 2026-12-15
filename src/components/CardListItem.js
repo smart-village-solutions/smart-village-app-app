@@ -5,6 +5,7 @@ import { Card, Divider } from 'react-native-elements';
 
 import { consts, normalize } from '../config';
 import { imageHeight, imageWidth, momentFormat, navigateToRoute, trimNewLines } from '../helpers';
+import { dividerStyle } from '../helpers/listStyle';
 import { useTheme } from '../hooks/useTheme';
 
 import { Image } from './Image';
@@ -15,8 +16,28 @@ import { Wrapper, WrapperHorizontal } from './Wrapper';
 
 const keyExtractor = (item, index) => `item${item}-index${index}`;
 
-/* eslint-disable complexity */
-const renderCardContent = (bigTitle, horizontal, index, isSue, item, noOvertitle, themedStyles) => {
+const getContentSequence = ({ contentSequence, isSue, noOvertitle, hasCategory }) => {
+  if (Array.isArray(contentSequence) && contentSequence.length) return contentSequence;
+
+  const sequence = ['picture'];
+  if (!noOvertitle) sequence.push('overtitle');
+  if (!isSue) return [...sequence, 'title', 'subtitle'];
+
+  sequence.push('subtitle');
+  if (hasCategory) sequence.push('category', 'divider');
+  return [...sequence, 'title', 'address', 'status'];
+};
+
+const renderCardContent = ({
+  bigTitle,
+  horizontal,
+  index,
+  isSue,
+  item,
+  listStyle,
+  noOvertitle,
+  themedStyles
+}) => {
   const {
     address,
     appDesignSystem = {},
@@ -40,15 +61,16 @@ const renderCardContent = (bigTitle, horizontal, index, isSue, item, noOvertitle
 
   const { generalStyle, subtitleStyle, titleStyle, overtitleStyle } = textsStyle;
 
-  const cardContent = [];
+  const hasCategory = !!serviceName && !!requestedDatetime;
 
   const titleComponent = (
     <HeadlineText
       key={keyExtractor(title, index)}
       small={!bigTitle}
+      listTextStyle={listStyle?.titleStyle}
       style={[generalStyle, titleStyle]}
     >
-      {horizontal ? (title.length > 60 ? title.substring(0, 60) + '...' : title) : title}
+      {horizontal && title?.length > 60 ? title.substring(0, 60) + '...' : title}
     </HeadlineText>
   );
 
@@ -56,8 +78,11 @@ const renderCardContent = (bigTitle, horizontal, index, isSue, item, noOvertitle
     picture: () =>
       picture?.url ? (
         <Image
-          borderRadius={isSue ? 0 : imageBorderRadius}
-          style={[stylesWithProps({ aspectRatio, horizontal }).image, isSue && styles.sueImage]}
+          borderRadius={isSue ? 0 : listStyle?.imageStyle?.borderRadius ?? imageBorderRadius}
+          style={[
+            stylesWithProps({ aspectRatio, horizontal, listStyle }).image,
+            isSue && styles.sueImage
+          ]}
           containerStyle={[styles.imageContainer, isSue && styles.sueImage, imageStyle]}
           key={keyExtractor(picture.url, index)}
           placeholderStyle={themedStyles.placeholderStyle}
@@ -69,6 +94,7 @@ const renderCardContent = (bigTitle, horizontal, index, isSue, item, noOvertitle
         <HeadlineText
           key={keyExtractor(overtitle, index)}
           smallest
+          listTextStyle={listStyle?.overtitleStyle}
           uppercase
           style={[
             picture?.url && styles.overtitleMarginTop,
@@ -85,6 +111,7 @@ const renderCardContent = (bigTitle, horizontal, index, isSue, item, noOvertitle
         <RegularText
           key={keyExtractor(subtitle, index)}
           small
+          listTextStyle={listStyle?.subtitleStyle}
           style={[styles.subtitle, generalStyle, subtitleStyle]}
         >
           {subtitle}
@@ -107,8 +134,7 @@ const renderCardContent = (bigTitle, horizontal, index, isSue, item, noOvertitle
               </Wrapper>
             ),
           category: () =>
-            !!serviceName &&
-            !!requestedDatetime && (
+            hasCategory && (
               <SueCategory
                 key={keyExtractor(serviceName, index)}
                 serviceName={serviceName}
@@ -128,47 +154,9 @@ const renderCardContent = (bigTitle, horizontal, index, isSue, item, noOvertitle
       : {})
   };
 
-  if (contentSequence?.length) {
-    contentSequence.forEach((item) => {
-      sequenceMap[item] && cardContent.push(sequenceMap[item]());
-    });
-  } else {
-    if (picture?.url) {
-      cardContent.push(sequenceMap.picture());
-    }
-    if (!noOvertitle && overtitle) {
-      cardContent.push(sequenceMap.overtitle());
-    }
-    if (!isSue && title) {
-      cardContent.push(sequenceMap.title());
-    }
-    if (subtitle) {
-      cardContent.push(sequenceMap.subtitle());
-    }
-
-    if (isSue) {
-      if (!picture?.url) {
-        cardContent.push(sequenceMap.picture());
-      }
-      if (serviceName && requestedDatetime) {
-        cardContent.push(sequenceMap.category());
-        cardContent.push(sequenceMap.divider());
-      }
-      if (title) {
-        cardContent.push(sequenceMap.title());
-      }
-      if (address) {
-        cardContent.push(sequenceMap.address());
-      }
-      if (status) {
-        cardContent.push(sequenceMap.status());
-      }
-    }
-  }
-
-  return cardContent;
+  const sequence = getContentSequence({ contentSequence, isSue, noOvertitle, hasCategory });
+  return sequence.map((key) => sequenceMap[key]?.());
 };
-/* eslint-enable complexity */
 
 export const CardListItem = memo(
   ({
@@ -177,6 +165,7 @@ export const CardListItem = memo(
     index,
     isSue = false,
     item,
+    listStyle,
     navigation,
     noOvertitle = false
   }) => {
@@ -221,31 +210,40 @@ export const CardListItem = memo(
         }
         disabled={!navigation}
       >
-        <View>
+        <View
+          style={
+            listStyle?.divider?.visible && item.bottomDivider !== false
+              ? [themedStyles.bottomDivider, dividerStyle(listStyle.divider)]
+              : undefined
+          }
+        >
           <Card
             containerStyle={[
               styles.container,
               themedStyles.container,
               stylesWithProps({ horizontal }).container,
-              containerStyle
+              containerStyle,
+              listStyle?.containerStyle
             ]}
           >
             <View
               style={[
-                stylesWithProps({ horizontal }).contentContainer,
+                stylesWithProps({ horizontal, listStyle }).contentContainer,
                 isSue && [styles.sueContentContainer, themedStyles.sueContentContainer],
-                contentContainerStyle
+                contentContainerStyle,
+                listStyle?.contentContainerStyle
               ]}
             >
-              {renderCardContent(
+              {renderCardContent({
                 bigTitle,
                 horizontal,
                 index,
                 isSue,
                 item,
+                listStyle,
                 noOvertitle,
                 themedStyles
-              )}
+              })}
             </View>
           </Card>
         </View>
@@ -300,6 +298,7 @@ const createThemedStyles = (colors) =>
     container: {
       backgroundColor: colors.transparent
     },
+    bottomDivider: { borderBottomColor: colors.border },
     divider: {
       backgroundColor: colors.border
     },
@@ -315,7 +314,7 @@ const createThemedStyles = (colors) =>
 
 /* eslint-disable react-native/no-unused-styles */
 /* this works properly, we do not want that warning */
-const stylesWithProps = ({ aspectRatio, horizontal }) => {
+const stylesWithProps = ({ aspectRatio, horizontal, listStyle }) => {
   let width = imageWidth();
 
   if (horizontal) {
@@ -323,18 +322,23 @@ const stylesWithProps = ({ aspectRatio, horizontal }) => {
     width = width * 0.7;
   }
 
-  const maxWidth = width - 2 * normalize(16); // width of an image minus paddings
+  // The card and its image have explicit widths, so reserve space for added padding.
+  const defaultPadding = horizontal ? normalize(14) : 0;
+  const outerPadding = listStyle?.containerStyle?.paddingHorizontal ?? defaultPadding;
+  const innerPadding = listStyle?.contentContainerStyle?.paddingHorizontal ?? 0;
+  const maxWidth = width - 2 * (normalize(16) + outerPadding - defaultPadding);
+  const pictureWidth = maxWidth - 2 * innerPadding;
 
   return StyleSheet.create({
     container: {
-      paddingHorizontal: horizontal ? normalize(14) : 0
+      paddingHorizontal: defaultPadding
     },
     contentContainer: {
       width: maxWidth
     },
     image: {
-      height: imageHeight(maxWidth, aspectRatio),
-      width: maxWidth
+      height: imageHeight(pictureWidth, aspectRatio),
+      width: pictureWidth
     }
   });
 };
@@ -348,6 +352,7 @@ CardListItem.propTypes = {
   index: PropTypes.number,
   isSue: PropTypes.bool,
   item: PropTypes.object.isRequired,
+  listStyle: PropTypes.object,
   navigation: PropTypes.object,
   noOvertitle: PropTypes.bool
 };
