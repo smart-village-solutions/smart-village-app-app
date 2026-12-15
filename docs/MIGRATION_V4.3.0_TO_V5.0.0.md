@@ -38,6 +38,8 @@ supersede the SDK 57 instructions in sections 3, 4 and the release checklist.
 - Use the `fingerprint` runtime policy and keep `fingerprint.config.js`. App and build versions
   remain part of the fingerprint. The JavaScript-only `extra` settings, including the OTA counter,
   are excluded. Publish updates only to matching native builds.
+- Keep the [Android release bundle checks](RELEASE_TEMPLATE.md#android-release-bundle-checks)
+  when merging tenant templates. Match the R8 report to each production AAB before submission.
 - Check iOS alerts at cold start, on resume, after rotation and during modal transitions.
   [React Native's alert fix](https://github.com/facebook/react-native/pull/57251) sizes the
   presentation window to the active scene. Check that the whole dialog is visible and centered.

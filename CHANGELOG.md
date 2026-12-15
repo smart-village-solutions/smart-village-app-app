@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- verify R8 optimization, shrinking and obfuscation on Android release bundles and collect the report in EAS production builds
+
 ### Changed
 
 - upgrade Expo to SDK 58 and React Native to 0.88.2, requiring new iOS and Android builds with fingerprint-based OTA runtimes
