@@ -5959,6 +5959,11 @@ fetch-nodeshim@^0.4.12:
   resolved "https://registry.npmjs.org/fetch-nodeshim/-/fetch-nodeshim-0.4.12.tgz#7e4977bebaddbce3c87d5f9e651494246a5349a4"
   integrity sha512-DxrjbMfYLxVX6jxRDewznK5LqRftGWVt+BWCmz/07iQZ4YswOOiIclmyWfzACC9/f/lShnBqVky+HBMSrVvy0g==
 
+fflate@0.8.4:
+  version "0.8.4"
+  resolved "https://registry.npmjs.org/fflate/-/fflate-0.8.4.tgz#a30a20ba2cadec377d4a029cb9e530e9af10c880"
+  integrity sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ==
+
 file-entry-cache@^6.0.1:
   version "6.0.1"
   resolved "https://registry.yarnpkg.com/file-entry-cache/-/file-entry-cache-6.0.1.tgz#211b2dd9659cb0394b073e7323ac3c933d522027"
