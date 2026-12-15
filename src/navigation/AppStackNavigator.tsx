@@ -20,7 +20,7 @@ const AppStackNavigator = ({ stackConfig }: { stackConfig: StackConfig }) => {
 
         return {
           ...resolvedOptions,
-          animationEnabled: isReduceMotionEnabled ? false : resolvedOptions.animationEnabled,
+          animation: isReduceMotionEnabled ? 'none' : resolvedOptions.animation,
           cardStyleInterpolator: isReduceMotionEnabled
             ? CardStyleInterpolators.forNoAnimation
             : resolvedOptions.cardStyleInterpolator,
@@ -41,7 +41,7 @@ const AppStackNavigator = ({ stackConfig }: { stackConfig: StackConfig }) => {
 
             return {
               ...resolvedOptions,
-              animationEnabled: isReduceMotionEnabled ? false : resolvedOptions.animationEnabled,
+              animation: isReduceMotionEnabled ? 'none' : resolvedOptions.animation,
               cardStyleInterpolator: isReduceMotionEnabled
                 ? CardStyleInterpolators.forNoAnimation
                 : resolvedOptions.cardStyleInterpolator,

@@ -92,7 +92,7 @@ describe('usePushNotifications', () => {
       renderer.create(<TestPushNotifications active={false} onInteraction={onInteraction} />);
     });
 
-    expect(Notifications.setNotificationHandler).not.toHaveBeenCalled();
+    expect(Notifications.setNotificationHandler).toHaveBeenCalledWith(null);
     expect(Notifications.addNotificationResponseReceivedListener).toHaveBeenCalledTimes(1);
 
     const response = {

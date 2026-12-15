@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { BarcodeCreatorView, BarcodeFormat } from 'react-native-barcode-creator';
 import { Divider } from 'react-native-elements';
-import ViewShot from 'react-native-view-shot';
+import ViewShot, { type ViewShotRef } from 'react-native-view-shot';
 
 import {
   BoldText,
@@ -118,7 +118,7 @@ export const WalletCardDetailScreen = ({
   const [isPinVisible, setIsPinVisible] = useState(false);
 
   // Ref to access the ViewShot instance for capturing the card as an image
-  const viewShotRef = useRef<ViewShot | null>(null);
+  const viewShotRef = useRef<ViewShotRef>(null);
 
   const fetchCardDetails = useCallback(async () => {
     try {
@@ -152,7 +152,7 @@ export const WalletCardDetailScreen = ({
       }
 
       // as URL sharing is not possible on Android, we need to save the file. On iOS, direct sharing of base64 data is supported
-      file.write(base64, {
+      await file.write(base64, {
         encoding: 'base64'
       });
 

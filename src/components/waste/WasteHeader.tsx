@@ -1,10 +1,5 @@
 import React, { useContext, useState } from 'react';
-import {
-  NativeSyntheticEvent,
-  StyleSheet,
-  TextLayoutEventData,
-  TouchableOpacity
-} from 'react-native';
+import { StyleSheet, TextLayoutEvent, TouchableOpacity } from 'react-native';
 
 import { consts, Icon, normalize, texts } from '../../config';
 import { useStreetString, useTheme, useThemeStyles } from '../../hooks';
@@ -36,7 +31,7 @@ export const WasteHeader = ({ locationData, onPress }: WasteHeaderProps) => {
   const wasteTexts = { ...texts.wasteCalendar, ...wasteAddressesTexts };
   const { getStreetString } = useStreetString();
 
-  const onAddressTextLayout = ({ nativeEvent }: NativeSyntheticEvent<TextLayoutEventData>) => {
+  const onAddressTextLayout = ({ nativeEvent }: TextLayoutEvent) => {
     const lastLine = nativeEvent.lines[nativeEvent.lines.length - 1];
 
     if (!lastLine) return;

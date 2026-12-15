@@ -1,8 +1,10 @@
-import React, { ReactNode, RefObject, useCallback, useContext, useEffect } from 'react';
+import React, { ReactNode, useCallback, useContext, useEffect } from 'react';
 import { StyleSheet } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
+  type AnimatedRef,
   Easing,
+  type SharedValue,
   runOnJS,
   scrollTo,
   useAnimatedReaction,
@@ -25,11 +27,11 @@ export type Positions = {
 
 type Props = {
   children: ReactNode;
-  positions: Animated.SharedValue<Positions>;
+  positions: SharedValue<Positions>;
   id: string;
   onDragEnd: (diffs: Positions) => void;
-  scrollView: RefObject<Animated.ScrollView>;
-  scrollY: Animated.SharedValue<number>;
+  scrollView: AnimatedRef<Animated.ScrollView>;
+  scrollY: SharedValue<number>;
   numberOfTiles: number;
   tileSize: number;
 };
