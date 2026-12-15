@@ -1,4 +1,4 @@
-/** @jest-environment jsdom */
+/** @jest-environment ./scripts/jest-axe-environment.js */
 /**
  * Automated accessibility violation tests using jest-axe.
  *

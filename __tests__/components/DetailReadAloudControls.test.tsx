@@ -1,4 +1,4 @@
-/** @jest-environment jsdom */
+/** @jest-environment ./scripts/jest-axe-environment.js */
 import React from 'react';
 import { render } from '@testing-library/react-native';
 import renderer from 'react-test-renderer';

@@ -1,4 +1,4 @@
-// Jest Snapshot v1, https://goo.gl/fbAQLP
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
 
 exports[`Button renders a button with Outline style 1`] = `
 <View
@@ -29,7 +29,7 @@ exports[`Button renders a button with Outline style 1`] = `
     accessibilityRole="button"
     accessibilityState={
       {
-        "busy": false,
+        "busy": undefined,
         "checked": undefined,
         "disabled": false,
         "expanded": undefined,
@@ -70,9 +70,10 @@ exports[`Button renders a button with Outline style 1`] = `
           "borderStyle": "solid",
           "borderWidth": 1.5,
           "flexDirection": "row-reverse",
-          "height": 75,
           "justifyContent": "center",
+          "minHeight": 75,
           "padding": 8,
+          "paddingVertical": 12.5,
         }
       }
     >
@@ -125,7 +126,7 @@ exports[`Button renders a default button 1`] = `
     accessibilityRole="button"
     accessibilityState={
       {
-        "busy": false,
+        "busy": undefined,
         "checked": undefined,
         "disabled": false,
         "expanded": undefined,
@@ -166,9 +167,10 @@ exports[`Button renders a default button 1`] = `
             "borderRadius": 12.5,
             "borderWidth": 0,
             "flexDirection": "row-reverse",
-            "height": 75,
             "justifyContent": "center",
+            "minHeight": 75,
             "padding": 8,
+            "paddingVertical": 12.5,
           },
           {
             "backgroundColor": "#107821",

@@ -5,7 +5,7 @@ import { consts, Icon } from '../config';
 import { openShare } from '../helpers';
 import { useTheme } from '../hooks/useTheme';
 
-import { HEADER_RIGHT_ICON_SIZE, HEADER_RIGHT_ICON_STROKE_WIDTH } from './headerIconConfig';
+import { HEADER_RIGHT_ICON_SIZE } from './headerIconConfig';
 import { HeaderIconButton } from './HeaderIconButton';
 import { RegularText } from './Text';
 

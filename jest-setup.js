@@ -5,6 +5,25 @@ import mockReact from 'react';
 import { Image as MockReactNativeImage } from 'react-native';
 import { setUpTests } from 'react-native-reanimated';
 
+// Load the actual icon on demand instead of evaluating every SVG for each test suite.
+jest.mock('tabler-icons-react-native', () => {
+  const icons = new Set(
+    require('fs').readdirSync(
+      require('path').join(require.resolve('tabler-icons-react-native'), '..', 'icons-js')
+    )
+  );
+  return new Proxy(
+    { __esModule: true },
+    {
+      get(target, name) {
+        if (typeof name === 'string' && icons.has(name + '.js')) {
+          return require('tabler-icons-react-native/icons-js/' + name).default;
+        }
+        return target[name];
+      }
+    }
+  );
+});
 jest.mock('@react-native-async-storage/async-storage', () => mockAsyncStorage);
 jest.mock('@react-native-community/netinfo', () =>
   require('@react-native-community/netinfo/jest/netinfo-mock')

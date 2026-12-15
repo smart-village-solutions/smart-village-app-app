@@ -2,6 +2,7 @@
 import { fireEvent, render } from '@testing-library/react-native';
 import React from 'react';
 import { StyleSheet, TouchableOpacity } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Circle, Svg } from 'react-native-svg';
 
 const mockUseZoomableSvgTransform = jest.fn(() => ({
@@ -155,7 +156,8 @@ describe('floor plan accessibility', () => {
             y: 10
           }
         ]}
-      />
+      />,
+      { wrapper: GestureHandlerRootView }
     );
 
     expect(getByLabelText('Orte im Lageplan').props.accessibilityRole).toBe('list');

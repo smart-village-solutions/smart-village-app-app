@@ -85,6 +85,9 @@ rules:
 settings:
   react:
     version: detect
+  # React Native ships Flow source that the TypeScript import parser cannot read.
+  import/ignore:
+    - '/node_modules/react-native(-pdf)?/'
   import/extensions:
     - .js
     - .jsx

@@ -18,8 +18,15 @@ jest.mock('../../src/config', () => {
   };
 });
 
+jest.mock('../../src/ConfigurationsProvider', () => ({
+  ConfigurationsContext: jest.requireActual('react').createContext({})
+}));
+
 jest.mock('../../src/helpers', () => ({
-  navigateToRoute: jest.fn()
+  navigateToRoute: jest.fn(),
+  resolveThemeOverrides: jest.requireActual('../../src/helpers/appDesignSystemHelper')
+    .resolveThemeOverrides,
+  shouldShowInternalSuePendingStatus: jest.fn()
 }));
 
 jest.mock('../../src/queries', () => ({

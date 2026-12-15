@@ -1,4 +1,4 @@
-// Jest Snapshot v1, https://goo.gl/fbAQLP
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
 
 exports[`Link renders a Link that opens a WebScreen 1`] = `
 <View
@@ -167,7 +167,7 @@ exports[`Link renders a Link that opens a WebScreen 1`] = `
     </View>
     <View
       style={
-        Object {
+        {
           "flex": 1,
           "minWidth": 0,
         }
@@ -176,14 +176,16 @@ exports[`Link renders a Link that opens a WebScreen 1`] = `
       <Text
         primary={true}
         style={
-          Array [
-            Object {
+          [
+            {
               "color": "#107821",
               "fontFamily": "regular",
-              "fontSize": 17.92,
-              "lineHeight": 24.64,
+              "fontSize": 25,
+              "lineHeight": 34.5,
               "textDecorationColor": "#107821",
             },
+            false,
+            undefined,
           ]
         }
       >
@@ -361,7 +363,7 @@ exports[`Link renders a default Link 1`] = `
     </View>
     <View
       style={
-        Object {
+        {
           "flex": 1,
           "minWidth": 0,
         }
@@ -370,14 +372,16 @@ exports[`Link renders a default Link 1`] = `
       <Text
         primary={true}
         style={
-          Array [
-            Object {
+          [
+            {
               "color": "#107821",
               "fontFamily": "regular",
-              "fontSize": 17.92,
-              "lineHeight": 24.64,
+              "fontSize": 25,
+              "lineHeight": 34.5,
               "textDecorationColor": "#107821",
             },
+            false,
+            undefined,
           ]
         }
       >
