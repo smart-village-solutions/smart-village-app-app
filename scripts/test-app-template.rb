@@ -74,6 +74,15 @@ class AppTemplateTest < Minitest::Test
     end
   end
 
+  def test_shared_and_tenant_releases_enable_r8
+    shared = JSON.parse(File.read(File.expand_path("../app.json", __dir__))).fetch("expo")
+    [shared, render].each do |config|
+      plugins = config.fetch("plugins")
+      properties = plugins.find { |plugin| plugin.is_a?(Array) && plugin.first == "expo-build-properties" }
+      assert_equal true, properties.fetch(1).fetch("android").fetch("enableMinifyInReleaseBuilds")
+    end
+  end
+
   def test_native_template_alignment
     config = render
     plugins = config.fetch("plugins").map { |plugin| plugin.is_a?(Array) ? plugin.first : plugin }

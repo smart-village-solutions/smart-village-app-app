@@ -107,6 +107,7 @@
         "expo-build-properties",
         {
           "android": {
+            "enableMinifyInReleaseBuilds": true,
             "usesCleartextTraffic": true
           }
         }
