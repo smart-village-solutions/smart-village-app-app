@@ -1,4 +1,4 @@
-import { StackScreenProps } from 'expo-router/js-stack';
+import { StackScreenProps } from '@react-navigation/stack';
 import React, { useContext, useEffect } from 'react';
 
 import { HeaderRight } from '../../components';

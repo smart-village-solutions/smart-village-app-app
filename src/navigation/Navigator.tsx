@@ -1,4 +1,4 @@
-import { DarkTheme, DefaultTheme, NavigationContainer } from 'expo-router/react-navigation';
+import { DarkTheme, DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import React, { useMemo } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

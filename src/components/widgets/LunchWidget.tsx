@@ -1,4 +1,4 @@
-import { useNavigation } from 'expo-router/react-navigation';
+import { useNavigation } from '@react-navigation/native';
 import moment from 'moment';
 import React, { useCallback, useContext, useState } from 'react';
 import { useQuery } from 'react-apollo';

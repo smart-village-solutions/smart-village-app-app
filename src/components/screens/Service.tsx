@@ -1,5 +1,5 @@
-import { useNavigation, useRoute } from 'expo-router/react-navigation';
-import { StackNavigationProp } from 'expo-router/js-stack';
+import { useNavigation, useRoute } from '@react-navigation/native';
+import { StackNavigationProp } from '@react-navigation/stack';
 import React, { useCallback, useContext, useMemo, useState } from 'react';
 import { LayoutChangeEvent, TouchableOpacity, View } from 'react-native';
 

@@ -1,4 +1,4 @@
-import { NavigationRouteContext } from 'expo-router/react-navigation';
+import { NavigationRouteContext } from '@react-navigation/native';
 import React, {
   createContext,
   useCallback,

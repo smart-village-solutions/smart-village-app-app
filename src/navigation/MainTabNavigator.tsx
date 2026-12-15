@@ -1,5 +1,5 @@
 /* eslint-disable complexity */
-import { createBottomTabNavigator } from 'expo-router/js-tabs';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import React, { useContext, useEffect, useMemo, useState } from 'react';
 
 import { LoadingSpinner } from '../components';

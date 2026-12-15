@@ -1,4 +1,4 @@
-import { useNavigation } from 'expo-router/react-navigation';
+import { useNavigation } from '@react-navigation/native';
 import React, { useContext, useEffect, useLayoutEffect, useMemo } from 'react';
 import { TouchableOpacity } from 'react-native';
 

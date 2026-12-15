@@ -12,7 +12,7 @@ import {
 const mockMount = jest.fn();
 const mockUnmount = jest.fn();
 
-jest.mock('expo-router/js-tabs', () => {
+jest.mock('@react-navigation/bottom-tabs', () => {
   const ReactLocal = require('react');
 
   return {

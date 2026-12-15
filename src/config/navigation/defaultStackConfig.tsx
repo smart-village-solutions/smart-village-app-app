@@ -1,4 +1,4 @@
-import { CardStyleInterpolators } from 'expo-router/build/react-navigation/stack';
+import { CardStyleInterpolators } from '@react-navigation/stack';
 import React from 'react';
 
 import { HeaderLeft, TourStopDetail } from '../../components';

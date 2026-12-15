@@ -1,5 +1,5 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { useFocusEffect, useNavigation, useRoute } from 'expo-router/react-navigation';
+import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import _isEmpty from 'lodash/isEmpty';
 import React, {
   Fragment,

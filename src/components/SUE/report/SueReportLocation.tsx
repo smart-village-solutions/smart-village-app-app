@@ -1,6 +1,6 @@
-import { useBottomTabBarHeight } from 'expo-router/js-tabs';
-import { useNavigation } from 'expo-router/react-navigation';
-import { StackNavigationProp } from 'expo-router/js-stack';
+import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
+import { useNavigation } from '@react-navigation/native';
+import { StackNavigationProp } from '@react-navigation/stack';
 import * as Location from 'expo-location';
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { UseFormGetValues, UseFormSetValue } from 'react-hook-form';

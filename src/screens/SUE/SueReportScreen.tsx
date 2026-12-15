@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
-import { StackScreenProps } from 'expo-router/js-stack';
+import { StackScreenProps } from '@react-navigation/stack';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import parsePhoneNumber from 'libphonenumber-js';
 import React, {

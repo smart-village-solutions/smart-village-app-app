@@ -1,4 +1,4 @@
-import { DrawerNavigationProp } from 'expo-router/drawer';
+import { DrawerNavigationProp } from '@react-navigation/drawer';
 import React, { useEffect, useMemo, useState } from 'react';
 import { TouchableOpacity, View } from 'react-native';
 

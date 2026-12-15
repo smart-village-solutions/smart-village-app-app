@@ -1,4 +1,4 @@
-import type { NavigationProp, ParamListBase } from 'expo-router/react-navigation';
+import type { NavigationProp, ParamListBase } from '@react-navigation/native';
 
 import { RouteTarget } from '../types';
 

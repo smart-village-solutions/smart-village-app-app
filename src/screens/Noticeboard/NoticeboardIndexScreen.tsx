@@ -1,5 +1,5 @@
-import { useFocusEffect } from 'expo-router/react-navigation';
-import { StackScreenProps } from 'expo-router/js-stack';
+import { useFocusEffect } from '@react-navigation/native';
+import { StackScreenProps } from '@react-navigation/stack';
 import _isEqual from 'lodash/isEqual';
 import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useQuery } from 'react-apollo';

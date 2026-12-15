@@ -1,4 +1,4 @@
-import { useFocusEffect } from 'expo-router/react-navigation';
+import { useFocusEffect } from '@react-navigation/native';
 import { useCallback, useRef } from 'react';
 
 type WasteStreetRehydrationParams = {

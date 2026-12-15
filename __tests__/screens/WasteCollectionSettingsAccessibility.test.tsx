@@ -20,7 +20,7 @@ const mockWasteStreetData = {
 
 jest.mock('@react-native-community/datetimepicker', () => 'mock-date-time-picker');
 
-jest.mock('expo-router/react-navigation', () => ({
+jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({
     goBack: jest.fn()
   }),

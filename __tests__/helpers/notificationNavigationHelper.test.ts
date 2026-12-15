@@ -13,7 +13,7 @@ describe('notificationNavigationHelper', () => {
     mockNavigationRef.isReady.mockReturnValue(false);
     mockNavigationRef.getRootState.mockReturnValue({ routeNames: [] });
 
-    jest.doMock('expo-router/react-navigation', () => ({
+    jest.doMock('@react-navigation/native', () => ({
       createNavigationContainerRef: jest.fn(() => mockNavigationRef)
     }));
     jest.doMock('../../src/config', () => ({

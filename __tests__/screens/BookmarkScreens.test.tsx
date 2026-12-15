@@ -15,7 +15,7 @@ let mockNewsCategories: {
 }[];
 let mockQueryErrors: Record<string, boolean> = {};
 
-jest.mock('expo-router/react-navigation', () => ({
+jest.mock('@react-navigation/native', () => ({
   useFocusEffect: jest.fn()
 }));
 

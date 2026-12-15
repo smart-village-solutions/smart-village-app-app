@@ -1,4 +1,4 @@
-import { StackNavigationProp } from 'expo-router/js-stack';
+import { StackNavigationProp } from '@react-navigation/stack';
 import React from 'react';
 import { StyleProp, ViewStyle } from 'react-native';
 

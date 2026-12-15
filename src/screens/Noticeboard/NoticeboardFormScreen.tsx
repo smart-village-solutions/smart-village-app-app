@@ -1,4 +1,4 @@
-import { StackNavigationProp } from 'expo-router/js-stack';
+import { StackNavigationProp } from '@react-navigation/stack';
 import React, { useCallback, useContext, useRef, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView } from 'react-native';
 

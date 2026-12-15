@@ -8,7 +8,7 @@ import { Widgets } from '../../src/components/widgets/Widgets';
 import { WrapperRow } from '../../src/components/Wrapper';
 import { resolveAppDesignSystem } from '../../src/helpers/appDesignSystemHelper';
 
-jest.mock('expo-router/react-navigation', () => ({
+jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({ navigate: jest.fn() })
 }));
 jest.mock('react-apollo', () => ({

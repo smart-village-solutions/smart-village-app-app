@@ -1,4 +1,4 @@
-import { StackNavigationProp } from 'expo-router/js-stack';
+import { StackNavigationProp } from '@react-navigation/stack';
 import type { ImageContentPosition } from 'expo-image';
 import PropTypes from 'prop-types';
 import React, { memo, NamedExoticComponent, useMemo, Validator } from 'react';

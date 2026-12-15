@@ -1,4 +1,4 @@
-import { createNavigationContainerRef } from 'expo-router/react-navigation';
+import { createNavigationContainerRef } from '@react-navigation/native';
 
 /**
  * Param list for the global navigation ref.

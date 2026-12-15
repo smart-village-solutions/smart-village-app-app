@@ -1,4 +1,4 @@
-import { StackScreenProps } from 'expo-router/js-stack';
+import { StackScreenProps } from '@react-navigation/stack';
 import PropTypes from 'prop-types';
 import React, { useCallback } from 'react';
 import { RefreshControl, ScrollView } from 'react-native';

@@ -24,7 +24,7 @@ jest.mock('react-native', () => {
   };
 });
 
-jest.mock('expo-router/react-navigation', () => ({
+jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({
     goBack: mockGoBack,
     navigate: jest.fn()

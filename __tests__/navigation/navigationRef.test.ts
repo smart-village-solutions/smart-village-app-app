@@ -8,7 +8,7 @@ describe('navigationRef queue', () => {
     jest.clearAllMocks();
     mockNavigationRef.isReady.mockReturnValue(false);
 
-    jest.doMock('expo-router/react-navigation', () => ({
+    jest.doMock('@react-navigation/native', () => ({
       createNavigationContainerRef: jest.fn(() => mockNavigationRef)
     }));
   });

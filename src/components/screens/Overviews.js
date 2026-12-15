@@ -1,4 +1,4 @@
-import { useFocusEffect } from 'expo-router/react-navigation';
+import { useFocusEffect } from '@react-navigation/native';
 import * as Location from 'expo-location';
 import _camelCase from 'lodash/camelCase';
 import _isEqual from 'lodash/isEqual';

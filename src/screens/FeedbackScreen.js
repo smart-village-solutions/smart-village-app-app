@@ -1,4 +1,4 @@
-import { useNavigation } from 'expo-router/react-navigation';
+import { useNavigation } from '@react-navigation/native';
 import PropTypes from 'prop-types';
 import React, { useContext, useState } from 'react';
 import { useMutation } from 'react-apollo';

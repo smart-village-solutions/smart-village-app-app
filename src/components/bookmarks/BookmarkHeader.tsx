@@ -1,4 +1,4 @@
-import { RouteProp } from 'expo-router/react-navigation';
+import { RouteProp } from '@react-navigation/native';
 import React, { useCallback, useContext } from 'react';
 import { StyleProp, ViewStyle } from 'react-native';
 

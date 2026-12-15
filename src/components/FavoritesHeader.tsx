@@ -1,4 +1,4 @@
-import { DrawerNavigationProp } from 'expo-router/drawer';
+import { DrawerNavigationProp } from '@react-navigation/drawer';
 import React, { useContext } from 'react';
 import { StyleProp, ViewStyle } from 'react-native';
 
