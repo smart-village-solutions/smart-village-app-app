@@ -1,5 +1,12 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Keyboard, ScrollView, StyleSheet, View, type RefreshControlProps } from 'react-native';
+import {
+  Keyboard,
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  View,
+  type RefreshControlProps
+} from 'react-native';
 
 import { device, normalize, texts } from '../../config';
 import { shareMessage } from '../../helpers/BUS/shareHelper';
@@ -126,7 +133,7 @@ export const LifeSituationsList = ({
   refreshControl,
   services = []
 }: LifeSituationsListProps) => {
-  const scrollViewRef = useRef<ScrollView | null>(null);
+  const scrollViewRef = useRef<ScrollViewInstance | null>(null);
   const [showBackToTop, setShowBackToTop] = useState(false);
   const listData = useMemo(
     () => getListData({ category, childCategories, services }),

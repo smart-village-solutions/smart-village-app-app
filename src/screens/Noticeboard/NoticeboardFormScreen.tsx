@@ -1,6 +1,11 @@
 import { StackNavigationProp } from '@react-navigation/stack';
 import React, { useCallback, useContext, useRef, useState } from 'react';
-import { ActivityIndicator, RefreshControl, ScrollView } from 'react-native';
+import {
+  ActivityIndicator,
+  RefreshControl,
+  ScrollView,
+  type ScrollViewInstance
+} from 'react-native';
 
 import {
   BoldText,
@@ -39,7 +44,7 @@ export const NoticeboardFormScreen = ({
   const { isConnected } = useContext(NetworkContext);
   const scrollContentContainerStyle = useReadAloudScrollContentContainerStyle();
   const [refreshing, setRefreshing] = useState(false);
-  const scrollViewRef = useRef<ScrollView | null>(null);
+  const scrollViewRef = useRef<ScrollViewInstance | null>(null);
 
   const name = route?.params?.name ?? '';
   const isLoginRequired = route?.params?.isLoginRequired || false;

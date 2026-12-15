@@ -1,6 +1,6 @@
 import type { StackScreenProps } from '@react-navigation/stack';
 import React, { useRef } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { ScrollView, type ScrollViewInstance, StyleSheet } from 'react-native';
 
 import {
   DefaultKeyboardAvoidingView,
@@ -15,7 +15,7 @@ import { normalize, texts } from '../../config';
 import { QUERY_TYPES } from '../../queries';
 
 export const ProfileCreateContentFormScreen = ({ route }: StackScreenProps<any>) => {
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<ScrollViewInstance>(null);
   const query = route.params?.query;
   const headlineInfo = route.params?.headlineInfo;
   const initialData = route.params?.initialData;

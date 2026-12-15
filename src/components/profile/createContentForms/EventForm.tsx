@@ -10,7 +10,12 @@ import {
   useForm,
   useWatch
 } from 'react-hook-form';
-import { Alert, DeviceEventEmitter, LayoutChangeEvent, ScrollView } from 'react-native';
+import {
+  Alert,
+  DeviceEventEmitter,
+  LayoutChangeEvent,
+  type ScrollViewInstance
+} from 'react-native';
 import { Divider } from 'react-native-elements';
 
 import { consts, device, Icon, normalize, texts } from '../../../config';
@@ -92,7 +97,7 @@ type EventFormValues = {
 type EventFormProps = {
   initialData?: any;
   mode?: 'create' | 'edit';
-  scrollViewRef?: MutableRefObject<ScrollView | null>;
+  scrollViewRef?: MutableRefObject<ScrollViewInstance | null>;
 };
 
 const orderedFieldNames: Array<keyof EventFormValues> = [

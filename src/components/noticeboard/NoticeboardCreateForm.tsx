@@ -5,7 +5,13 @@ import { extendMoment } from 'moment-range';
 import React, { MutableRefObject, useCallback, useContext, useRef, useState } from 'react';
 import { useMutation, useQuery } from 'react-apollo';
 import { Controller, FieldErrors, SubmitErrorHandler, useForm } from 'react-hook-form';
-import { Alert, DeviceEventEmitter, Keyboard, LayoutChangeEvent, ScrollView } from 'react-native';
+import {
+  Alert,
+  DeviceEventEmitter,
+  Keyboard,
+  LayoutChangeEvent,
+  type ScrollViewInstance
+} from 'react-native';
 
 import {
   Button,
@@ -98,7 +104,7 @@ export const NoticeboardCreateForm = ({
   navigation: StackNavigationProp<any>;
   queryVariables: { [key: string]: any };
   route: any;
-  scrollViewRef?: MutableRefObject<ScrollView | null>;
+  scrollViewRef?: MutableRefObject<ScrollViewInstance | null>;
 }) => {
   const { colors: colors } = useTheme();
 
