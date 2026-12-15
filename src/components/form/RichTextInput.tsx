@@ -5,8 +5,8 @@ import type {
   EnrichedTextInputInstance,
   EnrichedTextInputProps,
   OnChangeStateEvent
-} from 'react-native-enriched';
-import { EnrichedTextInput } from 'react-native-enriched';
+} from 'react-native-enriched-html';
+import { EnrichedTextInput } from 'react-native-enriched-html';
 
 import { consts, Icon, normalize } from '../../config';
 import { useTheme } from '../../hooks/useTheme';

@@ -29,6 +29,8 @@ supersede the SDK 57 instructions in sections 3, 4 and the release checklist.
 
 - Use Expo 58.1.3, React Native 0.88.2, React 19.3.0, Reanimated 4.7.1 and Worklets 0.13.0.
   Regenerate the native projects and build new development and production binaries.
+- Replace `react-native-enriched` with `react-native-enriched-html` 1.3.x for React Native
+  0.88 compatibility. Check that saved rich text loads and formatting survives editing.
 - Keep the direct React Navigation 7 packages and imports. Expo Router 58 removed the standalone
   navigation container and navigator factories used by dynamic tenant layouts. Remove the
   `expo-router` plugin from tenant configs. Verify nested links and notification taps with both
