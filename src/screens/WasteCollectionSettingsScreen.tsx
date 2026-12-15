@@ -15,6 +15,7 @@ import {
   Alert,
   DeviceEventEmitter,
   FlatList,
+  Linking,
   Modal,
   Platform,
   RefreshControl,
@@ -50,13 +51,15 @@ import {
 } from '../helpers/wasteReminderRegistrationHelper';
 import { formatWasteReminderTime } from '../helpers/wasteReminderTimeHelper';
 import {
+  requestWasteReminderManualRetry,
   useFilterStreets,
   useRenderSuggestions,
   useStreetString,
   useWasteAddresses,
   useWasteStreet,
   useWasteTypes,
-  useWasteUsedTypes
+  useWasteUsedTypes,
+  WASTE_REMINDER_SCHEDULING_STATUS_CHANGED_EVENT
 } from '../hooks';
 import { areValidReminderSettings } from '../jsonValidation';
 import {
@@ -79,6 +82,7 @@ import {
   WASTE_REMINDER_NOTIFICATION_INVENTORY_CHANGED_EVENT,
   WasteReminderRegistration,
   WasteReminderCoverage,
+  WasteReminderSchedulingStatus,
   WasteReminderServerSyncPayload,
   WasteReminderServerSyncRegistration,
   withCurrentWasteReminderServerSync
@@ -246,6 +250,7 @@ export const WasteCollectionSettingsScreen = () => {
   }>();
   const [isInAppPushEnabled, setIsInAppPushEnabled] = useState(true);
   const [isPushPermissionGranted, setIsPushPermissionGranted] = useState(false);
+  const [schedulingStatus, setSchedulingStatus] = useState<WasteReminderSchedulingStatus>();
   const [scheduledWasteReminderCount, setScheduledWasteReminderCount] = useState<number>();
   const [state, dispatch] = useReducer(wasteSettingsReducer, initialWasteSettingsState);
   const {
@@ -344,6 +349,10 @@ export const WasteCollectionSettingsScreen = () => {
           setIsInAppPushEnabled(permission);
         }
       });
+      const statusSubscription = DeviceEventEmitter.addListener(
+        WASTE_REMINDER_SCHEDULING_STATUS_CHANGED_EVENT,
+        setSchedulingStatus
+      );
       const subscription = DeviceEventEmitter.addListener(
         WASTE_REMINDER_NOTIFICATION_INVENTORY_CHANGED_EVENT,
         refreshScheduledWasteReminderCount
@@ -352,6 +361,7 @@ export const WasteCollectionSettingsScreen = () => {
 
       return () => {
         isActive = false;
+        statusSubscription.remove();
         subscription.remove();
       };
     }, [])
@@ -384,6 +394,7 @@ export const WasteCollectionSettingsScreen = () => {
       const localStreetName = localLocation ? getStreetString(localLocation) : undefined;
 
       if (localServerSyncPayload && localStreetName && localStreetName === effectiveStreetName) {
+        setSchedulingStatus(localReminderState?.scheduling?.status);
         const localDisruptions = localServerSyncPayload.disruptionRegistrations;
         if (localDisruptions) {
           const hydratedDisruptions = getDisruptionSettingsFromSyncPayload(localDisruptions);
@@ -642,6 +653,7 @@ export const WasteCollectionSettingsScreen = () => {
       streetName,
       wasteTypesData: usedTypes
     });
+    setSchedulingStatus(scheduling?.status);
     setScheduledWasteReminderCount(await getScheduledWasteReminderNotificationCount());
 
     if (scheduling?.status === 'scheduled') {
@@ -998,6 +1010,7 @@ export const WasteCollectionSettingsScreen = () => {
         reminderTime={reminderTime}
         reminderUiMode={reminderUiMode}
         scheduledWasteReminderCount={scheduledWasteReminderCount}
+        schedulingStatus={schedulingStatus}
         selectedTypeKeys={selectedTypeKeys}
         setActiveFlexibleTimePicker={setActiveFlexibleTimePicker}
         setFlexibleLeadDays={setFlexibleLeadDays}
@@ -1094,6 +1107,7 @@ type SelectedStreetSettingsContentProps = {
   reminderTime: Date;
   reminderUiMode: ReturnType<typeof getWasteReminderUiMode>;
   scheduledWasteReminderCount?: number;
+  schedulingStatus?: WasteReminderSchedulingStatus;
   selectedTypeKeys: string[];
   setActiveFlexibleTimePicker: React.Dispatch<
     React.SetStateAction<{ slotId: string; typeKey: string } | undefined>
@@ -1140,6 +1154,7 @@ const SelectedStreetSettingsContent = ({
   reminderTime,
   reminderUiMode,
   scheduledWasteReminderCount,
+  schedulingStatus,
   selectedTypeKeys,
   setActiveFlexibleTimePicker,
   setFlexibleLeadDays,
@@ -1201,6 +1216,7 @@ const SelectedStreetSettingsContent = ({
         reminderTime={reminderTime}
         reminderUiMode={reminderUiMode}
         scheduledWasteReminderCount={scheduledWasteReminderCount}
+        schedulingStatus={schedulingStatus}
         selectedTypeKeys={selectedTypeKeys}
         setActiveFlexibleTimePicker={setActiveFlexibleTimePicker}
         setFlexibleLeadDays={setFlexibleLeadDays}
@@ -1283,12 +1299,13 @@ const DisruptionNotificationSection = ({
               <ListItem
                 bottomDivider={index < entries.length - 1}
                 containerStyle={styles.listItemContainer}
-                accessibilityLabel={`(${type.label}) ${consts.a11yLabel.button}`}
+                accessible={false}
               >
                 <ListItem.Content>
                   <BoldText small>{type.label}</BoldText>
                 </ListItem.Content>
                 <Switch
+                  accessibilityLabel={type.label}
                   isDisabled={disabled}
                   switchValue={notificationSettings[typeKey]}
                   toggleSwitch={() =>
@@ -1463,10 +1480,11 @@ const WasteTypeSelectionList = ({
           key={keyExtractor(item, index)}
           bottomDivider={index < sortedUsedTypeKeys.length - 1}
           containerStyle={styles.listItemContainer}
-          accessibilityLabel={`(${usedTypes[item].label}) ${consts.a11yLabel.button}`}
+          accessible={false}
         >
           <ListItem.Content>{renderWasteTypeLabel(usedTypes[item])}</ListItem.Content>
           <Switch
+            accessibilityLabel={usedTypes[item].label}
             isDisabled={false}
             switchValue={typeSettings[item]}
             toggleSwitch={() => onToggleTypeSetting(item, !typeSettings[item])}
@@ -1494,6 +1512,7 @@ type ReminderSettingsPanelProps = {
   reminderTime: Date;
   reminderUiMode: ReturnType<typeof getWasteReminderUiMode>;
   scheduledWasteReminderCount?: number;
+  schedulingStatus?: WasteReminderSchedulingStatus;
   selectedTypeKeys: string[];
   setActiveFlexibleTimePicker: React.Dispatch<
     React.SetStateAction<{ slotId: string; typeKey: string } | undefined>
@@ -1506,6 +1525,55 @@ type ReminderSettingsPanelProps = {
   tooltipRef: React.MutableRefObject<TooltipRef | null>;
   usedTypes?: WasteTypeData;
   wasteTexts: { [key: string]: string };
+};
+
+const ReminderSchedulingHint = ({
+  schedulingStatus,
+  styles,
+  wasteTexts
+}: Pick<ReminderSettingsPanelProps, 'schedulingStatus' | 'styles' | 'wasteTexts'>) => {
+  if (schedulingStatus !== 'permission-required' && schedulingStatus !== 'failed') return null;
+
+  return (
+    <WrapperVertical
+      accessibilityLiveRegion="polite"
+      accessibilityRole="alert"
+      style={styles.pushDisabledHint}
+    >
+      <BoldText small>
+        {schedulingStatus === 'permission-required'
+          ? wasteTexts.wasteReminderPermissionTitle
+          : wasteTexts.wasteReminderFailedTitle}
+      </BoldText>
+      <RegularText small placeholder>
+        {schedulingStatus === 'permission-required'
+          ? wasteTexts.wasteReminderPermissionBody
+          : wasteTexts.wasteReminderFailedBody}
+      </RegularText>
+      {schedulingStatus === 'failed' && (
+        <TouchableOpacity
+          accessibilityLabel={wasteTexts.wasteReminderFailedAction}
+          accessibilityRole="button"
+          onPress={requestWasteReminderManualRetry}
+        >
+          <RegularText small primary underline>
+            {wasteTexts.wasteReminderFailedAction}
+          </RegularText>
+        </TouchableOpacity>
+      )}
+      {(schedulingStatus === 'permission-required' || device.platform === 'android') && (
+        <TouchableOpacity
+          accessibilityLabel={wasteTexts.wasteReminderPermissionAction}
+          accessibilityRole="button"
+          onPress={() => Linking.openSettings()}
+        >
+          <RegularText small primary underline>
+            {wasteTexts.wasteReminderPermissionAction}
+          </RegularText>
+        </TouchableOpacity>
+      )}
+    </WrapperVertical>
+  );
 };
 
 const ReminderSettingsPanel = ({
@@ -1525,6 +1593,7 @@ const ReminderSettingsPanel = ({
   reminderTime,
   reminderUiMode,
   scheduledWasteReminderCount,
+  schedulingStatus,
   selectedTypeKeys,
   setActiveFlexibleTimePicker,
   setFlexibleLeadDays,
@@ -1560,14 +1629,17 @@ const ReminderSettingsPanel = ({
           </TouchableOpacity>
         </WrapperVertical>
       )}
-      <ListItem
-        containerStyle={[styles.borderRadius, styles.listItemContainer]}
-        accessibilityLabel={`(${wasteTexts.notificationsOn}) ${consts.a11yLabel.button}`}
-      >
+      <ReminderSchedulingHint
+        schedulingStatus={schedulingStatus}
+        styles={styles}
+        wasteTexts={wasteTexts}
+      />
+      <ListItem containerStyle={[styles.borderRadius, styles.listItemContainer]} accessible={false}>
         <ListItem.Content>
           <BoldText small>{wasteTexts.notificationsOn}</BoldText>
         </ListItem.Content>
         <Switch
+          accessibilityLabel={wasteTexts.notificationsOn}
           isDisabled={areWasteReminderControlsDisabled}
           switchValue={showNotificationSettings}
           toggleSwitch={onToggleNotifications}
@@ -1752,10 +1824,11 @@ const LegacyNotificationTypeList = ({
             key={keyExtractor(item, index)}
             bottomDivider={index < filteredSelectedTypeKeys.length - 1}
             containerStyle={styles.listItemContainer}
-            accessibilityLabel={`(${usedTypes[item].label}) ${consts.a11yLabel.button}`}
+            accessible={false}
           >
             <ListItem.Content>{renderWasteTypeLabel(usedTypes[item])}</ListItem.Content>
             <Switch
+              accessibilityLabel={usedTypes[item].label}
               isDisabled={areWasteReminderControlsDisabled}
               switchValue={notificationSettings[item]}
               toggleSwitch={() =>
@@ -1818,13 +1891,10 @@ const FlexiblePerTypeReminderSettings = ({
 
         return (
           <View key={typeKey}>
-            <ListItem
-              containerStyle={styles.listItemContainer}
-              accessibilityLabel={`(${usedTypes[typeKey].label}) ${consts.a11yLabel.button}`}
-              topDivider
-            >
+            <ListItem containerStyle={styles.listItemContainer} accessible={false} topDivider>
               <ListItem.Content>{renderWasteTypeLabel(usedTypes[typeKey])}</ListItem.Content>
               <Switch
+                accessibilityLabel={usedTypes[typeKey].label}
                 isDisabled={isTypeReminderDisabled}
                 switchValue={isNotificationEnabled}
                 toggleSwitch={() =>
