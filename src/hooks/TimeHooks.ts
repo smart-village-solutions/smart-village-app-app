@@ -1,25 +1,33 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { consts } from '../config';
 import { refreshTimeFor } from '../helpers';
 
 export const useRefreshTime = (
   refreshTimeKey: string,
-  refreshInterval = consts.REFRESH_INTERVALS.ONCE_A_DAY
+  refreshInterval = consts.REFRESH_INTERVALS.ONCE_A_DAY,
+  skip = false
 ) => {
-  const [refreshTime, setRefreshTime] = useState<number>();
-
-  const getRefreshTime = useCallback(async () => {
-    const time = await refreshTimeFor(refreshTimeKey, refreshInterval);
-
-    setRefreshTime(time);
-  }, [refreshTimeKey, setRefreshTime]);
+  const request = useMemo(
+    () => (skip ? null : { key: refreshTimeKey, interval: refreshInterval }),
+    [refreshTimeKey, refreshInterval, skip]
+  );
+  const [result, setResult] = useState<{ request: NonNullable<typeof request>; time: number }>();
 
   useEffect(() => {
-    getRefreshTime();
-  }, [getRefreshTime]);
+    if (!request) return;
 
-  return refreshTime;
+    let active = true;
+    refreshTimeFor(request.key, request.interval).then((time) => {
+      if (active) setResult({ request, time });
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [request]);
+
+  return result && result.request === request ? result.time : undefined;
 };
 
 // max interval length at which the useInterval hook checks against the input ms
