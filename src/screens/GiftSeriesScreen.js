@@ -1,6 +1,7 @@
+import { useIsFocused } from 'expo-router/react-navigation';
 import PropTypes from 'prop-types';
-import React from 'react';
-import { ScrollView } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Alert, ScrollView, StyleSheet } from 'react-native';
 import { Divider } from 'react-native-elements';
 
 import {
@@ -15,6 +16,7 @@ import {
   Wrapper,
   WrapperHorizontal
 } from '../components';
+import { normalize } from '../config/normalize';
 import { texts } from '../config/texts';
 import { nextBirthday, nextGiftAge, parseBirthDate } from '../giftSeries/plan';
 import { useGiftSeriesConfig } from '../giftSeries/useGiftSeriesConfig';
@@ -25,6 +27,10 @@ import { ScreenName } from '../types/Navigation';
 import { showSystemPermissionMissingDialog } from '../pushNotifications/PermissionHandling';
 
 const copy = texts.giftSeries;
+const styles = StyleSheet.create({ notice: { gap: normalize(12) } });
+
+const openAppSettings = (navigation) => navigation.navigate(ScreenName.Settings);
+
 const ChildRow = ({ child, config, navigation }) => {
   const next = nextBirthday(child.birthDate, new Date(), config.hour);
   const nextDate = `${copy.nextBirthday}: ${formatDate(next.date)}`;
@@ -68,6 +74,24 @@ ChildRow.propTypes = {
 const GiftSeriesManager = ({ config, navigation }) => {
   const { data: content } = useStaticContent({ name: config.contentName, type: 'json' });
   const { state, storageError, busy, retry } = useGiftSeriesState();
+  const isFocused = useIsFocused();
+  const appPermissionPrompted = useRef(false);
+  const needsAppPermission = state?.status === 'appPermission';
+
+  useEffect(() => {
+    if (!needsAppPermission) {
+      appPermissionPrompted.current = false;
+      return;
+    }
+    if (!isFocused || appPermissionPrompted.current) return;
+
+    appPermissionPrompted.current = true;
+    Alert.alert(texts.pushNotifications.permissionMissingTitle, copy.appPermission, [
+      { text: texts.pushNotifications.abort, style: 'cancel' },
+      { text: texts.eventReminders.appSettings, onPress: () => openAppSettings(navigation) }
+    ]);
+  }, [isFocused, needsAppPermission, navigation]);
+
   const permissionActions = {
     permission: {
       title: texts.pushNotifications.settings,
@@ -75,7 +99,7 @@ const GiftSeriesManager = ({ config, navigation }) => {
     },
     appPermission: {
       title: texts.eventReminders.appSettings,
-      onPress: () => navigation.navigate(ScreenName.Settings)
+      onPress: () => openAppSettings(navigation)
     }
   };
   return (
@@ -105,9 +129,13 @@ const GiftSeriesManager = ({ config, navigation }) => {
               ))}
             </WrapperHorizontal>
             {state.status !== 'ready' && (
-              <Wrapper>
-                <RegularText accessibilityRole="alert">{copy[state.status]}</RegularText>
-                {permissionActions[state.status] && <Button {...permissionActions[state.status]} />}
+              <Wrapper style={styles.notice}>
+                <RegularText small accessibilityRole="alert">
+                  {copy[state.status]}
+                </RegularText>
+                {permissionActions[state.status] && (
+                  <Button invert {...permissionActions[state.status]} />
+                )}
                 {state.status === 'failed' && (
                   <Button title={copy.retry} disabled={busy} onPress={retry} />
                 )}

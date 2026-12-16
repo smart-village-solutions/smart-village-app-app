@@ -2,6 +2,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import * as Notifications from 'expo-notifications';
+import { useIsFocused } from 'expo-router/react-navigation';
 import React from 'react';
 import { Alert, Button as TestBackButton, DeviceEventEmitter } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -20,6 +21,7 @@ import {
   requestLocalNotificationPermission
 } from '../../src/pushNotifications/PermissionHandling';
 
+jest.mock('expo-router/react-navigation', () => ({ useIsFocused: jest.fn() }));
 jest.mock('../../src/SettingsProvider', () => ({
   SettingsContext: jest.requireActual('react').createContext({ globalSettings: { settings: {} } })
 }));
@@ -106,6 +108,7 @@ let mockId = 0;
 const mockAlarms = new Map();
 
 beforeEach(() => {
+  useIsFocused.mockReturnValue(true);
   getInAppPermission.mockReset().mockResolvedValue(true);
   getLocalNotificationPermission.mockReset().mockResolvedValue(true);
   requestLocalNotificationPermission.mockReset().mockResolvedValue(true);
@@ -181,6 +184,7 @@ it('validates, saves two children, renders their next birthdays after remount an
 
 it('shows the first saved child while permission is pending and schedules only while app push is on', async () => {
   jest.useFakeTimers().setSystemTime(new Date(2026, 5, 1, 8));
+  const dialog = jest.spyOn(Alert, 'alert');
   try {
     await AsyncStorage.clear();
     mockAlarms.clear();
@@ -202,12 +206,18 @@ it('shows the first saved child while permission is pending and schedules only w
     expect(await tree.findByText('Ada')).toBeTruthy();
     expect(tree.queryByText('Angaben zum Kind')).toBeNull();
     expect(requestLocalNotificationPermission).toHaveBeenCalledTimes(1);
+    expect(dialog).not.toHaveBeenCalled();
     expect(mockAlarms.size).toBe(0);
     await act(async () => {
       getLocalNotificationPermission.mockResolvedValue(true);
       grantPermission(true);
     });
     expect(await tree.findByText(/aktiviere die Push-Benachrichtigungen/)).toBeTruthy();
+    expect(dialog).toHaveBeenCalledTimes(1);
+    expect(dialog).toHaveBeenCalledWith('Hinweis', expect.stringContaining('App-Einstellungen'), [
+      expect.objectContaining({ style: 'cancel' }),
+      { text: 'App-Einstellungen öffnen', onPress: expect.any(Function) }
+    ]);
     expect(mockAlarms.size).toBe(0);
 
     getInAppPermission.mockResolvedValue(true);
@@ -219,6 +229,36 @@ it('shows the first saved child while permission is pending and schedules only w
     expect(tree.getByText('Ada')).toBeTruthy();
     expect(JSON.parse(await AsyncStorage.getItem(giftStorageKey))).toHaveLength(1);
   } finally {
+    dialog.mockRestore();
+    jest.useRealTimers();
+  }
+});
+
+it('prompts once when the overview becomes visible and keeps settings accessible after cancel', async () => {
+  jest.useFakeTimers().setSystemTime(new Date(2026, 5, 1, 8));
+  const dialog = jest.spyOn(Alert, 'alert');
+  try {
+    await AsyncStorage.clear();
+    getInAppPermission.mockResolvedValue(false);
+    useIsFocused.mockReturnValue(false);
+    const config = { enabled: true };
+    const tree = render(<Campaign giftSeries={config} />);
+    fireEvent.press(await tree.findByText('Neue Geschenkserie anlegen'));
+    fireEvent.changeText(tree.getByLabelText('Vorname'), 'Ada');
+    fireEvent.press(tree.getByText('Choose birthday'));
+    fireEvent.press(tree.getByText('Speichern'));
+    await tree.findByText('App-Einstellungen öffnen');
+    expect(dialog).not.toHaveBeenCalled();
+
+    useIsFocused.mockReturnValue(true);
+    tree.rerender(<Campaign giftSeries={config} />);
+    expect(dialog).toHaveBeenCalledTimes(1);
+    tree.rerender(<Campaign giftSeries={config} />);
+    expect(dialog).toHaveBeenCalledTimes(1);
+    expect(tree.getByText('App-Einstellungen öffnen')).toBeTruthy();
+    expect(requestLocalNotificationPermission).not.toHaveBeenCalled();
+  } finally {
+    dialog.mockRestore();
     jest.useRealTimers();
   }
 });

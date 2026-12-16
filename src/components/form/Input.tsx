@@ -65,6 +65,7 @@ type Props = InputProps &
     row?: boolean;
     chat?: boolean;
     boldLabel?: boolean;
+    regularTextSize?: boolean;
     richText?: boolean;
   };
 
@@ -77,6 +78,7 @@ export const Input = forwardRef(
       rules,
       label,
       boldLabel = true,
+      regularTextSize = false,
       validate = false,
       disabled = false,
       hidden = false,
@@ -94,9 +96,17 @@ export const Input = forwardRef(
     }: Props,
     ref
   ) => {
-    const { isReduceTransparencyEnabled } = useContext(AccessibilityContext);
+    const { isReduceTransparencyEnabled, textScaleMultiplier = 1 } =
+      useContext(AccessibilityContext);
     const { colors } = useTheme();
     const styles = useMemo(() => createStyles(colors), [colors]);
+    const regularTextStyle = regularTextSize
+      ? {
+          fontSize: normalize(16) * textScaleMultiplier,
+          lineHeight: normalize(22) * textScaleMultiplier,
+          paddingVertical: 0
+        }
+      : undefined;
 
     const { field } = control
       ? useController({
@@ -113,6 +123,7 @@ export const Input = forwardRef(
         };
     const inputRef = ref || useRef(null);
     const [isActive, setIsActive] = useState(false);
+    const { fontSize, lineHeight } = regularTextStyle ?? styles.input;
 
     useEffect(() => {
       // NOTE: need to set the font family for android explicitly on android, because password
@@ -120,14 +131,10 @@ export const Input = forwardRef(
       // => https://github.com/facebook/react-native/issues/30123
       if (device.platform === 'android') {
         inputRef?.current?.setNativeProps({
-          style: {
-            fontFamily: 'regular',
-            fontSize: normalize(14),
-            lineHeight: normalize(20)
-          }
+          style: { fontFamily: 'regular', fontSize, lineHeight }
         });
       }
-    }, []);
+    }, [fontSize, lineHeight]);
 
     const inputAccessibilityState = {
       disabled,
@@ -240,6 +247,7 @@ export const Input = forwardRef(
           styles.input,
           multiline && device.platform === 'ios' && styles.multiline,
           !isValid && !!errorMessage && styles.inputError,
+          regularTextStyle,
           inputStyle
         ]}
         errorStyle={[styles.inputError, !errorMessage && styles.inputErrorHeight]}

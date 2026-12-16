@@ -84,6 +84,7 @@ export const GiftSeriesCreateScreen = ({ navigation }) => {
           <Wrapper>
             <Input
               name="firstName"
+              regularTextSize
               control={control}
               label={texts.profile.firstName}
               rules={{ required: true, validate: (value) => !!value.trim() }}

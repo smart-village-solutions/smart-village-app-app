@@ -1,4 +1,5 @@
 import React from 'react';
+import { StyleSheet } from 'react-native';
 import renderer from 'react-test-renderer';
 
 jest.mock('react-native-elements', () => {
@@ -42,7 +43,8 @@ jest.mock('../../src/AccessibilityProvider', () => {
 
   return {
     AccessibilityContext: ReactLocal.createContext({
-      isReduceTransparencyEnabled: false
+      isReduceTransparencyEnabled: false,
+      textScaleMultiplier: 1.2
     })
   };
 });
@@ -74,6 +76,24 @@ const renderWithAct = (component: React.ReactElement) => {
 };
 
 describe('Input accessibility', () => {
+  it('matches regular text scaling only when requested', () => {
+    const tree = renderWithAct(
+      <>
+        <Input control={{} as never} name="firstName" regularTextSize />
+        <Input control={{} as never} name="email" />
+      </>
+    );
+    const [scaled, standard] = tree.root.findAllByType('TextInput');
+    expect(StyleSheet.flatten(scaled.props.inputStyle)).toMatchObject({
+      fontSize: 16 * 1.2,
+      lineHeight: 22 * 1.2
+    });
+    expect(StyleSheet.flatten(standard.props.inputStyle)).toMatchObject({
+      fontSize: 14,
+      lineHeight: 20
+    });
+  });
+
   it('uses the visible label as accessibility label fallback', () => {
     const tree = renderWithAct(
       <Input control={{} as never} label="Name" name="name" placeholder="Name" />
