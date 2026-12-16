@@ -84,6 +84,13 @@ For detailed documentation see [the accessibility settings docs](./accessibility
 
 Overview of modules and major capabilities introduced or developed in every release, see [the version module history](./VERSION_MODULE_HISTORY.md).
 
+## List styles
+
+See [remote list styles](./LIST_STYLES.md) for the optional `listStyles` JSON,
+supported fields, accessibility safeguards and rollback instructions. The
+[listStyles.json template](./examples/listStyles.json) includes all six list
+types and an optional rule for image-free POI cards.
+
 ## Disturber theming
 
 See [Disturber theme configuration](./disturber-theming.md) for static-content dark overrides.

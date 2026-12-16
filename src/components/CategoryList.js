@@ -4,13 +4,20 @@ import React from 'react';
 import { ActivityIndicator, SectionList, StyleSheet } from 'react-native';
 
 import { normalize, texts } from '../config';
+import { useListStyle } from '../hooks/useListStyle';
 import { ThemeContext } from '../ThemeContext';
 
 import { CategoryListItem } from './CategoryListItem';
 import { LoadingContainer } from './LoadingContainer';
 import { SectionHeader } from './SectionHeader';
 
-export class CategoryList extends React.PureComponent {
+export const CategoryList = (props) => {
+  const getListStyle = useListStyle('categoryList', 'categories');
+
+  return <CategoryListContent {...props} listStyle={getListStyle()} />;
+};
+
+class CategoryListContent extends React.PureComponent {
   static contextType = ThemeContext;
 
   keyExtractor = (item, index) => `index${index}-id${item.id}`;
@@ -81,6 +88,7 @@ export class CategoryList extends React.PureComponent {
             categoryTitles={{ categoryTitlesPointsOfInterest, categoryTitlesTours }}
             index={index}
             item={item}
+            listStyle={this.props.listStyle}
             navigation={navigation}
             noSubtitle={noSubtitle}
             section={section}
@@ -104,7 +112,8 @@ const styles = StyleSheet.create({
   }
 });
 
-CategoryList.propTypes = {
+CategoryListContent.propTypes = {
+  listStyle: PropTypes.object,
   categoryTitles: PropTypes.object,
   data: PropTypes.array,
   hasSectionHeader: PropTypes.bool,
