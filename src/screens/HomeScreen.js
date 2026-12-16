@@ -55,7 +55,9 @@ const renderItem = ({ item }) => {
     buttonTitle,
     categoriesNews,
     dateTimeFormat,
+    excludePoiCategoryIds,
     fetchPolicy,
+    includePoiCategoryIds,
     isDrawer,
     limit,
     navigate,
@@ -210,7 +212,9 @@ const renderItem = ({ item }) => {
     <HomeSection
       {...{
         buttonTitle,
+        excludePoiCategoryIds,
         fetchPolicy,
+        includePoiCategoryIds,
         isIndexStartingAt1: false,
         navigate: () => navigation.navigate(NAVIGATION[navigate]),
         navigation,
@@ -250,6 +254,8 @@ export const HomeScreen = ({ navigation, route }) => {
     ],
     headlinePointsOfInterestAndTours = texts.homeTitles.pointsOfInterest,
     buttonPointsOfInterestAndTours = texts.homeButtons.pointsOfInterest,
+    excludePoiCategoryIds,
+    includePoiCategoryIds,
     headlineEvents = texts.homeTitles.events,
     buttonEvents = texts.homeButtons.events,
     limitEvents = 15,
@@ -320,8 +326,10 @@ export const HomeScreen = ({ navigation, route }) => {
     },
     {
       buttonTitle: buttonPointsOfInterestAndTours,
+      excludePoiCategoryIds,
       fetchPolicy,
       limit: limitPointsOfInterestAndTours,
+      includePoiCategoryIds,
       navigate: 'CATEGORIES_INDEX',
       navigation,
       query: QUERY_TYPES.POINTS_OF_INTEREST_AND_TOURS,
@@ -382,7 +390,9 @@ export const HomeScreen = ({ navigation, route }) => {
             case QUERY_TYPES.POINTS_OF_INTEREST_AND_TOURS:
               return {
                 buttonTitle: section.buttonTitle || buttonPointsOfInterestAndTours,
+                excludePoiCategoryIds: section.excludePoiCategoryIds ?? excludePoiCategoryIds,
                 fetchPolicy,
+                includePoiCategoryIds: section.includePoiCategoryIds ?? includePoiCategoryIds,
                 limit: section.limitPointsOfInterestAndTours ?? limitPointsOfInterestAndTours,
                 navigate: 'CATEGORIES_INDEX',
                 navigation,

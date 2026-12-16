@@ -179,6 +179,32 @@ The following example shows a full `homeScreenConfig` that controls the complete
 ]
 ```
 
+### POI category filters
+
+The `pointsOfInterestAndTours` preview accepts two optional fields on its
+`homeScreenConfig` entry or in `globalSettings.sections` as defaults:
+
+```json
+{
+  "query": "pointsOfInterestAndTours",
+  "includePoiCategoryIds": [12, 34],
+  "excludePoiCategoryIds": [34]
+}
+```
+
+Use the instance's category IDs (numbers or strings). In this example only POIs
+in category 12 are shown. Omit the inclusion list to allow all categories.
+An empty array disables the corresponding filter and overrides a section default.
+Filters use the ID of the POI's first active category in the home preview.
+The server applies both lists before sorting and limiting the POIs. Exclusions
+take precedence. Uncategorized POIs remain eligible when only exclusions are
+configured. Tours and the full overview are unaffected. The link to the full
+overview stays available when the filtered preview is empty.
+
+Deploy Main Server support for `includeDisplayedCategoryIds` and
+`excludeDisplayedCategoryIds` before enabling these settings. Sections without
+filters still use the standard query.
+
 ### Default Fallbacks for Query Sections
 
 For data-driven sections (`query`-based entries), the following fields are **optional**. When omitted, they fall back to the defaults defined in the `sections` object of `globalSettings` (or the built-in defaults from `src/config/texts.js`):
