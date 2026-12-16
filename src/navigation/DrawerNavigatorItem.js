@@ -6,11 +6,8 @@ import { Divider } from 'react-native-elements';
 import { Text, Touchable } from '../components';
 import { normalize } from '../config';
 import { useThemeStyles } from '../hooks/useThemeStyles';
-import { useTheme } from '../hooks/useTheme';
 
 export const DrawerNavigatorItem = ({ activeRoute, itemInfo, navigation, topDivider }) => {
-  const { colors: colors } = useTheme();
-
   const styles = useThemeStyles(createStyles);
   const focused =
     (activeRoute?.params?.rootRouteName ?? 'AppStack') === itemInfo.params.rootRouteName;
@@ -34,7 +31,7 @@ export const DrawerNavigatorItem = ({ activeRoute, itemInfo, navigation, topDivi
         onPress={handleItemPress}
         delayPressIn={0}
       >
-        <Text style={[styles.label, { color: colors.lightestText }, { fontFamily }]}>
+        <Text style={[styles.label, { fontFamily }]}>
           {itemInfo.label ?? itemInfo.params.title}
         </Text>
       </Touchable>
@@ -45,6 +42,7 @@ export const DrawerNavigatorItem = ({ activeRoute, itemInfo, navigation, topDivi
 
 const createStyles = (colors) => ({
   label: {
+    color: colors.onPrimary,
     fontFamily: 'regular',
     fontSize: normalize(16),
     lineHeight: normalize(22),
@@ -53,7 +51,7 @@ const createStyles = (colors) => ({
   },
 
   divider: {
-    backgroundColor: colors.surface,
+    backgroundColor: colors.onPrimary,
     height: StyleSheet.hairlineWidth,
     opacity: 0.3
   }

@@ -1,9 +1,10 @@
 import PropTypes from 'prop-types';
 import React from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { ScrollView } from 'react-native';
 
 import { BoldText, Wrapper, WrapperHorizontal } from '../components';
 import { normalize, texts } from '../config';
+import { useThemeStyles } from '../hooks/useThemeStyles';
 
 import { DrawerNavigatorItem } from './DrawerNavigatorItem';
 
@@ -34,6 +35,7 @@ const DrawerNavigatorItems = ({ drawerRoutes, navigation, state }) => {
    * but we want to navigate always inside our single app stack
    */
   const activeRoute = getActiveRoute(state);
+  const styles = useThemeStyles(createStyles);
 
   return (
     <ScrollView bounces={false}>
@@ -52,7 +54,7 @@ const DrawerNavigatorItems = ({ drawerRoutes, navigation, state }) => {
       })}
       <Wrapper />
       <WrapperHorizontal style={styles.sectionTitleContainer}>
-        <BoldText lightest small>
+        <BoldText small style={styles.sectionTitle}>
           {texts.screenTitles.settings}
         </BoldText>
       </WrapperHorizontal>
@@ -70,7 +72,10 @@ const DrawerNavigatorItems = ({ drawerRoutes, navigation, state }) => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors) => ({
+  sectionTitle: {
+    color: colors.onPrimary
+  },
   sectionTitleContainer: {
     paddingBottom: normalize(8)
   }
