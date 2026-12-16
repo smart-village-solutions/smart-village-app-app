@@ -2,16 +2,17 @@ import React from 'react';
 import renderer from 'react-test-renderer';
 
 jest.mock('react-native-elements', () => {
-  const ReactLocal = require('react');
+  const ReactLocal = jest.requireActual('react');
 
   const ListItem = (props) => ReactLocal.createElement('mock-list-item', props, props.children);
-  ListItem.Content = (props) => ReactLocal.createElement('mock-list-item-content', props, props.children);
+  ListItem.Content = (props) =>
+    ReactLocal.createElement('mock-list-item-content', props, props.children);
 
   return { ListItem };
 });
 
 jest.mock('../../src/config', () => {
-  const ReactLocal = require('react');
+  const ReactLocal = jest.requireActual('react');
 
   return {
     colors: {
@@ -87,4 +88,27 @@ describe('TextListItem accessibility', () => {
       '15.06.2026 | STAGING LHMD MAGDEBURG (Hackathon: Smart City Magdeburg am 5. Juni) (Taste)'
     );
   });
+});
+
+describe('TextListItem footer', () => {
+  it.each([false, true])(
+    'renders supplementary content below the subtitle withCard=%s',
+    (withCard) => {
+      const tree = renderWithAct(
+        <TextListItem
+          item={{ id: '1', title: 'Title', subtitle: 'Period', params: {}, routeName: 'Detail' }}
+          navigation={{ navigate: jest.fn() } as never}
+          withCard={withCard}
+          footer={<>Additional content</>}
+        />
+      );
+      const root = tree.toJSON() as renderer.ReactTestRendererJSON;
+      const content = root.children?.find(
+        (child): child is renderer.ReactTestRendererJSON =>
+          typeof child !== 'string' && child.type === 'mock-list-item-content'
+      );
+      expect(content?.children).toEqual(['Title', 'Period', 'Additional content']);
+      renderer.act(() => tree.unmount());
+    }
+  );
 });
