@@ -184,7 +184,8 @@ export const FeedbackScreen = ({ route }) => {
         message: createAppUserContentNewData.message,
         consent: createAppUserContentNewData.consent,
         appInfo,
-        ...(deviceInfo && { deviceInfo })
+        ...(deviceInfo && { deviceInfo }),
+        ...(feedbackSettings.notifyAndDestroy === true && { action: 'notify_and_destroy' })
       };
       const formData = {
         dataType: 'json',
