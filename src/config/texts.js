@@ -22,6 +22,7 @@ export const texts = {
       title: 'Dein Klima-Bonus',
       description: 'Taler sammeln. Vorteile vor Ort entdecken.',
       discover: 'Klima-Taler entdecken',
+      compactDescription: 'Taler sammeln. Vorteile entdecken.',
       balance: 'Deine Klima-Taler',
       open: 'Mein Bereich',
       wallet: 'Wallet',
@@ -30,6 +31,14 @@ export const texts = {
       settings: 'Einstellungen',
       comingSoonTitle: 'Bald verfügbar',
       comingSoonMessage: 'Diese Funktion wird bald ergänzt.'
+    },
+    marketplace: {
+      title: 'Marktplatz',
+      action: 'Marktplatz',
+      singularOffer: 'aktuelles Angebot',
+      pluralOffers: 'aktuelle Angebote',
+      loading: 'Angebote werden geladen …',
+      unavailable: 'Angebotszahl nicht verfügbar'
     },
     widget: {
       loading: 'Wird geladen …',

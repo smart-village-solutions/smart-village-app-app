@@ -1,4 +1,8 @@
-import { getContrastRatio, resolveGrayscaleConfiguration } from '../helpers/themeHelper';
+import {
+  blendColorOverBackground,
+  getContrastRatio,
+  resolveGrayscaleConfiguration
+} from '../helpers/themeHelper';
 import type { AccessibilityContextValue } from '../types/Accessibility';
 import type { ThemeColorPalette } from '../types/Theme';
 
@@ -8,6 +12,23 @@ type Preferences = Pick<
   AccessibilityContextValue,
   'isHighContrastEnabled' | 'isReduceTransparencyEnabled' | 'isGrayscaleEnabled'
 >;
+
+const colorPairs = [
+  ['background', 'text'],
+  ['button', 'buttonText'],
+  ['shortcut', 'shortcutIcon']
+] as const;
+
+const needsColorFallback = (
+  ratio: number | undefined,
+  layout: KlimaTalerWidgetConfiguration['layout'],
+  preferences: Preferences,
+  minimumContrast: number
+) => {
+  if (preferences.isHighContrastEnabled) return true;
+  if (layout !== 'standard') return (ratio ?? 0) < minimumContrast;
+  return preferences.isReduceTransparencyEnabled && ratio === undefined;
+};
 
 const accessibleStyles = (styles: CardStyles, highContrast: boolean) => {
   const result = { ...styles };
@@ -28,37 +49,45 @@ const accessibleStyles = (styles: CardStyles, highContrast: boolean) => {
   return result;
 };
 
+const accessibleColors = (
+  config: KlimaTalerWidgetConfiguration,
+  palette: ThemeColorPalette,
+  preferences: Preferences
+) => {
+  const colors = { ...config.colors };
+  const fallback = {
+    background: palette.surface,
+    text: palette.text,
+    button: palette.text,
+    buttonText: palette.surface,
+    shortcut: palette.surface,
+    shortcutIcon: palette.text
+  };
+  for (const [background, foreground] of colorPairs) {
+    const variantShortcut = background === 'shortcut' && config.layout !== 'standard';
+    const visibleBackground = variantShortcut
+      ? blendColorOverBackground(colors.shortcut, colors.background)
+      : colors[background];
+    const ratio = visibleBackground && getContrastRatio(colors[foreground], visibleBackground);
+    if (needsColorFallback(ratio, config.layout, preferences, variantShortcut ? 3 : 4.5)) {
+      colors[background] = fallback[background];
+      colors[foreground] = fallback[foreground];
+    } else if (preferences.isReduceTransparencyEnabled && visibleBackground) {
+      colors[background] = visibleBackground;
+    }
+  }
+  return colors;
+};
+
 export const accessibleKlimaTalerConfiguration = (
   config: KlimaTalerWidgetConfiguration,
   palette: ThemeColorPalette,
   preferences: Preferences
 ): KlimaTalerWidgetConfiguration => {
   const { isHighContrastEnabled, isReduceTransparencyEnabled, isGrayscaleEnabled } = preferences;
-  const colors = { ...config.colors };
+  const colors = accessibleColors(config, palette, preferences);
   const styles = { ...config.styles };
   if (isHighContrastEnabled || isReduceTransparencyEnabled) {
-    const fallback = {
-      background: palette.surface,
-      text: palette.text,
-      button: palette.text,
-      buttonText: palette.surface,
-      shortcut: palette.surface,
-      shortcutIcon: palette.text
-    };
-    const pairs = [
-      ['background', 'text'],
-      ['button', 'buttonText'],
-      ['shortcut', 'shortcutIcon']
-    ] as const;
-    for (const pair of pairs) {
-      // Change foreground and background together to preserve a readable pair.
-      if (
-        isHighContrastEnabled ||
-        pair.some((key) => getContrastRatio(colors[key], colors[key]) === undefined)
-      ) {
-        for (const key of pair) colors[key] = fallback[key];
-      }
-    }
     Object.assign(styles, accessibleStyles(styles, isHighContrastEnabled));
     styles.card = { ...styles.card, borderWidth: 1, borderColor: colors.text };
     styles.shortcut = { ...styles.shortcut, borderWidth: 1, borderColor: colors.shortcutIcon };
