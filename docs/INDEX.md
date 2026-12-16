@@ -76,6 +76,10 @@ For configuring Generic Items as additional calendar events, see [the Generic It
 
 For module setup and static content examples see [the Participation Project docs](./PARTICIPATION_PROJECT.md).
 
+## NestedInfo menus
+
+See [NestedInfo title options](./NESTED_INFO.md) for examples of colored symbols and images in menu entries.
+
 ## Accessibility
 
 For detailed documentation see [the accessibility settings docs](./accessibility-settings.md).

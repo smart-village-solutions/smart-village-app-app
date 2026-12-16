@@ -68,6 +68,7 @@ const updateColorForHighContrast = (style, isHighContrastEnabled, colors) => {
   return style;
 };
 
+/** @param {import('react-native').TextProps & { italic?: boolean, ignoreTextScale?: boolean }} props */
 export const Text = ({ children, style, italic, ignoreTextScale = false, ...props }) => {
   const {
     isBoldTextEnabled,
