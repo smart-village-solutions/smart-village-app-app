@@ -238,6 +238,21 @@ describe('FeedbackScreen diagnostic payload', () => {
     ).toHaveLength(0);
   });
 
+  it('requests deletion when notifyAndDestroy is enabled', async () => {
+    await renderAndSubmit({ notifyAndDestroy: true });
+
+    expect(sentPayload()).toEqual({ ...basePayload, action: 'notify_and_destroy' });
+  });
+
+  it.each([false, 'true'])(
+    'keeps feedback without a boolean opt-in (%p)',
+    async (notifyAndDestroy) => {
+      await renderAndSubmit({ notifyAndDestroy });
+
+      expect(sentPayload()).toEqual(basePayload);
+    }
+  );
+
   it('renders the default feedback HTML content at the bottom of the form', async () => {
     const component = await renderAndSubmit(undefined);
 

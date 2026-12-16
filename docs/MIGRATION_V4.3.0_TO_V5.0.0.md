@@ -411,6 +411,7 @@ Example skeleton for newly introduced settings:
     },
     "feedback": {
       "htmlContentName": "feedbackContent",
+      "notifyAndDestroy": false,
       "includePermissions": false,
       "includePushInformation": false,
       "includeSystemInformation": false,
@@ -921,6 +922,10 @@ The feedback form loads optional HTML StaticContent at the bottom. Its default n
 `feedbackContent`; override it globally with `settings.feedback.htmlContentName` or for one
 navigation entry with the `Feedback` route parameter `htmlContentName`. The route parameter takes
 precedence over the global setting. Verify that the named HTML record exists for each entry point.
+
+Set `settings.feedback.notifyAndDestroy` to `true` to request that the main server delete the
+feedback record immediately after queuing the notification email. The default is `false`.
+This setting applies to new submissions from the general feedback form.
 
 Diagnostic collection is opt-in per submission and can be enabled granularly:
 
