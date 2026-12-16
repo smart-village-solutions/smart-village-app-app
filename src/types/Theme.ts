@@ -43,6 +43,12 @@ export type ThemePaletteOverrides = Partial<Record<keyof ThemeColorPalette, unkn
 
 export type ThemePalettesConfig = Partial<Record<ResolvedThemeMode, ThemePaletteOverrides>>;
 
+export type HeaderThemeAppearance = {
+  backgroundColor?: string;
+  gradientColors?: readonly [string, string, ...string[]];
+  tintColor?: string;
+};
+
 export type ThemeGlobalSettings = {
   settings?: {
     accessibility?: {
@@ -50,6 +56,9 @@ export type ThemeGlobalSettings = {
         autoContrastEnabled?: boolean;
       };
       themePalettes?: ThemePalettesConfig;
+      header?: Partial<
+        Record<ResolvedThemeMode, Partial<Record<keyof HeaderThemeAppearance, unknown>>>
+      >;
     };
   };
 };
