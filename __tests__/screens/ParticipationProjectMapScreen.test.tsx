@@ -8,6 +8,11 @@ import { ParticipationProjectMapScreen } from '../../src/screens/ParticipationPr
 import { ThemeContext } from '../../src/ThemeContext';
 import { ScreenName } from '../../src/types';
 
+jest.mock('expo-application', () => ({
+  nativeApplicationVersion: '5.0.0',
+  nativeBuildVersion: '1573'
+}));
+
 const DETAIL_ROUTE_NAME = 'Detail';
 const mockFilter = jest.fn();
 const mockTextListItem = jest.fn();
@@ -165,16 +170,18 @@ const { useQuery } = jest.requireMock('react-query') as {
 
 const buildItem = ({
   id,
+  minVersion,
   position,
   status
 }: {
   id: string;
+  minVersion?: string;
   position?: { latitude: number; longitude: number };
   status?: string;
 }) => ({
   id,
   locations: position ? [{ geoLocation: position }] : [],
-  payload: { status },
+  payload: { status, minVersion },
   title: `Projekt ${id}`
 });
 
@@ -188,7 +195,7 @@ describe('ParticipationProjectMapScreen', () => {
     useQuery.mockReset();
   });
 
-  it('renders markers only for current items with geo coordinates and opens the detail preview', () => {
+  it('renders markers only for current, available items with geo coordinates and opens the detail preview', () => {
     useQuery.mockReturnValue({
       data: {
         genericItems: [
@@ -201,6 +208,12 @@ describe('ParticipationProjectMapScreen', () => {
             id: 'announced-1',
             position: { latitude: 52.15, longitude: 11.65 },
             status: 'announced'
+          }),
+          buildItem({
+            id: 'restricted',
+            minVersion: '6.0.0',
+            position: { latitude: 52.2, longitude: 11.7 },
+            status: 'active'
           }),
           buildItem({
             id: 'inactive-1',
