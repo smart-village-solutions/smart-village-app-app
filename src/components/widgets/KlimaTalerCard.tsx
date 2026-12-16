@@ -19,6 +19,13 @@ import type {
 } from '../../klimaTaler/widgetConfiguration';
 import { Text } from '../Text';
 
+import {
+  balanceLineHeight,
+  KlimaTalerPairHeader,
+  KlimaTalerPairLayout,
+  pairedCardPaddingTop
+} from './KlimaTalerPairLayout';
+
 type Props = {
   state: SummaryState;
   opening?: boolean;
@@ -41,6 +48,7 @@ const cardActions: Record<KlimaTalerWidgetConfiguration['layout'], KlimaTalerAct
 };
 
 export const KlimaTalerCard = ({ state, opening = false, config, onAction }: Props) => {
+  const pairLayout = useContext(KlimaTalerPairLayout);
   const promo = state.phase === 'noSession' || state.showPromoWhileLoading === true;
   const actions = cardActions[config.layout];
   const visible = (name: KlimaTalerAction) =>
@@ -68,7 +76,8 @@ export const KlimaTalerCard = ({ state, opening = false, config, onAction }: Pro
         styles.card,
         config.layout === 'paired' && styles.mediumCard,
         { backgroundColor: config.colors.background },
-        config.styles.card
+        config.styles.card,
+        pairLayout && pairedCardPaddingTop
       ]}
       testID="klimaTalerCard"
     >
@@ -145,7 +154,9 @@ const CardSummary = ({
     <View style={[styles.summary, stacked && styles.stacked, config.styles.summary]}>
       {(!compact || promo) && <CardLogo config={config} promo={promo} />}
       <View style={[styles.copy, stacked && styles.stackedCopy]}>
-        <CardTitle config={config} promo={promo} />
+        <KlimaTalerPairHeader card="climate">
+          <CardTitle config={config} promo={promo} />
+        </KlimaTalerPairHeader>
         {promo && config.show.description && (
           <Text
             italic={false}
@@ -187,8 +198,15 @@ const CardBalanceRow = ({
   scale
 }: Pick<Props, 'state' | 'config'> & { scale: number }) => {
   const [numberWidth, setNumberWidth] = useState(0);
+  const pairLayout = useContext(KlimaTalerPairLayout);
   return (
-    <View style={[styles.balanceRow, config.layout === 'paired' && styles.mediumBalanceRow]}>
+    <View
+      style={[
+        styles.balanceRow,
+        config.layout === 'paired' && styles.mediumBalanceRow,
+        pairLayout && styles.pairedBalanceRow
+      ]}
+    >
       {config.layout === 'paired' && <CardLogo config={config} promo={false} />}
       <View
         style={styles.balanceValue}
@@ -288,7 +306,7 @@ const CardBalance = ({
         styles.coins,
         { color: config.colors.text },
         config.styles.balance,
-        { fontSize: numberSize, lineHeight: (numberSize * 54) / 46 }
+        { fontSize: numberSize, lineHeight: balanceLineHeight(numberSize) }
       ]}
       numberOfLines={largeText ? undefined : 1}
       adjustsFontSizeToFit={!largeText}
@@ -474,6 +492,7 @@ const styles = StyleSheet.create({
   coins: { fontFamily: 'bold', fontSize: 46, lineHeight: 54, fontVariant: ['tabular-nums'] },
   balanceRow: { flexDirection: 'row', alignItems: 'center' },
   mediumBalanceRow: { flexWrap: 'wrap', columnGap: 4 },
+  pairedBalanceRow: { alignItems: 'flex-start' },
   balanceValue: { flex: 1, minWidth: 0 },
   statusIndicator: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'stretch' },

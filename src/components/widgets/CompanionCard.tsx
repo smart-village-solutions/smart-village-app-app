@@ -17,6 +17,13 @@ import {
 import { Text } from '../Text';
 
 import { CardAction, formatWidgetNumber } from './KlimaTalerCard';
+import {
+  balanceLineHeight,
+  KlimaTalerPairHeader,
+  KlimaTalerPairLayout,
+  pairedCardPaddingTop,
+  pairedHeaderGap
+} from './KlimaTalerPairLayout';
 import { useVoucherWidgetData } from './VoucherWidget';
 
 type Props = {
@@ -27,6 +34,7 @@ type Props = {
 export const CompanionCard = ({ config, onPress }: Props) => {
   const { colors, mode } = useTheme();
   const accessibility = useContext(AccessibilityContext);
+  const pairLayout = useContext(KlimaTalerPairLayout);
   const companion = config.companion;
   const { texts, style, styles: overrides } = companion;
   const appearance = accessibleKlimaTalerConfiguration(
@@ -62,25 +70,28 @@ export const CompanionCard = ({ config, onPress }: Props) => {
       style={[
         styles.card,
         { backgroundColor: appearance.colors.background },
-        appearance.styles.card
+        appearance.styles.card,
+        pairLayout && styles.alignedCard
       ]}
       testID="klimaTalerCompanionCard"
     >
-      <CompanionCardIcon companion={companion} color={appearance.colors.text} />
-      {!!texts.title && (
-        <Text
-          italic={false}
-          accessibilityRole="header"
-          style={[styles.title, textColor, appearance.styles.title]}
-        >
-          {texts.title}
-        </Text>
-      )}
-      {!!texts.description && (
-        <Text italic={false} style={descriptionStyle}>
-          {texts.description}
-        </Text>
-      )}
+      <KlimaTalerPairHeader card="marketplace">
+        <CompanionCardIcon companion={companion} color={appearance.colors.text} />
+        {!!texts.title && (
+          <Text
+            italic={false}
+            accessibilityRole="header"
+            style={[styles.title, textColor, appearance.styles.title]}
+          >
+            {texts.title}
+          </Text>
+        )}
+        {!!texts.description && (
+          <Text italic={false} style={descriptionStyle}>
+            {texts.description}
+          </Text>
+        )}
+      </KlimaTalerPairHeader>
       {companion.content === 'vouchers' && <VoucherCount config={config} appearance={appearance} />}
       {onPress && (
         <View style={styles.action}>
@@ -154,6 +165,7 @@ const VoucherCount = ({
   appearance: KlimaTalerWidgetConfiguration;
 }) => {
   const { data, loading } = useVoucherWidgetData();
+  const pairLayout = useContext(KlimaTalerPairLayout);
   const { texts } = config.companion;
   const count: number | undefined = data?.genericItems?.filter(isVoucherCurrentlyAvailable).length;
   const label = count === 1 ? texts.singularOffer : texts.pluralOffers;
@@ -161,6 +173,7 @@ const VoucherCount = ({
   const textColor = { color: appearance.colors.text };
   const formattedCount =
     count === undefined ? undefined : formatWidgetNumber(count, config.texts.locale);
+  const fontSize = config.styles.balance.fontSize ?? 32;
 
   return (
     <View
@@ -168,10 +181,18 @@ const VoucherCount = ({
       accessibilityLabel={count === undefined ? status : `${formattedCount} ${label}`}
       accessibilityLiveRegion="polite"
       accessibilityState={{ busy: loading }}
-      style={styles.offer}
+      style={[styles.offer, pairLayout && styles.alignedOffer]}
     >
       {count !== undefined && (
-        <Text italic={false} style={[styles.count, textColor, appearance.styles.balance]}>
+        <Text
+          italic={false}
+          style={[
+            styles.count,
+            textColor,
+            appearance.styles.balance,
+            pairLayout && { fontSize, lineHeight: balanceLineHeight(fontSize) }
+          ]}
+        >
           {formattedCount}
         </Text>
       )}
@@ -192,8 +213,10 @@ const styles = StyleSheet.create({
     minHeight: 180,
     gap: 8
   },
+  alignedCard: { ...pairedCardPaddingTop, gap: pairedHeaderGap },
   title: { fontFamily: 'condbold', fontSize: 15 },
   offer: { flex: 1, justifyContent: 'center' },
+  alignedOffer: { justifyContent: 'flex-start' },
   count: { fontFamily: 'bold', fontSize: 32, fontVariant: ['tabular-nums'] },
   description: { fontFamily: 'regular', fontSize: 14 },
   action: { flexDirection: 'row', marginTop: 'auto' }

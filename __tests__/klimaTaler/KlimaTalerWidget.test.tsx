@@ -153,6 +153,37 @@ test('paired card places the flexible primary action between the two 48-point sh
   expect(actions[2]).toHaveStyle({ width: 48, minHeight: 48 });
 });
 
+test('compact paired cards share the taller heading and keep two columns at large text sizes', () => {
+  mockState = { phase: 'ready', coins: 0 };
+  mockVouchers = Array.from({ length: 19 }, () => ({}));
+  const screen = render(
+    <AccessibilityContext.Provider value={{ textScaleMultiplier: 1.4 } as never}>
+      <KlimaTalerWidget additionalProps={{ layout: 'paired', keepPairedCardsSideBySide: true }} />
+    </AccessibilityContext.Provider>
+  );
+  const pair = screen.getByTestId('klimaTalerCardPair');
+  fireEvent(pair, 'layout', { nativeEvent: { layout: { width: 294 } } });
+  expect(pair).toHaveStyle({ flexDirection: 'row' });
+
+  const climateHeader = screen.getByTestId('climatePairHeader');
+  const marketplaceHeader = screen.getByTestId('marketplacePairHeader');
+  fireEvent(climateHeader, 'layout', { nativeEvent: { layout: { height: 50 } } });
+  fireEvent(marketplaceHeader, 'layout', { nativeEvent: { layout: { height: 29 } } });
+  expect(screen.getByTestId('climatePairHeaderSlot')).toHaveStyle({ minHeight: 50 });
+  expect(screen.getByTestId('marketplacePairHeaderSlot')).toHaveStyle({ minHeight: 50 });
+  fireEvent(climateHeader, 'layout', { nativeEvent: { layout: { height: 22 } } });
+  expect(screen.getByTestId('marketplacePairHeaderSlot')).toHaveStyle({ minHeight: 29 });
+
+  const balance = screen.getByLabelText('Deine Klima-Taler: 0');
+  const offers = within(screen.getByLabelText('19 aktuelle Angebote')).getByText('19');
+  const { lineHeight, fontSize } = StyleSheet.flatten(balance.props.style);
+  expect(offers).toHaveStyle({ lineHeight, fontSize });
+
+  fireEvent(pair, 'layout', { nativeEvent: { layout: { width: 270 } } });
+  expect(pair).not.toHaveStyle({ flexDirection: 'row' });
+  expect(screen.queryByTestId('marketplacePairHeader')).toBeNull();
+});
+
 test('combined layout opens the map by default and exposes the provider shortcuts directly', () => {
   mockState = { phase: 'ready', coins: 42 };
   const screen = render(<KlimaTalerWidget additionalProps={{ layout: 'combined' }} />);

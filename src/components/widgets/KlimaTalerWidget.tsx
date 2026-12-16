@@ -24,6 +24,7 @@ import {
 } from '../../klimaTaler/widgetConfiguration';
 
 import { KlimaTalerCard } from './KlimaTalerCard';
+import { KlimaTalerPairLayout } from './KlimaTalerPairLayout';
 import { CompanionCard } from './CompanionCard';
 import { voucherIndexParams } from './VoucherWidget';
 
@@ -108,6 +109,13 @@ export const KlimaTalerWidget = ({ text, additionalProps }: WidgetProps) => {
   return (
     <KlimaTalerCardPair
       textScaleMultiplier={accessibility.textScaleMultiplier}
+      keepSideBySide={config.keepPairedCardsSideBySide}
+      alignBalances={
+        config.companion.content === 'vouchers' &&
+        config.show.balance &&
+        state.phase !== 'noSession' &&
+        !state.showPromoWhileLoading
+      }
       climateCard={card}
       companionCard={<CompanionCard config={config} onPress={onCompanionPress} />}
     />
@@ -115,32 +123,49 @@ export const KlimaTalerWidget = ({ text, additionalProps }: WidgetProps) => {
 };
 
 const MEDIUM_CARD_MIN_WIDTH = 144;
+const COMPACT_CARD_MIN_WIDTH = 136;
 const CARD_GAP = 8;
 const MAX_PAIRED_TEXT_SCALE = 1.3;
 
 const KlimaTalerCardPair = ({
   textScaleMultiplier = 1,
+  keepSideBySide,
+  alignBalances,
   climateCard,
   companionCard
 }: {
   textScaleMultiplier?: number;
+  keepSideBySide: boolean;
+  alignBalances: boolean;
   climateCard: React.ReactNode;
   companionCard: React.ReactNode;
 }) => {
   const { fontScale } = useWindowDimensions();
   const [width, setWidth] = useState(0);
+  const [headerHeights, setHeaderHeights] = useState({ climate: 0, marketplace: 0 });
   const scale = resolveEffectiveTextScale(fontScale, textScaleMultiplier);
   const { columns, itemWidth } = resolveResponsiveGridLayout({
     availableWidth: width,
     gap: CARD_GAP,
     itemCount: 2,
-    maxColumns: scale <= MAX_PAIRED_TEXT_SCALE ? 2 : 1,
-    minItemWidth: MEDIUM_CARD_MIN_WIDTH,
-    textScale: scale
+    maxColumns: keepSideBySide || scale <= MAX_PAIRED_TEXT_SCALE ? 2 : 1,
+    minItemWidth: keepSideBySide ? COMPACT_CARD_MIN_WIDTH : MEDIUM_CARD_MIN_WIDTH,
+    textScale: keepSideBySide ? 1 : scale
   });
   const sideBySide = columns === 2;
   // Give both cards the same measured column width when text reflows.
   const columnStyle = sideBySide ? { width: itemWidth } : undefined;
+  const pairLayout: React.ContextType<typeof KlimaTalerPairLayout> =
+    keepSideBySide && sideBySide && alignBalances
+      ? {
+          headerHeight: Math.max(headerHeights.climate, headerHeights.marketplace),
+          onHeaderLayout: (name, height) => {
+            setHeaderHeights((current) =>
+              current[name] === height ? current : { ...current, [name]: height }
+            );
+          }
+        }
+      : null;
 
   return (
     <View
@@ -148,8 +173,10 @@ const KlimaTalerCardPair = ({
       onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
       style={[styles.pair, sideBySide && styles.sideBySide]}
     >
-      <View style={columnStyle}>{climateCard}</View>
-      <View style={columnStyle}>{companionCard}</View>
+      <KlimaTalerPairLayout.Provider value={pairLayout}>
+        <View style={columnStyle}>{climateCard}</View>
+        <View style={columnStyle}>{companionCard}</View>
+      </KlimaTalerPairLayout.Provider>
     </View>
   );
 };

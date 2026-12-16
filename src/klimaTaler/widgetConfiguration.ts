@@ -111,6 +111,7 @@ export const resolveKlimaTalerWidget = (
   const companion = resolveCompanionOptions(widget.companion);
   return {
     layout,
+    keepPairedCardsSideBySide: widget.keepPairedCardsSideBySide === true,
     enabled: widget.enabled !== false,
     texts: mergeFields(
       {
@@ -221,6 +222,7 @@ type KlimaTalerWidgetColors = Partial<KlimaTalerWidgetConfiguration['colors']> &
 
 export type KlimaTalerWidgetOptions = {
   layout?: KlimaTalerWidgetLayout;
+  keepPairedCardsSideBySide?: boolean;
   enabled?: boolean;
   companion?: {
     enabled?: boolean;

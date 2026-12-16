@@ -106,6 +106,13 @@ The iPhone 17 Pro preview uses the app's widget components and controlled test d
 The last column shows an authenticated SDK session with a verified zero balance.
 
 In the paired layout, the standard actions are ordered Karte, Klima-Taler and Abzeichen.
+
+Set `additionalProps.keepPairedCardsSideBySide` to `true` to keep the two paired
+cards in one row at large text sizes when at least 280 points are available.
+Text can wrap inside either card. With a voucher companion and a visible
+Klima-Taler balance, both cards use the taller heading and align their numbers.
+Remove any custom count offsets such as `companion.styles.balance.marginTop`
+when opting in. By default, the cards also stack when the text scale requires it.
 The main label can wrap inside its button to leave room for both shortcuts.
 Schritt 2 and Schritt 3 use a light overlay on the card for icon shortcuts. Set
 `additionalProps.colors.shortcut` and `shortcutIcon` to customize the pair, including
