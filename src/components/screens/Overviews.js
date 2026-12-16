@@ -16,7 +16,9 @@ import React, {
 import { useQuery } from 'react-apollo';
 import {
   ActivityIndicator,
+  Alert,
   DeviceEventEmitter,
+  Platform,
   RefreshControl,
   StyleSheet,
   View
@@ -297,7 +299,7 @@ export const Overviews = ({ navigation, route }) => {
 
     return () => subscription.remove();
   }, [isParticipationProjectOverview, route.key]);
-  const [refreshing, setRefreshing] = useState(false);
+
   const showMap = isMapSelected(query, filterType);
   const { excludeDataProviderIds, excludeMowasRegionalKeys } = usePermanentFilter();
   const { locationSettings } = useLocationSettings();
@@ -349,14 +351,69 @@ export const Overviews = ({ navigation, route }) => {
       ? undefined
       : route.params?.queryVariables?.limit;
 
-  const { data, loading, fetchMore, refetch } = useQuery(getQuery(query, { showNewsFilter }), {
+  const {
+    data: queryData,
+    loading: queryLoading,
+    error,
+    fetchMore,
+    refetch
+  } = useQuery(getQuery(query, { showNewsFilter }), {
     ...(authMode ? getApolloAuthContext(authMode) : {}),
     fetchPolicy,
+    errorPolicy: 'none',
     variables: {
       ...networkQueryVariables,
       limit: pageSize
     }
   });
+
+  const generation = useRef(0);
+  const pendingRefresh = useRef(false);
+  const [snapshot, setSnapshot] = useState();
+  const [listVersion, setListVersion] = useState(0);
+  const scope = useMemo(
+    () => ({ query, networkQueryVariables, pageSize, authMode, showNewsFilter }),
+    [query, networkQueryVariables, pageSize, authMode, showNewsFilter]
+  );
+  const previousScope = useRef(scope);
+  useLayoutEffect(() => {
+    if (_isEqual(previousScope.current, scope)) return;
+
+    previousScope.current = scope;
+    generation.current += 1;
+    pendingRefresh.current = false;
+    setSnapshot(undefined);
+    setListVersion(generation.current);
+  }, [scope]);
+  useLayoutEffect(
+    () => () => {
+      generation.current += 1;
+    },
+    []
+  );
+
+  const currentSnapshot = snapshot && _isEqual(snapshot.scope, scope) ? snapshot : undefined;
+  const refreshing = !!currentSnapshot?.pending;
+  // On iOS a modal can interrupt the pull-to-refresh return animation.
+  useEffect(() => {
+    if (!currentSnapshot || currentSnapshot.pending) return;
+
+    const showError = () => Alert.alert(texts.errors.listRefresh);
+    if (Platform.OS !== 'ios') return showError();
+
+    const timer = setTimeout(showError, 500);
+    return () => clearTimeout(timer);
+  }, [currentSnapshot]);
+
+  const keepSnapshot =
+    currentSnapshot &&
+    (refreshing ||
+      error ||
+      queryLoading ||
+      !queryData ||
+      (Array.isArray(currentSnapshot.data?.[query]) && !Array.isArray(queryData[query])));
+  const data = keepSnapshot ? currentSnapshot.data : queryData;
+  const loading = queryLoading && !keepSnapshot;
 
   const participationProjectStatusCounts = useMemo(
     () =>
@@ -473,14 +530,36 @@ export const Overviews = ({ navigation, route }) => {
   const detailRevision = useRef(0);
   const reconciledDetailRevision = useRef(0);
 
-  const refresh = useCallback(() => {
-    lastViewedRange.current = undefined;
-    setRefreshing(true);
-    if (isConnected) {
-      refetch({ ...networkQueryVariables, limit: pageSize });
+  const refresh = useCallback(async () => {
+    if (pendingRefresh.current) return;
+
+    const request = ++generation.current;
+    pendingRefresh.current = true;
+    setSnapshot({ scope, data, pending: true });
+    try {
+      const result = isConnected && (await refetch({ ...networkQueryVariables, limit: pageSize }));
+      if (request !== generation.current) return;
+
+      if (
+        !result?.data ||
+        result.error ||
+        result.errors?.length ||
+        (Array.isArray(data?.[query]) && !Array.isArray(result.data[query]))
+      ) {
+        throw new Error('Incomplete overview refresh');
+      }
+
+      lastViewedRange.current = undefined;
+      setSnapshot(undefined);
+      setListVersion(request);
+    } catch {
+      if (request !== generation.current) return;
+
+      setSnapshot({ scope, data, pending: false });
+    } finally {
+      if (request === generation.current) pendingRefresh.current = false;
     }
-    setRefreshing(false);
-  }, [isConnected, setRefreshing, refetch, networkQueryVariables, pageSize]);
+  }, [scope, data, query, isConnected, refetch, networkQueryVariables, pageSize]);
 
   useEffect(() => {
     // Successful content saves and explicit detail refreshes already emit this event.
@@ -513,7 +592,8 @@ export const Overviews = ({ navigation, route }) => {
       const hasDetailChanges = detailRevision.current > reconciledDetailRevision.current;
       // Unchanged detail visits retain their pages; successful edits must reconcile membership.
       const shouldRefetch = isConnected && query && (!hasLoadedMore.current || hasDetailChanges);
-      if (shouldRefetch) {
+      if (shouldRefetch && !pendingRefresh.current) {
+        const request = ++generation.current;
         const viewedCount =
           lastViewedRange.current?.query === query &&
           _isEqual(lastViewedRange.current?.variables, networkQueryVariables)
@@ -529,6 +609,8 @@ export const Overviews = ({ navigation, route }) => {
         };
         void Promise.resolve(refetch?.(variables))
           .then(() => {
+            if (request !== generation.current) return;
+            setSnapshot(undefined);
             reconciledDetailRevision.current = Math.max(reconciledDetailRevision.current, revision);
           })
           .catch(() => {
@@ -648,14 +730,18 @@ export const Overviews = ({ navigation, route }) => {
     }
   }, [query, showMap]);
 
-  const fetchMoreData = useCallback(() => {
-    return fetchMore({
+  const fetchMoreData = useCallback(async () => {
+    if (pendingRefresh.current) return;
+
+    const request = generation.current;
+    const result = await fetchMore({
       query: getFetchMoreQuery(query),
       variables: {
         ...networkQueryVariables,
         offset: data?.[query]?.length
       },
       updateQuery: (prevResult, { fetchMoreResult }) => {
+        if (request !== generation.current) return;
         if (!fetchMoreResult?.[query]?.length) return prevResult;
 
         const uniqueData = _uniqBy([...prevResult[query], ...fetchMoreResult[query]], 'id');
@@ -666,6 +752,8 @@ export const Overviews = ({ navigation, route }) => {
         };
       }
     });
+    // Apollo returns the page even when updateQuery skipped its cache write.
+    if (request === generation.current) return result;
   }, [data, query, networkQueryVariables, fetchMore]);
 
   const hasNestedPoiCategories = useMemo(
@@ -751,6 +839,7 @@ export const Overviews = ({ navigation, route }) => {
       ) : (
         <>
           <ListComponent
+            paginationVersion={listVersion}
             ListHeaderComponent={
               <>
                 {!!categories?.length && (
