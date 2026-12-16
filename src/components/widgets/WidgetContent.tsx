@@ -53,6 +53,17 @@ export const WidgetContent = ({ label, labelStyle, visual }: Props) => {
     [onLabelWidth]
   );
 
+  if (mode === 'compact') {
+    return (
+      <View style={styles.compact}>
+        {visual}
+        <RegularText lighter small style={labelStyle}>
+          {label}
+        </RegularText>
+      </View>
+    );
+  }
+
   return (
     <View
       onLayout={({ nativeEvent }) => setContainerWidth(nativeEvent.layout.width)}
@@ -108,6 +119,9 @@ export const WidgetContent = ({ label, labelStyle, visual }: Props) => {
 };
 
 const styles = StyleSheet.create({
+  compact: {
+    alignItems: 'center'
+  },
   container: {
     alignItems: 'center',
     justifyContent: 'center',

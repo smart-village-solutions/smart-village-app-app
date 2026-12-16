@@ -6,6 +6,8 @@ import { normalizeStyleValues } from '../../helpers/normalizeStyleValues';
 
 import { omitResponsiveDimensions, WidgetLayoutContext } from './WidgetLayoutContext';
 
+const MIN_WIDGET_TOUCH_SIZE = 48;
+
 type Props = {
   accessibilityLabel: string;
   children: ReactNode;
@@ -15,6 +17,8 @@ type Props = {
 
 export const WidgetContainer = ({ accessibilityLabel, children, onPress, widgetStyle }: Props) => {
   const { mode } = useContext(WidgetLayoutContext);
+  // Preserve the touch target when normalization scales down on smaller screens.
+  const touchTargetSize = Math.max(MIN_WIDGET_TOUCH_SIZE, normalize(MIN_WIDGET_TOUCH_SIZE));
   const normalizedStyle =
     StyleSheet.flatten(omitResponsiveDimensions(normalizeStyleValues(widgetStyle ?? {}))) || {};
   const paddingStyle = {
@@ -30,7 +34,13 @@ export const WidgetContainer = ({ accessibilityLabel, children, onPress, widgetS
       accessibilityLabel={accessibilityLabel}
       accessibilityRole="button"
       onPress={onPress}
-      style={[paddingStyle, normalizedStyle, styles.container]}
+      style={[
+        mode === 'compact'
+          ? [styles.compact, { minHeight: touchTargetSize, minWidth: touchTargetSize }]
+          : paddingStyle,
+        normalizedStyle,
+        mode !== 'compact' && styles.container
+      ]}
     >
       {children}
     </TouchableOpacity>
@@ -38,10 +48,14 @@ export const WidgetContainer = ({ accessibilityLabel, children, onPress, widgetS
 };
 
 const styles = StyleSheet.create({
+  compact: {
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
   container: {
     alignItems: 'stretch',
     justifyContent: 'center',
-    minHeight: 48,
+    minHeight: MIN_WIDGET_TOUCH_SIZE,
     width: '100%'
   }
 });

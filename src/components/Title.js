@@ -1,13 +1,16 @@
+import PropTypes from 'prop-types';
+import React, { useContext } from 'react';
 import styled, { css } from 'styled-components/native';
 
+import appJson from '../../app.json';
 import { device, normalize } from '../config';
 import { lightColors } from '../config/colors';
+import { SettingsContext } from '../SettingsProvider';
 
 import { Text } from './Text';
 
-export const Title = styled(Text)`
+const StyledTitle = styled(Text)`
   color: ${(props) => props.theme?.text || lightColors.text};
-  font-family: condbold;
   font-size: ${normalize(20)};
   line-height: ${normalize(26)};
 
@@ -43,6 +46,21 @@ export const Title = styled(Text)`
       text-align: center;
     `};
 `;
+
+export const Title = ({ style, ...props }) => {
+  const { globalSettings } = useContext(SettingsContext);
+  const configuredFont = globalSettings?.settings?.titleFontFamily;
+  const fontFamily =
+    (typeof configuredFont === 'string' && configuredFont.trim()) ||
+    appJson.expo.extra?.titleFontFamily ||
+    'condbold';
+
+  return <StyledTitle {...props} style={[{ fontFamily }, style]} />;
+};
+
+Title.propTypes = {
+  style: PropTypes.oneOfType([PropTypes.array, PropTypes.number, PropTypes.object])
+};
 
 // need to set a background color for shadow applying to the View instead of Text inside it
 // thx to https://github.com/styled-components/styled-components/issues/709#issuecomment-377968412

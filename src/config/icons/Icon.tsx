@@ -1,11 +1,12 @@
 import * as ExpoVectorIcons from '@expo/vector-icons';
 import _camelCase from 'lodash/camelCase';
 import _upperFirst from 'lodash/upperFirst';
-import React from 'react';
+import React, { useContext } from 'react';
 import { StyleProp, View, ViewStyle } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import * as Tabler from 'tabler-icons-react-native';
 
+import appJson from '../../../app.json';
 import { IconLibrary, useIconLibraries } from '../../IconProvider';
 import {
   addImage,
@@ -64,6 +65,7 @@ import {
   voucher
 } from '../../icons';
 import { useTheme } from '../../hooks/useTheme';
+import { SettingsContext } from '../../SettingsProvider';
 import { normalize } from '../normalize';
 
 import { getCustomSvgIcon, getMappedIconName } from './mappings';
@@ -228,6 +230,10 @@ const tryGetIconFromLibraries = (
   return null;
 };
 
+type IconDefaults = { size?: number; strokeWidth?: number };
+
+const bundledIconDefaults = (appJson.expo.extra as { iconDefaults?: IconDefaults })?.iconDefaults;
+
 /* eslint-disable complexity */
 const NamedIcon = ({
   accessibilityLabel,
@@ -238,8 +244,8 @@ const NamedIcon = ({
   iconSet,
   name,
   strokeColor: strokeColorProp,
-  strokeWidth = 1,
-  size = normalize(24),
+  strokeWidth: strokeWidthProp,
+  size: sizeProp,
   style
 }: IconProps & {
   name: string;
@@ -247,6 +253,25 @@ const NamedIcon = ({
 }) => {
   const { colors } = useTheme();
   const { iconLibraries } = useIconLibraries();
+  const { globalSettings } = useContext(SettingsContext);
+  const configuredDefaults = (globalSettings?.settings as { iconDefaults?: IconDefaults })
+    ?.iconDefaults;
+  const configuredSize = configuredDefaults?.size;
+  const configuredStrokeWidth = configuredDefaults?.strokeWidth;
+  const size =
+    sizeProp ??
+    normalize(
+      typeof configuredSize === 'number' && Number.isFinite(configuredSize) && configuredSize > 0
+        ? configuredSize
+        : bundledIconDefaults?.size ?? 24
+    );
+  const strokeWidth =
+    strokeWidthProp ??
+    (typeof configuredStrokeWidth === 'number' &&
+    Number.isFinite(configuredStrokeWidth) &&
+    configuredStrokeWidth >= 0
+      ? configuredStrokeWidth
+      : bundledIconDefaults?.strokeWidth ?? 1);
   const strokeColor = strokeColorProp ?? colorProp ?? colors.primary;
 
   // First, check if there's a custom SVG for this icon (custom SVGs always have priority)

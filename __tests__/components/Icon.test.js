@@ -1,9 +1,19 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 
-import { hasNamedIcon, Icon } from '../../src/config';
 import { darkColors, lightColors } from '../../src/config/colors';
+import { hasNamedIcon, Icon } from '../../src/config/icons/Icon';
+import { normalize } from '../../src/config/normalize';
+import { SettingsContext } from '../../src/SettingsProvider';
 import { ThemeContext } from '../../src/ThemeContext';
+
+jest.mock('../../app.json', () => {
+  const appJson = jest.requireActual('../../app.json');
+  return {
+    ...appJson,
+    expo: { ...appJson.expo, extra: { ...appJson.expo.extra, iconDefaults: { size: 26 } } }
+  };
+});
 
 const renderIcon = (component) => {
   let tree;
@@ -96,6 +106,30 @@ describe('Icon', () => {
     const tree = renderIcon(<Icon.About color="#123456" />);
 
     expect(JSON.stringify(tree.toJSON())).toContain('#123456');
+  });
+
+  it('applies global icon defaults field by field and preserves explicit icon props', () => {
+    const content = (iconDefaults, props) => (
+      <SettingsContext.Provider value={{ globalSettings: { settings: { iconDefaults } } }}>
+        <Icon.BookmarkEmpty {...props} />
+      </SettingsContext.Provider>
+    );
+    const tree = renderIcon(content({ strokeWidth: 2.5 }));
+    const svg = () => tree.root.findByType('RNSVGSvgView');
+    expect(Number(svg().props.width)).toBe(normalize(26));
+    expect(JSON.stringify(tree.toJSON())).toContain('"strokeWidth":2.5');
+
+    act(() => tree.update(content({ size: 32 })));
+    expect(Number(svg().props.width)).toBe(normalize(32));
+    expect(JSON.stringify(tree.toJSON())).toContain('"strokeWidth":1');
+
+    act(() => tree.update(content({ size: 32, strokeWidth: 2.5 }, { size: 18, strokeWidth: 1.5 })));
+    expect(Number(svg().props.width)).toBe(18);
+    expect(JSON.stringify(tree.toJSON())).toContain('"strokeWidth":1.5');
+
+    act(() => tree.update(content({ size: 0, strokeWidth: -1 })));
+    expect(Number(svg().props.width)).toBe(normalize(26));
+    expect(JSON.stringify(tree.toJSON())).toContain('"strokeWidth":1');
   });
 
   it('uses the active theme for its default color', () => {

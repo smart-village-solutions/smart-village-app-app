@@ -10,16 +10,19 @@ import { NetworkContext } from '../../NetworkProvider';
 import { getQuery, QUERY_TYPES } from '../../queries';
 import { WidgetProps } from '../../types';
 import { Image } from '../Image';
-import { BoldText } from '../Text';
+import { BoldText, RegularText } from '../Text';
 import { WrapperRow } from '../Wrapper';
 
 import { WidgetContent } from './WidgetContent';
 import { WidgetContainer } from './WidgetContainer';
+import { WidgetLayoutContext } from './WidgetLayoutContext';
 
 const { POLL_INTERVALS } = consts;
 
 export const WeatherWidget = ({ text, widgetStyle }: WidgetProps) => {
   const navigation = useNavigation();
+  const { mode } = useContext(WidgetLayoutContext);
+  const isCompact = mode === 'compact';
   const { isConnected, isMainserverUp } = useContext(NetworkContext);
   const fetchPolicy = graphqlFetchPolicy({ isConnected, isMainserverUp });
   const queryVariables =
@@ -45,35 +48,52 @@ export const WeatherWidget = ({ text, widgetStyle }: WidgetProps) => {
 
   useHomeRefresh(refetch);
 
+  const label = text ?? texts.widgets.weather;
+  const weatherIcon = (
+    <View style={[styles.iconContainer, normalizedIconStyle]}>
+      <Image
+        source={{
+          uri: `https://openweathermap.org/img/wn/${icon}@2x.png`,
+          captionText: description
+        }}
+        style={[styles.icon, isCompact && styles.compactIcon]}
+        resizeMode="contain"
+      />
+    </View>
+  );
+
   return (
     <WidgetContainer
-      accessibilityLabel={`${
-        text ?? texts.widgets.weather
-      } (Aktuell ${roundedTemperature} °C) (Gehe zur Wetterübersicht) ${consts.a11yLabel.button}`}
+      accessibilityLabel={`${label} (Aktuell ${roundedTemperature} °C) (Gehe zur Wetterübersicht) ${consts.a11yLabel.button}`}
       onPress={onPress}
       widgetStyle={customWidgetStyle}
     >
-      <WidgetContent
-        label={text ?? texts.widgets.weather}
-        labelStyle={normalizedFontStyle}
-        visual={
-          <WrapperRow center itemsCenter style={styles.visual}>
-            <View style={[styles.iconContainer, normalizedIconStyle]}>
-              <Image
-                source={{
-                  uri: `https://openweathermap.org/img/wn/${icon}@2x.png`,
-                  captionText: description
-                }}
-                style={styles.icon}
-                resizeMode="contain"
-              />
-            </View>
-            <BoldText primary big style={styles.temperature}>
+      {isCompact ? (
+        <WrapperRow center itemsCenter>
+          {weatherIcon}
+          <View>
+            <BoldText lighter big>
               {roundedTemperature}°C
             </BoldText>
-          </WrapperRow>
-        }
-      />
+            <RegularText lighter small style={normalizedFontStyle}>
+              {label}
+            </RegularText>
+          </View>
+        </WrapperRow>
+      ) : (
+        <WidgetContent
+          label={label}
+          labelStyle={normalizedFontStyle}
+          visual={
+            <WrapperRow center itemsCenter style={styles.visual}>
+              {weatherIcon}
+              <BoldText primary big style={styles.temperature}>
+                {roundedTemperature}°C
+              </BoldText>
+            </WrapperRow>
+          }
+        />
+      )}
     </WidgetContainer>
   );
 };
@@ -90,6 +110,9 @@ const styles = StyleSheet.create({
   icon: {
     aspectRatio: 1,
     width: normalize(40)
+  },
+  compactIcon: {
+    width: normalize(44)
   },
   iconContainer: {
     alignItems: 'center',

@@ -11,6 +11,7 @@ export type WidgetProps = {
     iconName?: ComponentProps<typeof IconSet>['name'];
     image?: {
       height?: number;
+      tintColor?: string;
       uri: string;
       width?: number;
     };
