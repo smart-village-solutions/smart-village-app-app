@@ -522,7 +522,8 @@ Behavior:
 - **High Contrast**
   - Replaces low-contrast text colors in app text rendering with stronger contrast where applicable.
 - **Grayscale**
-  - Uses one shared app-root compositor controlled by the accessibility preference.
+  - The app-wide filter and grayscale palette follow the in-app setting on both platforms.
+    iOS and Android apply their own system filters at the display level.
   - Android uses React Native's native descendant grayscale filter. React Native 0.86 does not
     support that filter on iOS, so iOS uses a local native Core Animation saturation compositor
     over the application window instead.

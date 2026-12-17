@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - remove outdated local waste reminders when verifying or replacing the current schedule
+- apply the app-wide grayscale filter only when the in-app setting is enabled
 - keep filter fields and actions clear of display cutouts and system navigation in landscape
 - keep waste address suggestions reachable when rotating with the iOS keyboard open
 - restore the waste calendar feedback link after the keyboard closes
