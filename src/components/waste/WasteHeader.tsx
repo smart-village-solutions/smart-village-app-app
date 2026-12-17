@@ -1,8 +1,8 @@
 import React, { useContext, useState } from 'react';
-import { StyleSheet, TextLayoutEvent, TouchableOpacity } from 'react-native';
+import { TextLayoutEvent, TouchableOpacity } from 'react-native';
 
 import { consts, Icon, normalize, texts } from '../../config';
-import { useStreetString, useTheme, useThemeStyles } from '../../hooks';
+import { useStreetString, useThemeStyles } from '../../hooks';
 import { SettingsContext } from '../../SettingsProvider';
 import { BoldText, RegularText } from '../Text';
 import { Wrapper, WrapperRow } from '../Wrapper';
@@ -17,8 +17,6 @@ type WasteHeaderProps = {
 };
 
 export const WasteHeader = ({ locationData, onPress }: WasteHeaderProps) => {
-  const { colors: colors } = useTheme();
-
   const styles = useThemeStyles(createStyles);
   const [editButtonPosition, setEditButtonPosition] = useState<{
     left: number;
@@ -74,7 +72,7 @@ export const WasteHeader = ({ locationData, onPress }: WasteHeaderProps) => {
   );
 };
 
-const createStyles = (colors) => ({
+const createStyles = () => ({
   address: {
     paddingRight: normalize(40),
     width: '100%'

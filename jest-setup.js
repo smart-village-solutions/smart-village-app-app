@@ -7,10 +7,10 @@ import { setUpTests } from 'react-native-reanimated';
 
 // Load the actual icon on demand instead of evaluating every SVG for each test suite.
 jest.mock('tabler-icons-react-native', () => {
+  const { readdirSync } = jest.requireActual('node:fs');
+  const { join } = jest.requireActual('node:path');
   const icons = new Set(
-    require('fs').readdirSync(
-      require('path').join(require.resolve('tabler-icons-react-native'), '..', 'icons-js')
-    )
+    readdirSync(join(require.resolve('tabler-icons-react-native'), '..', 'icons-js'))
   );
   return new Proxy(
     { __esModule: true },

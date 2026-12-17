@@ -27,8 +27,8 @@ const check = `androidComponents.onVariants(androidComponents.selector().withBui
     }
 }`;
 
-module.exports = (config) =>
-  withAppBuildGradle(config, (mod) => {
+function withAndroidR8Check(config) {
+  return withAppBuildGradle(config, (mod) => {
     if (mod.modResults.language !== 'groovy') {
       throw new Error('The R8 bundle check requires a Groovy app/build.gradle');
     }
@@ -42,3 +42,6 @@ module.exports = (config) =>
     }).contents;
     return mod;
   });
+}
+
+module.exports = withAndroidR8Check;

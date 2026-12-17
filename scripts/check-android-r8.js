@@ -10,6 +10,7 @@ const metadataPath = 'BUNDLE-METADATA/com.android.tools/r8.json';
 const dexPath = /^[^/]+\/dex\/[^/]+\.dex$/;
 const metrics = ['optimization', 'shrinking', 'obfuscation'];
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
+const compareChecksums = (a, b) => a.localeCompare(b);
 
 // R8 stores the percentage of items excluded from each optimization.
 function evaluate(stats, dexBytes) {
@@ -25,8 +26,8 @@ function evaluate(stats, dexBytes) {
 
   // Compare before rounding. Use a conservative decimal 10 MB boundary.
   const minimum = Math.min(...Object.values(scores));
-  const blocked = dexBytes >= 10_000_000 && minimum < 25;
-  const status = blocked ? 'block' : minimum < 40 ? 'warn' : 'pass';
+  let status = minimum < 40 ? 'warn' : 'pass';
+  if (dexBytes >= 10_000_000 && minimum < 25) status = 'block';
   return { scores, status };
 }
 
@@ -41,8 +42,8 @@ function analyze(bundle) {
     if (metadata.options?.[option] !== true) throw new Error('Expected R8 option ' + option);
   }
   const dex = Object.keys(files).filter((path) => dexPath.test(path));
-  const hashes = dex.map((name) => sha256(files[name])).sort();
-  const expected = metadata.dexFiles?.map((file) => file.checksum).sort();
+  const hashes = dex.map((name) => sha256(files[name])).sort(compareChecksums);
+  const expected = metadata.dexFiles?.map((file) => file.checksum).sort(compareChecksums);
   if (
     !dex.length ||
     hashes.length !== expected?.length ||
