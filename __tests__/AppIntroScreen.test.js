@@ -4,7 +4,6 @@ import { Alert, TouchableOpacity } from 'react-native';
 import AppIntroSlider from 'react-native-app-intro-slider';
 import renderer from 'react-test-renderer';
 
-const mockReadFromStore = jest.fn();
 const mockUseStaticContent = jest.fn();
 jest.mock('../src/components', () => {
   const ReactLocal = require('react');
@@ -27,7 +26,7 @@ jest.mock('../src/config', () => ({
   Icon: { Square: () => null, SquareCheckFilled: () => null, Close: () => null },
   normalize: (value) => value,
   texts: {
-    appIntro: { continue: 'Weiter', skip: 'Überspringen' },
+    appIntro: { continue: 'Weiter', skip: 'Überspringen', retry: 'Erneut versuchen' },
     profile: {
       termsAndConditionsAlertTitle: 'Bedingungen',
       termsAndConditionsAlertMessage: 'Bitte akzeptieren',
@@ -37,9 +36,8 @@ jest.mock('../src/config', () => ({
 }));
 
 jest.mock('../src/helpers', () => ({
-  addToStore: jest.fn(),
-  Initializer: { TermsAndConditions: 'terms-and-conditions' },
-  readFromStore: (...args) => mockReadFromStore(...args)
+  Initializers: {},
+  Initializer: { TermsAndConditions: 'terms-and-conditions' }
 }));
 
 jest.mock('../src/hooks', () => ({
@@ -55,10 +53,6 @@ jest.mock('../src/hooks/useThemeStyles', () => ({
 }));
 
 jest.mock('../src/jsonValidation', () => ({ parseIntroSlides: jest.fn() }));
-jest.mock('../src/OnboardingManager', () => ({
-  HAS_TERMS_AND_CONDITIONS_STORE_KEY: 'has-terms',
-  TERMS_AND_CONDITIONS_STORE_KEY: 'terms'
-}));
 jest.mock('../src/queries', () => ({ QUERY_TYPES: {} }));
 jest.mock('../src/AccessibilityProvider', () => {
   const ReactLocal = require('react');
@@ -67,6 +61,7 @@ jest.mock('../src/AccessibilityProvider', () => {
 });
 jest.mock('../src/screens/HtmlScreen', () => ({ HtmlScreen: () => null }));
 
+import { parseIntroSlides } from '../src/jsonValidation/appIntroValidator';
 import { AppIntroScreen } from '../src/screens/AppIntroScreen';
 
 const first = { title: 'Hallo' };
@@ -76,8 +71,8 @@ const last = { title: 'Bereit?' };
 describe('AppIntroScreen', () => {
   let tree;
   const finish = jest.fn();
-  const render = async (data, props = {}) => {
-    mockUseStaticContent.mockReturnValue({ data, loading: false, error: false });
+  const render = async (data, props = {}, response = {}) => {
+    mockUseStaticContent.mockReturnValue({ data, loading: false, error: false, ...response });
     await renderer.act(async () => {
       tree = renderer.create(<AppIntroScreen setOnboardingComplete={finish} {...props} />);
     });
@@ -95,7 +90,6 @@ describe('AppIntroScreen', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    mockReadFromStore.mockResolvedValue(null);
     jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   });
 
@@ -125,7 +119,7 @@ describe('AppIntroScreen', () => {
     expect(index()).toBe(2);
     expect(controls()).toHaveLength(1);
     press(0);
-    expect(finish).toHaveBeenCalledTimes(1);
+    expect(finish).toHaveBeenCalledWith('accepted');
   });
 
   it('keeps skip and the final action behind the same consent check', async () => {
@@ -143,7 +137,7 @@ describe('AppIntroScreen', () => {
     expect(finish).not.toHaveBeenCalled();
     toggle();
     press(1);
-    expect(finish).toHaveBeenCalledTimes(1);
+    expect(finish).toHaveBeenCalledWith('accepted');
   });
 
   it('requires approval on a single terms slide', async () => {
@@ -152,7 +146,7 @@ describe('AppIntroScreen', () => {
     expect(controls()[0].props.disabled).toBe(true);
     toggle();
     press(0);
-    expect(finish).toHaveBeenCalledTimes(1);
+    expect(finish).toHaveBeenCalledWith('accepted');
   });
 
   it('retains slide actions and completion for tenants without a terms slide', async () => {
@@ -161,6 +155,30 @@ describe('AppIntroScreen', () => {
     press(0);
     expect(onLeaveSlide).toHaveBeenCalledWith(true);
     press(0);
-    expect(finish).toHaveBeenCalledTimes(1);
+    expect(finish).toHaveBeenCalledWith('notRequired');
+  });
+
+  it.each([
+    ['network error', [first], {}, { error: true }],
+    ['empty response', [], {}, {}],
+    ['missing policy after revocation', [first], { onlyTermsAndConditions: true }, {}],
+    ['previously required policy', [first], { termsRequired: true }, {}]
+  ])('offers retry without completing on %s', async (_, data, props, response) => {
+    const refetch = jest.fn().mockRejectedValue(new Error('offline'));
+    await render(data, props, { ...response, refetch });
+    expect(controls()[0].props.accessibilityLabel).toBe('Erneut versuchen button');
+    press(0);
+    expect(refetch).toHaveBeenCalledTimes(1);
+    expect(finish).not.toHaveBeenCalled();
+  });
+
+  it('keeps a malformed policy from being silently filtered out', async () => {
+    const parsed = parseIntroSlides([
+      { ...first, image: '', text: 'Welcome' },
+      { title: 'Policy', onLeaveSlide: 'terms-and-conditions' }
+    ]);
+    await render(parsed);
+    expect(controls()[0].props.accessibilityLabel).toBe('Erneut versuchen button');
+    expect(finish).not.toHaveBeenCalled();
   });
 });

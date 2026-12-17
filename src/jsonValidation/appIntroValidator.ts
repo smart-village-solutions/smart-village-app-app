@@ -30,6 +30,16 @@ export const parseIntroSlides = (json: unknown): AppIntroSlide[] => {
     return [];
   }
 
+  // Never turn a malformed required policy into a valid intro without consent.
+  if (
+    json.some(
+      (slide) =>
+        slide?.onLeaveSlide === Initializer.TermsAndConditions && !isValidAppIntroSlideData(slide)
+    )
+  ) {
+    return [];
+  }
+
   return json.filter<AppIntroSlideData>(isValidAppIntroSlideData).map((value) => ({
     ...value,
     onLeaveSlideName: value.onLeaveSlide,

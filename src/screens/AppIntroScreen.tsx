@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useRef, useState } from 'react';
+import React, { useContext, useRef, useState } from 'react';
 import {
   Alert,
   ListRenderItem,
@@ -23,15 +23,11 @@ import {
   Wrapper
 } from '../components';
 import { consts, device, Icon, normalize, texts } from '../config';
-import { addToStore, Initializer, readFromStore } from '../helpers';
+import { Initializer } from '../helpers';
 import { useStaticContent } from '../hooks';
 import { useTheme } from '../hooks/useTheme';
 import { useThemeStyles } from '../hooks/useThemeStyles';
 import { parseIntroSlides } from '../jsonValidation';
-import {
-  HAS_TERMS_AND_CONDITIONS_STORE_KEY,
-  TERMS_AND_CONDITIONS_STORE_KEY
-} from '../OnboardingManager';
 import { QUERY_TYPES } from '../queries';
 import { AppIntroSlide } from '../types';
 import type { ThemeColorPalette } from '../types/Theme';
@@ -173,7 +169,9 @@ const termsAndConditionsAlert = () =>
 type Props = {
   backgroundColor?: string;
   onlyTermsAndConditions?: boolean;
-  setOnboardingComplete: () => void;
+  initialTermsAccepted?: boolean;
+  termsRequired?: boolean;
+  setOnboardingComplete: (result: 'accepted' | 'notRequired') => void;
 };
 
 const renderSlide = ({
@@ -247,19 +245,39 @@ const renderSlide = ({
   );
 };
 
+export const OnboardingRetry = ({ onRetry }: { onRetry: () => void }) => {
+  const styles = useThemeStyles(createStyles);
+
+  return (
+    <SafeAreaViewFlex style={styles.retry}>
+      <Wrapper>
+        <RegularText>{texts.appIntro.error}</RegularText>
+      </Wrapper>
+      <SliderButton
+        label={texts.appIntro.retry}
+        onPress={onRetry}
+        style={[styles.sliderButtonContainer, styles.retryButton]}
+        isLightest
+      />
+    </SafeAreaViewFlex>
+  );
+};
+
 export const AppIntroScreen = ({
   setOnboardingComplete,
   onlyTermsAndConditions,
+  initialTermsAccepted = false,
+  termsRequired = false,
   backgroundColor: backgroundColorProp
 }: Props) => {
   const { colors } = useTheme();
   const styles = useThemeStyles(createStyles);
   const backgroundColor = backgroundColorProp || colors.surface;
   const { isReduceMotionEnabled } = useContext(AccessibilityContext);
-  const [hasAcceptedTerms, setHasAcceptedTerms] = useState(false);
+  const [hasAcceptedTerms, setHasAcceptedTerms] = useState(initialTermsAccepted);
   const sliderRef = useRef<AppIntroSlider<AppIntroSlide>>(null);
 
-  const { data, error, loading } = useStaticContent({
+  const { data, error, loading, refetch } = useStaticContent({
     name: 'appIntroSlides',
     type: 'json',
     parseFromJson: parseIntroSlides,
@@ -287,31 +305,10 @@ export const AppIntroScreen = ({
       styles
     });
 
-  useEffect(() => {
-    const hydrateTermsStatus = async () => {
-      const termsAndConditionsAccepted = await readFromStore(TERMS_AND_CONDITIONS_STORE_KEY);
-      const accepted = termsAndConditionsAccepted === 'accepted';
+  if (loading) return null;
 
-      setHasAcceptedTerms(accepted);
-    };
-
-    hydrateTermsStatus();
-  }, []);
-
-  useEffect(() => {
-    if (error || (!loading && !slides?.length)) {
-      setOnboardingComplete();
-    }
-
-    // if there is a slide for terms and conditions, we need to store this information to know about
-    // it in the settings screen
-    if (slides?.find((slide) => slide.onLeaveSlideName === Initializer.TermsAndConditions)) {
-      addToStore(HAS_TERMS_AND_CONDITIONS_STORE_KEY, true);
-    }
-  }, [error, loading, slides?.length]);
-
-  if (error || loading || !slides?.length) {
-    return null;
+  if (error || !slides?.length || (termsRequired && termsSlideIndex === -1)) {
+    return <OnboardingRetry onRetry={() => refetch().catch(() => undefined)} />;
   }
 
   const finish = () => {
@@ -321,7 +318,7 @@ export const AppIntroScreen = ({
       return;
     }
 
-    setOnboardingComplete();
+    setOnboardingComplete(termsSlideIndex === -1 ? 'notRequired' : 'accepted');
   };
 
   // The slider wraps custom Next/Skip buttons in its own full-width touch targets.
@@ -390,6 +387,15 @@ const ACTIVE_DOT_SIZE = INACTIVE_DOT_SIZE * 2;
 
 const createStyles = (colors: ThemeColorPalette) =>
   ({
+    retry: {
+      justifyContent: 'center',
+      backgroundColor: colors.surface
+    },
+    retryButton: {
+      width: 'auto',
+      height: 'auto',
+      padding: normalize(12)
+    },
     termsSection: {
       position: 'absolute',
       bottom: normalize(180),

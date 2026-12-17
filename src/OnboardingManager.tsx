@@ -5,7 +5,7 @@ import { CustomMatomoProvider } from './CustomMatomoProvider';
 import { Initializer, Initializers } from './helpers/initializationHelper';
 import { addToStore, readFromStore } from './helpers/storageHelper';
 import RootView from './RootView';
-import { AppIntroScreen } from './screens/AppIntroScreen';
+import { AppIntroScreen, OnboardingRetry } from './screens/AppIntroScreen';
 import { SettingsContext } from './SettingsProvider';
 
 export const ONBOARDING_STORE_KEY = 'ONBOARDING_STORE_KEY';
@@ -48,91 +48,97 @@ const useInitializeAfterOnboarding = (onboardingComplete: boolean) => {
       // lock to portrait during onboarding
       ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
     }
-  }, [onboardingComplete]);
+  }, [onboardingComplete, locationServiceActive, matomoActive, pushNotificationsActive]);
+};
+
+type OnboardingState =
+  | 'loading'
+  | 'complete'
+  | 'error'
+  | {
+      onlyTermsAndConditions: boolean;
+      initialTermsAccepted: boolean;
+      termsRequired: boolean;
+    };
+
+const loadOnboarding = async (): Promise<OnboardingState> => {
+  const [onboarding, consent, hasTerms] = await Promise.all([
+    readFromStore(ONBOARDING_STORE_KEY),
+    readFromStore(TERMS_AND_CONDITIONS_STORE_KEY),
+    readFromStore(HAS_TERMS_AND_CONDITIONS_STORE_KEY)
+  ]);
+  const complete = onboarding === 'complete';
+  const accepted = consent === 'accepted';
+  const required = hasTerms === true || consent === 'declined';
+
+  if (complete && (accepted || (hasTerms === false && !required))) return 'complete';
+
+  return {
+    onlyTermsAndConditions: complete && required,
+    initialTermsAccepted: accepted,
+    termsRequired: required
+  };
 };
 
 export const OnboardingManager = ({ children }: { children: React.ReactNode }) => {
-  const [onboardingStatus, setOnboardingStatus] = useState<'loading' | 'complete' | 'incomplete'>(
-    'loading'
-  );
-  const [termsAndConditionsStatus, setTermsAndConditionsStatus] = useState<
-    'unknown' | 'accepted' | 'declined'
-  >('unknown');
-  const {
-    globalSettings: {
-      settings: {
-        // @ts-expect-error settings context is not properly typed
-        onboarding: onboardingActive
-      }
-    }
-  } = useContext(SettingsContext);
-
-  const setOnboardingComplete = () => {
-    setOnboardingStatus('complete');
-    addToStore(ONBOARDING_STORE_KEY, 'complete');
-    setTermsAndConditionsAccepted();
-  };
-
-  const setTermsAndConditionsAccepted = () => {
-    setTermsAndConditionsStatus('accepted');
-    addToStore(TERMS_AND_CONDITIONS_STORE_KEY, 'accepted');
-  };
+  const [state, setState] = useState<OnboardingState>('loading');
+  const [attempt, setAttempt] = useState(0);
+  const { globalSettings } = useContext(SettingsContext);
+  // @ts-expect-error settings context is not properly typed
+  const active = globalSettings.settings.onboarding;
 
   useEffect(() => {
-    const loadAndSetOnboardingStatus = async () => {
-      try {
-        const onboardingComplete = await readFromStore(ONBOARDING_STORE_KEY);
-        const termsAndConditionsAccepted = await readFromStore(TERMS_AND_CONDITIONS_STORE_KEY);
+    if (!active) return;
+    let cancelled = false;
 
-        if (onboardingComplete === 'complete') {
-          setOnboardingStatus('complete');
-        } else {
-          setOnboardingStatus('incomplete');
-        }
-
-        if (termsAndConditionsAccepted === 'accepted') {
-          setTermsAndConditionsStatus('accepted');
-        } else {
-          setTermsAndConditionsStatus('declined');
-        }
-      } catch (e) {
-        setOnboardingStatus('complete');
-        setTermsAndConditionsStatus('accepted');
-
-        console.error(e);
+    loadOnboarding().then(
+      (result) => {
+        if (!cancelled) setState(result);
+      },
+      () => {
+        if (!cancelled) setState('error');
       }
+    );
+
+    return () => {
+      cancelled = true;
     };
+  }, [active, attempt]);
 
-    if (onboardingActive) {
-      loadAndSetOnboardingStatus();
-    } else {
-      setOnboardingStatus('complete');
-      setTermsAndConditionsStatus('accepted');
+  const finish = async (result: 'accepted' | 'notRequired') => {
+    if (typeof state !== 'object' || (state.termsRequired && result !== 'accepted')) return;
+
+    setState('loading');
+    try {
+      // Write completion last so a failed consent write cannot unlock the app.
+      await addToStore(HAS_TERMS_AND_CONDITIONS_STORE_KEY, result === 'accepted');
+      if (result === 'accepted') {
+        await addToStore(TERMS_AND_CONDITIONS_STORE_KEY, 'accepted');
+      }
+      await addToStore(ONBOARDING_STORE_KEY, 'complete');
+      setState('complete');
+    } catch {
+      setState('error');
     }
-  }, []);
+  };
 
-  useInitializeAfterOnboarding(onboardingStatus === 'complete');
+  const ready = !active || state === 'complete';
+  useInitializeAfterOnboarding(ready);
 
   let content: React.ReactNode = null;
-
-  // Keep RootView mounted while onboarding status is loading from AsyncStorage.
-  // Its themed background also remains visible while the main providers initialize.
-  if (
-    onboardingStatus === 'loading' ||
-    (onboardingStatus === 'complete' && termsAndConditionsStatus === 'unknown')
-  ) {
-    content = null;
-  } else if (onboardingStatus === 'incomplete') {
-    content = <AppIntroScreen setOnboardingComplete={setOnboardingComplete} />;
-  } else if (termsAndConditionsStatus === 'declined') {
+  if (ready) {
+    content = <CustomMatomoProvider>{children}</CustomMatomoProvider>;
+  } else if (state === 'error') {
     content = (
-      <AppIntroScreen
-        setOnboardingComplete={setTermsAndConditionsAccepted}
-        onlyTermsAndConditions
+      <OnboardingRetry
+        onRetry={() => {
+          setState('loading');
+          setAttempt((value) => value + 1);
+        }}
       />
     );
-  } else {
-    content = <CustomMatomoProvider>{children}</CustomMatomoProvider>;
+  } else if (typeof state === 'object') {
+    content = <AppIntroScreen {...state} setOnboardingComplete={finish} />;
   }
 
   return <RootView>{content}</RootView>;
