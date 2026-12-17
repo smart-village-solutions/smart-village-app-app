@@ -219,6 +219,7 @@
   },
   "resolutions": {
     "@expo/vector-icons": "15.1.1",
+    "react-native-enriched-html/dompurify": "3.5.1",
     "expo-constants": "58.0.16",
     "react-dom": "19.3.0",
     "react-native-safe-area-context": "5.11.1",
