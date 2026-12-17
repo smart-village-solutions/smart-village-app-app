@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- keep Continue disabled until required privacy consent is checked and ignore taps outside the onboarding buttons
+- ask again for unreadable consent records and allow retry after loading or storage failures
 - include the native iOS alert window sizing fix for dialogs occasionally clipped in the upper-left corner
 - restore accessible waste reminder switches and recovery actions for scheduling and permission errors
 - remove outdated local waste reminders when verifying or replacing the current schedule

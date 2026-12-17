@@ -136,6 +136,21 @@ describe('OnboardingManager', () => {
     expect(mockAddToStore).not.toHaveBeenCalled();
   });
 
+  it('asks again when a stored consent record is malformed', async () => {
+    mockReadFromStore
+      .mockResolvedValueOnce('complete')
+      .mockRejectedValueOnce(new SyntaxError('Malformed JSON'))
+      .mockResolvedValueOnce(true);
+    await render();
+    expect(home()).toHaveLength(0);
+    expect(intro().props.onlyTermsAndConditions).toBe(true);
+    expect(intro().props.initialTermsAccepted).toBe(false);
+    expect(mockAddToStore).not.toHaveBeenCalled();
+    await renderer.act(async () => intro().props.setOnboardingComplete('accepted'));
+    expect(home()).toHaveLength(1);
+    expect(mockAddToStore).toHaveBeenCalledWith(TERMS_AND_CONDITIONS_STORE_KEY, 'accepted');
+  });
+
   it('does not mark onboarding complete if saving consent fails', async () => {
     mockAddToStore.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('unavailable'));
     await render();

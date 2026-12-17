@@ -61,11 +61,21 @@ type OnboardingState =
       termsRequired: boolean;
     };
 
+const readOnboardingValue = async (key: string) => {
+  try {
+    return await readFromStore(key);
+  } catch (error) {
+    // A retry cannot repair malformed JSON. Collect the missing answer again.
+    if (error instanceof SyntaxError) return null;
+    throw error;
+  }
+};
+
 const loadOnboarding = async (): Promise<OnboardingState> => {
   const [onboarding, consent, hasTerms] = await Promise.all([
-    readFromStore(ONBOARDING_STORE_KEY),
-    readFromStore(TERMS_AND_CONDITIONS_STORE_KEY),
-    readFromStore(HAS_TERMS_AND_CONDITIONS_STORE_KEY)
+    readOnboardingValue(ONBOARDING_STORE_KEY),
+    readOnboardingValue(TERMS_AND_CONDITIONS_STORE_KEY),
+    readOnboardingValue(HAS_TERMS_AND_CONDITIONS_STORE_KEY)
   ]);
   const complete = onboarding === 'complete';
   const accepted = consent === 'accepted';
