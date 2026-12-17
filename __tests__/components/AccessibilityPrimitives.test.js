@@ -12,7 +12,7 @@ jest.mock('react-native-elements', () => {
   return { Button, CheckBox, Input };
 });
 
-jest.mock('react-native-enriched', () => {
+jest.mock('react-native-enriched-html', () => {
   const ReactLocal = require('react');
 
   return {

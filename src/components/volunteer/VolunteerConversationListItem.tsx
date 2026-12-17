@@ -1,4 +1,4 @@
-import { StackNavigationProp } from 'expo-router/js-stack';
+import { StackNavigationProp } from '@react-navigation/stack';
 import PropTypes from 'prop-types';
 import React, { memo, NamedExoticComponent, Validator } from 'react';
 import { ListItem } from 'react-native-elements';

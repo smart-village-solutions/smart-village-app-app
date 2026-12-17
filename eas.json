@@ -9,23 +9,35 @@
       "autoIncrement": false,
       "yarn": "1.22.22",
       "channel": "production",
+      "android": {
+        "buildArtifactPaths": ["android/app/build/reports/r8/release.json"]
+      },
       "ios": {
         "image": "latest"
       }
     },
     "preview": {
       "extends": "production",
+      "android": {
+        "buildArtifactPaths": []
+      },
       "channel": "preview",
       "distribution": "internal"
     },
     "development": {
       "extends": "production",
+      "android": {
+        "buildArtifactPaths": []
+      },
       "channel": "development",
       "distribution": "internal",
       "developmentClient": true
     },
     "development-simulator": {
       "extends": "production",
+      "android": {
+        "buildArtifactPaths": []
+      },
       "channel": "development",
       "distribution": "internal",
       "developmentClient": true,
@@ -39,10 +51,7 @@
       "android": {
         "track": "internal"
       },
-      "ios": {
-        "ascAppId": "",
-        "appleTeamId": ""
-      }
+      "ios": {}
     }
   }
 }

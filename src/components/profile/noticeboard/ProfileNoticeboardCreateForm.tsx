@@ -1,4 +1,4 @@
-import { StackNavigationProp } from 'expo-router/js-stack';
+import { StackNavigationProp } from '@react-navigation/stack';
 import _findKey from 'lodash/findKey';
 import moment from 'moment';
 import { extendMoment } from 'moment-range';
@@ -12,7 +12,13 @@ import React, {
 } from 'react';
 import { useMutation, useQuery as useQueryWithApollo } from 'react-apollo';
 import { Controller, FieldErrors, SubmitErrorHandler, useForm } from 'react-hook-form';
-import { Alert, DeviceEventEmitter, Keyboard, LayoutChangeEvent, ScrollView } from 'react-native';
+import {
+  Alert,
+  DeviceEventEmitter,
+  Keyboard,
+  LayoutChangeEvent,
+  type ScrollViewInstance
+} from 'react-native';
 import { useQuery } from 'react-query';
 
 import {
@@ -161,7 +167,7 @@ export const ProfileNoticeboardCreateForm = ({
   navigation: StackNavigationProp<any>;
   queryVariables: { [key: string]: any };
   route: any;
-  scrollViewRef?: MutableRefObject<ScrollView | null>;
+  scrollViewRef?: MutableRefObject<ScrollViewInstance | null>;
 }) => {
   const { colors: colors } = useTheme();
 
@@ -946,11 +952,7 @@ export const ProfileNoticeboardCreateForm = ({
           )}
 
           {carpoolInputConfig?.[selectedCategory]?.includes('departureZip') && (
-            <Wrapper
-              noPaddingTop
-              noPaddingBottom
-              onLayout={registerFieldPosition('departureZip')}
-            >
+            <Wrapper noPaddingTop noPaddingBottom onLayout={registerFieldPosition('departureZip')}>
               <Input
                 name="departureZip"
                 placeholder={`${texts.noticeboard.inputDepartureZip} *`}

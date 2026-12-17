@@ -1,6 +1,6 @@
 import React, { RefObject, useCallback, useRef, useState } from 'react';
 import { useMutation } from 'react-apollo';
-import { Alert, Keyboard, ScrollView, TextInput, View } from 'react-native';
+import { Alert, Keyboard, type ScrollViewInstance, TextInput, View } from 'react-native';
 
 import { device, normalize, texts } from '../config';
 import { momentFormat } from '../helpers';
@@ -17,7 +17,7 @@ type Props = {
   archived?: boolean;
   comments: Survey['comments'];
   isMultilingual?: boolean;
-  scrollViewRef: RefObject<ScrollView>;
+  scrollViewRef: RefObject<ScrollViewInstance | null>;
   surveyId: string;
 };
 

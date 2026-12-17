@@ -20,7 +20,8 @@ const mockWasteStreetData = {
 
 jest.mock('@react-native-community/datetimepicker', () => 'mock-date-time-picker');
 
-jest.mock('expo-router/react-navigation', () => ({
+jest.mock('@react-navigation/native', () => ({
+  useFocusEffect: (callback) => jest.requireActual('react').useEffect(callback, [callback]),
   useNavigation: () => ({
     goBack: jest.fn()
   }),
@@ -31,13 +32,19 @@ jest.mock('expo-router/react-navigation', () => ({
   })
 }));
 
-jest.mock('react-native-collapsible', () => ({ children, collapsed }) => (collapsed ? null : children));
+jest.mock(
+  'react-native-collapsible',
+  () =>
+    ({ children, collapsed }) =>
+      collapsed ? null : children
+);
 
 jest.mock('react-native-elements', () => {
-  const ReactLocal = require('react');
+  const ReactLocal = jest.requireActual('react');
 
   const ListItem = (props) => ReactLocal.createElement('mock-list-item', props, props.children);
-  ListItem.Content = (props) => ReactLocal.createElement('mock-list-item-content', props, props.children);
+  ListItem.Content = (props) =>
+    ReactLocal.createElement('mock-list-item-content', props, props.children);
 
   return {
     Divider: () => null,
@@ -47,16 +54,18 @@ jest.mock('react-native-elements', () => {
 });
 
 jest.mock('../../src/components', () => {
-  const ReactLocal = require('react');
+  const ReactLocal = jest.requireActual('react');
 
   return {
-    BoldText: ({ children, ...props }) => ReactLocal.createElement('mock-bold-text', props, children),
+    BoldText: ({ children, ...props }) =>
+      ReactLocal.createElement('mock-bold-text', props, children),
     Button: ({ title }) => ReactLocal.createElement('mock-button', { title }),
     Dot: ({ color }) => ReactLocal.createElement('mock-dot', { color }),
     LoadingSpinner: () => ReactLocal.createElement('mock-loading-spinner'),
     RegularText: ({ children, ...props }) =>
       ReactLocal.createElement('mock-regular-text', props, children),
     SafeAreaViewFlex: ({ children }) => ReactLocal.createElement('mock-safe-area', {}, children),
+    WasteHeader: () => null,
     Switch: (props) => ReactLocal.createElement('mock-switch', props),
     Wrapper: ({ children }) => ReactLocal.createElement('mock-wrapper', {}, children),
     WrapperHorizontal: ({ children }) =>
@@ -103,6 +112,7 @@ jest.mock('../../src/config', () => ({
       oneDayBefore: '1 Tag vorher',
       sameDay: 'selber Tag',
       save: 'Änderungen speichern',
+      scheduledWasteReminderCount: (count: number) => String(count),
       timeOfDay: 'Uhrzeit'
     }
   }
@@ -115,7 +125,11 @@ jest.mock('../../src/helpers', () => ({
   }
 }));
 
+jest.mock('../../src/NetworkProvider', () => ({}));
+jest.mock('../../src/hooks/waste', () => ({}));
+
 jest.mock('../../src/hooks', () => ({
+  ...jest.requireActual('../../src/hooks/wasteReminderSync'),
   useFilterStreets: () => ({
     filterStreets: jest.fn(() => [])
   }),
@@ -146,6 +160,11 @@ jest.mock('../../src/jsonValidation', () => ({
 }));
 
 jest.mock('../../src/pushNotifications', () => ({
+  ...jest.requireActual('../../src/pushNotifications/WasteReminderConfig'),
+  WASTE_REMINDER_NOTIFICATION_INVENTORY_CHANGED_EVENT: 'wasteReminderNotificationInventoryChanged',
+  getScheduledWasteReminderNotificationCount: jest.fn(async () => 0),
+  readWasteReminderLocalState: jest.fn(async () => undefined),
+  getLocalNotificationPermission: jest.fn(async () => true),
   getInAppPermission: jest.fn(async () => true),
   getReminderSettings: jest.fn(async () => []),
   handleSystemPermissions: jest.fn(async () => true),
@@ -159,7 +178,7 @@ jest.mock('../../src/screens', () => ({
 }));
 
 jest.mock('../../src/SettingsProvider', () => {
-  const ReactLocal = require('react');
+  const ReactLocal = jest.requireActual('react');
 
   return {
     SettingsContext: ReactLocal.createContext({
@@ -195,7 +214,9 @@ describe('WasteCollectionSettingsScreen accessibility', () => {
       .filter((item) => item.findAllByType('mock-switch').length > 0);
 
     expect(switches.map((item) => item.props.accessibilityLabel)).toContain('Altpapier');
-    expect(switches.map((item) => item.props.accessibilityLabel)).toContain('Benachrichtigungen an');
+    expect(switches.map((item) => item.props.accessibilityLabel)).toContain(
+      'Benachrichtigungen an'
+    );
     expect(switchRows.some((item) => item.props.accessibilityLabel)).toBe(false);
     expect(switchRows.every((item) => item.props.accessible === false)).toBe(true);
   });

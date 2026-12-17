@@ -169,12 +169,12 @@ describe('HeaderRight', () => {
     expect(tree.root.findByType('mock-named-icon').props.strokeWidth).toBe(1.75);
   });
 
-  it('uses a thicker stroke for the share icon', () => {
+  it('uses the default stroke for the share icon', () => {
     const tree = renderWithSettings(
       <ShareHeader shareContent={{ message: 'Jetzt teilen' }} style={undefined} />
     );
 
-    expect(tree.root.findByType('mock-share-icon').props.strokeWidth).toBe(1.75);
+    expect(tree.root.findByType('mock-share-icon').props.strokeWidth).toBeUndefined();
   });
 
   it('uses a thicker stroke for the drawer icon', () => {

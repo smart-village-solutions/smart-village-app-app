@@ -1,7 +1,7 @@
 import React from 'react';
 import { FlatList, View } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
-import { NavigationRouteContext } from 'expo-router/react-navigation';
+import { NavigationRouteContext } from '@react-navigation/native';
 
 import { AccessibilityContext } from '../../src/AccessibilityProvider';
 import { getSavedCards } from '../../src/helpers';
@@ -11,7 +11,7 @@ import {
 } from '../../src/ReadAloudAvailabilityProvider';
 import { WalletHomeScreen } from '../../src/screens/Wallet/WalletHomeScreen';
 
-jest.mock('expo-router/react-navigation', () => {
+jest.mock('@react-navigation/native', () => {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const ReactLocal = require('react');
   return {

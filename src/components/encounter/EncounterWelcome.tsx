@@ -1,4 +1,4 @@
-import { NavigationProp } from 'expo-router/react-navigation';
+import { NavigationProp } from '@react-navigation/native';
 import React, { useCallback } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 

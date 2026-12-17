@@ -10,7 +10,9 @@ const renderToJSON = (element) => {
     component = renderer.create(element);
   });
 
-  return component.toJSON();
+  const tree = component.toJSON();
+  act(() => component.unmount());
+  return tree;
 };
 
 describe('HtmlScreen', () => {

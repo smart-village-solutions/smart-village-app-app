@@ -1,4 +1,4 @@
-import { RouteProp } from 'expo-router/react-navigation';
+import { RouteProp } from '@react-navigation/native';
 import React, { useState } from 'react';
 import { ScrollView } from 'react-native';
 

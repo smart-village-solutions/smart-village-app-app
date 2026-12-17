@@ -8,6 +8,7 @@ import { SettingsContext, initialContext } from '../src/SettingsProvider';
 const mockApolloUseQuery = jest.fn();
 const mockReactQueryUseQuery = jest.fn();
 const mockSetConfigurations = jest.fn();
+const mockFetchSueConfiguration = jest.fn();
 const mockUseHomeRefresh = jest.fn();
 const mockUseStaticContent = jest.fn();
 
@@ -42,7 +43,8 @@ jest.mock('../src/queries', () => ({
       CONFIGURATIONS: 'sue-configurations'
     }
   },
-  getQuery: jest.fn(() => jest.fn())
+  getQuery: (query: string) =>
+    query === 'sue-configurations' ? mockFetchSueConfiguration : jest.fn()
 }));
 
 const renderProvider = (
@@ -90,6 +92,24 @@ describe('ConfigurationsProvider', () => {
     mockUseHomeRefresh.mockImplementation(() => undefined);
     mockReactQueryUseQuery.mockReturnValue({ data: undefined, refetch: jest.fn() });
     mockUseStaticContent.mockReturnValue({ data: undefined, refetch: jest.fn() });
+  });
+
+  it('uses tenant settings before the first configuration cache write', () => {
+    const apiConfig = { apiKey: 'fixture', serverUrl: 'https://example.com' };
+    mockReactQueryUseQuery.mockImplementationOnce((_, query, { enabled }) => {
+      expect(enabled).toBe(true);
+      expect(mockSetConfigurations).not.toHaveBeenCalled();
+      query();
+      return {};
+    });
+
+    renderProvider({ apiConfig });
+    expect(mockFetchSueConfiguration).toHaveBeenCalledWith(apiConfig);
+  });
+
+  it('skips the SUE request when only display settings are configured', () => {
+    renderProvider({ showInternalPendingStatus: false });
+    expect(mockReactQueryUseQuery.mock.calls[0][2].enabled).toBe(false);
   });
 
   it('converts configured design-system colors while grayscale mode is enabled', () => {

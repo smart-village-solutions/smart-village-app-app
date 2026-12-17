@@ -1,4 +1,4 @@
-import { HeaderBackButtonProps } from 'expo-router/react-navigation';
+import { HeaderBackButtonProps } from '@react-navigation/elements';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 

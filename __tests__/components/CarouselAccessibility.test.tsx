@@ -3,7 +3,7 @@ import React from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import renderer from 'react-test-renderer';
 
-jest.mock('expo-router/react-navigation', () => ({
+jest.mock('@react-navigation/native', () => ({
   useIsFocused: () => true
 }));
 
@@ -14,14 +14,16 @@ jest.mock('react-apollo', () => ({
 jest.mock('react-native-reanimated-carousel', () => {
   const ReactLocal = require('react');
 
-  return ReactLocal.forwardRef((props, ref) => {
-    ReactLocal.useImperativeHandle(ref, () => ({
-      next: mockNext,
-      prev: mockPrev
-    }));
+  return {
+    Carousel: ReactLocal.forwardRef((props, ref) => {
+      ReactLocal.useImperativeHandle(ref, () => ({
+        next: mockNext,
+        prev: mockPrev
+      }));
 
-    return ReactLocal.createElement('mock-carousel', props, props.children);
-  });
+      return ReactLocal.createElement('mock-carousel', props, props.children);
+    })
+  };
 });
 
 const mockNext = jest.fn();
@@ -218,10 +220,15 @@ describe('Carousel accessibility', () => {
     const settings = { sliderSettings: { showNavigationButtons: true, showPagination: true } };
     const tree = renderWithAct(wrapWithContexts(carousel, settings));
 
-    expect(tree.root.findByType('mock-carousel').props.withAnimation.config.duration).toBe(850);
+    expect(tree.root.findByType('mock-carousel').props).toMatchObject({
+      animation: { duration: 850, type: 'timing' },
+      autoplay: true,
+      autoplayInterval: 4000,
+      itemSize: 320
+    });
     renderer.act(() => tree.update(wrapWithContexts(carousel, settings, true)));
-    expect(tree.root.findByType('mock-carousel').props.withAnimation.config.duration).toBe(0);
-    expect(tree.root.findByType('mock-carousel').props.autoPlay).toBe(false);
+    expect(tree.root.findByType('mock-carousel').props.animation.duration).toBe(0);
+    expect(tree.root.findByType('mock-carousel').props.autoplay).toBe(false);
     expect(tree.root.findAllByProps({ accessibilityLabel: 'Bild 1 von 2' }).length).toBeGreaterThan(
       0
     );

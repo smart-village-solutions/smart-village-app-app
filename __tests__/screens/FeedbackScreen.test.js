@@ -59,7 +59,7 @@ jest.mock('../../src/pushNotifications/TokenHandling', () => ({
   getPushTokenFromStorage: jest.fn()
 }));
 
-jest.mock('expo-router/react-navigation', () => ({
+jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({ goBack: mockGoBack, navigate: jest.fn() })
 }));
 

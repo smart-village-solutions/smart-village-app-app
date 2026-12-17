@@ -1,4 +1,4 @@
-import { useNavigation } from 'expo-router/react-navigation';
+import { useNavigation } from '@react-navigation/native';
 import React, { useContext, useEffect, useMemo, useState } from 'react';
 
 import { ConfigurationsContext } from '../ConfigurationsProvider';

@@ -1,7 +1,7 @@
-import { StackScreenProps } from 'expo-router/js-stack';
+import { StackScreenProps } from '@react-navigation/stack';
 import PropTypes from 'prop-types';
 import React, { useRef } from 'react';
-import { ScrollView } from 'react-native';
+import { ScrollView, type ScrollViewInstance } from 'react-native';
 
 import {
   DefaultKeyboardAvoidingView,
@@ -14,7 +14,7 @@ import {
 import { QUERY_TYPES } from '../../queries';
 
 export const VolunteerFormScreen = ({ navigation, route }: StackScreenProps<any>) => {
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<ScrollViewInstance>(null);
   const query = route.params?.query ?? '';
   const selectedUserIds = route.params?.selectedUserIds || [];
   const groupId = route.params?.groupId;

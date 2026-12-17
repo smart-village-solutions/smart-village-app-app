@@ -1,10 +1,10 @@
-import { useIsFocused } from 'expo-router/react-navigation';
+import { useIsFocused } from '@react-navigation/native';
 import PropTypes from 'prop-types';
 import React, { useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { Query } from 'react-apollo';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Easing } from 'react-native-reanimated';
-import Carousel from 'react-native-reanimated-carousel';
+import { Carousel } from 'react-native-reanimated-carousel';
 
 import { consts, Icon, normalize, texts } from '../config';
 import { graphqlFetchPolicy, imageHeight, imageWidth, isActive, shareMessage } from '../helpers';
@@ -89,13 +89,11 @@ export const ImagesCarousel = ({
     () => StyleSheet.flatten([styles.imageContainer, { marginLeft: centerOffset }]),
     [centerOffset, styles.imageContainer]
   );
-  const withAnimation = useMemo(
+  const animation = useMemo(
     () => ({
       type: 'timing',
-      config: {
-        duration: isReduceMotionEnabled ? 0 : 850,
-        easing: Easing.inOut(Easing.cubic)
-      }
+      duration: isReduceMotionEnabled ? 0 : 850,
+      easing: Easing.inOut(Easing.cubic)
     }),
     [isReduceMotionEnabled]
   );
@@ -204,18 +202,18 @@ export const ImagesCarousel = ({
     >
       <Carousel
         ref={carouselRef}
-        autoPlay={isFocused && !isPaused && !isReduceMotionEnabled}
-        autoPlayInterval={autoplayInterval || sliderSettings.autoplayInterval || 4000}
+        autoplay={isFocused && !isPaused && !isReduceMotionEnabled}
+        autoplayInterval={autoplayInterval || sliderSettings.autoplayInterval || 4000}
         data={carouselData}
         defaultIndex={0}
-        itemWidth={itemWidth}
+        itemSize={itemWidth}
         loop
         onSnapToItem={setCarouselImageIndex}
         renderItem={({ item }) =>
           renderItem({ item, refreshInterval: sliderSettings.refreshInterval })
         }
         style={[styles.carousel, { height: itemHeight, width: dimensions.width }]}
-        withAnimation={withAnimation}
+        animation={animation}
       />
 
       {shouldShowPagination && (

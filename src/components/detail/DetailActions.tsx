@@ -1,4 +1,4 @@
-import { RouteProp } from 'expo-router/react-navigation';
+import { RouteProp } from '@react-navigation/native';
 import React, { type ReactNode, useContext, useMemo } from 'react';
 import { ShareContent, ViewStyle } from 'react-native';
 import { Divider } from 'react-native-elements';

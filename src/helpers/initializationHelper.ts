@@ -1,10 +1,8 @@
 import * as Location from 'expo-location';
 
-import { TERMS_AND_CONDITIONS_STORE_KEY } from '../OnboardingManager';
 import { handleSystemPermissions } from '../pushNotifications/PermissionHandling';
 
 import { showMatomoAlert } from './matomoHelper';
-import { addToStore } from './storageHelper';
 
 export enum Initializer {
   LocationService = 'locationService',
@@ -25,6 +23,6 @@ export const Initializers = {
   [Initializer.LocationService]: initializeLocationServices,
   [Initializer.MatomoTracking]: showMatomoAlert,
   [Initializer.PushNotifications]: handleSystemPermissions,
-  [Initializer.TermsAndConditions]: async () =>
-    await addToStore(TERMS_AND_CONDITIONS_STORE_KEY, 'accepted')
+  // Only the onboarding manager records consent after the user finishes.
+  [Initializer.TermsAndConditions]: undefined
 };

@@ -1,5 +1,5 @@
 /* eslint-disable react/prop-types */
-import { StackScreenProps } from 'expo-router/js-stack';
+import { StackScreenProps } from '@react-navigation/stack';
 import * as Location from 'expo-location';
 import React, { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { DeviceEventEmitter, StyleSheet, View } from 'react-native';

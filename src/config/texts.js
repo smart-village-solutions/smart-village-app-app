@@ -102,6 +102,8 @@ export const texts = {
     title: 'Barrierefreiheit'
   },
   appIntro: {
+    error: 'Die App-Einführung konnte nicht abgeschlossen werden. Bitte versuchen Sie es erneut.',
+    retry: 'Erneut versuchen',
     continue: 'Weiter',
     skip: 'Überspringen'
   },

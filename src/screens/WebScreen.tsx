@@ -1,4 +1,4 @@
-import { useNavigation } from 'expo-router/react-navigation';
+import { useNavigation } from '@react-navigation/native';
 import { openBrowserAsync, WebBrowserPresentationStyle } from 'expo-web-browser';
 import { noop } from 'lodash';
 import React, { useContext, useEffect } from 'react';

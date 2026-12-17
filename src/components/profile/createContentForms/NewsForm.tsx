@@ -1,9 +1,14 @@
-import { useNavigation } from 'expo-router/react-navigation';
+import { useNavigation } from '@react-navigation/native';
 import moment from 'moment';
 import React, { MutableRefObject, useCallback, useContext, useRef, useState } from 'react';
 import { useMutation, useQuery } from 'react-apollo';
 import { Controller, FieldErrors, SubmitErrorHandler, useForm } from 'react-hook-form';
-import { Alert, DeviceEventEmitter, LayoutChangeEvent, ScrollView } from 'react-native';
+import {
+  Alert,
+  DeviceEventEmitter,
+  LayoutChangeEvent,
+  type ScrollViewInstance
+} from 'react-native';
 import { Divider } from 'react-native-elements';
 
 import { ProfileContext } from '../../../ProfileProvider';
@@ -44,7 +49,7 @@ type NewsFormProps = {
   defaultCategories?: string[];
   initialData?: any;
   mode?: 'create' | 'edit';
-  scrollViewRef?: MutableRefObject<ScrollView | null>;
+  scrollViewRef?: MutableRefObject<ScrollViewInstance | null>;
 };
 
 const orderedFieldNames: Array<keyof NewsFormValues> = [

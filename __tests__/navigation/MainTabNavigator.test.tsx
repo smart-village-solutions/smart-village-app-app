@@ -8,7 +8,7 @@ const mockUseStaticContent = jest.fn();
 const mockDefaultTabs = [{ stackConfig: { initialRouteName: 'Home' } }];
 const mockColors = {};
 
-jest.mock('expo-router/js-tabs', () => ({
+jest.mock('@react-navigation/bottom-tabs', () => ({
   createBottomTabNavigator: () => ({ Navigator: () => null, Screen: () => null })
 }));
 jest.mock('../../src/components', () => ({ LoadingSpinner: () => null }));

@@ -1,5 +1,5 @@
-import { useFocusEffect } from 'expo-router/react-navigation';
-import { StackNavigationProp } from 'expo-router/js-stack';
+import { useFocusEffect } from '@react-navigation/native';
+import { StackNavigationProp } from '@react-navigation/stack';
 import _sortBy from 'lodash/sortBy';
 import moment from 'moment';
 import 'moment/locale/de';

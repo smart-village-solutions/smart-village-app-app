@@ -1,5 +1,5 @@
 import Constants from 'expo-constants';
-import { Platform, PlatformIOSStatic } from 'react-native';
+import { Platform } from 'react-native';
 
 import { device } from '../config';
 
@@ -16,7 +16,7 @@ import { device } from '../config';
 export const getHeaderHeight = (orientation: 'portrait' | 'landscape') =>
   Platform.select({
     android: 56,
-    ios: orientation === 'landscape' ? (!(Platform as PlatformIOSStatic).isPad ? 32 : 66) : 44,
+    ios: orientation === 'landscape' ? (Platform.OS === 'ios' && Platform.isPad ? 66 : 32) : 44,
     default: 56
   }) ?? 56;
 

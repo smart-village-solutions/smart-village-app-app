@@ -8,7 +8,7 @@ import { useTheme } from '../hooks/useTheme';
 const BLACK = '#000000';
 const WHITE = '#FFFFFF';
 
-export type AppStatusBarProps = Omit<StatusBarProps, 'backgroundColor'> & {
+export type AppStatusBarProps = StatusBarProps & {
   /** The color rendered behind the status bar. It is also used to calculate icon contrast. */
   backgroundColor?: string;
 };
@@ -35,7 +35,6 @@ export const AppStatusBar = ({
   animated = true,
   backgroundColor: backgroundColorProp,
   barStyle,
-  translucent = true,
   ...props
 }: AppStatusBarProps) => {
   const { colors, isDark } = useTheme();
@@ -43,13 +42,5 @@ export const AppStatusBar = ({
   const fallbackStyle = isDark ? 'light-content' : 'dark-content';
   const resolvedBarStyle = barStyle || resolveStatusBarStyle(backgroundColor, fallbackStyle);
 
-  return (
-    <StatusBar
-      {...props}
-      animated={animated}
-      backgroundColor={translucent ? 'transparent' : backgroundColor}
-      barStyle={resolvedBarStyle}
-      translucent={translucent}
-    />
-  );
+  return <StatusBar {...props} animated={animated} barStyle={resolvedBarStyle} />;
 };

@@ -1,4 +1,4 @@
-import { useNavigation, useRoute } from 'expo-router/react-navigation';
+import { useNavigation, useRoute } from '@react-navigation/native';
 import React, { useContext, useEffect, useState } from 'react';
 import { StyleSheet } from 'react-native';
 

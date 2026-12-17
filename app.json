@@ -8,7 +8,7 @@
     "platforms": ["ios", "android"],
     "version": "5.0.0",
     "runtimeVersion": {
-      "policy": "appVersion"
+      "policy": "fingerprint"
     },
     "extra": {
       "eas": {
@@ -107,6 +107,7 @@
         "expo-build-properties",
         {
           "android": {
+            "enableMinifyInReleaseBuilds": true,
             "usesCleartextTraffic": true
           }
         }
@@ -128,7 +129,6 @@
           }
         }
       ],
-      "expo-router",
       "expo-status-bar",
       [
         "expo-notifications",
@@ -152,7 +152,8 @@
       "expo-video",
       "expo-web-browser",
       "./config-plugins/withAndroidMailQueriesAndWhatsappPackage",
-      "./config-plugins/withAndroidOptionalPortrait"
+      "./config-plugins/withAndroidOptionalPortrait",
+      "./config-plugins/withAndroidR8Check"
     ]
   }
 }

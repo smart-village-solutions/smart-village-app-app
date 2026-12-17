@@ -9,7 +9,7 @@ const mockOpeningTimesCard = jest.fn(() => null);
 const mockOpenWebScreen = jest.fn();
 const mockNavigate = jest.fn();
 
-jest.mock('expo-router/react-navigation', () => ({
+jest.mock('@react-navigation/native', () => ({
   useNavigation: jest.fn(() => ({ navigate: mockNavigate }))
 }));
 

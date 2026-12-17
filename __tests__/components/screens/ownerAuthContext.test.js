@@ -27,7 +27,7 @@ jest.mock('react-apollo', () => ({
   useQuery: (...args) => mockUseQuery(...args)
 }));
 
-jest.mock('expo-router/react-navigation', () => ({
+jest.mock('@react-navigation/native', () => ({
   useFocusEffect: (...args) => mockUseFocusEffect(...args)
 }));
 

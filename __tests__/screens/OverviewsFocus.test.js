@@ -17,8 +17,8 @@ afterEach(async () => {
   await act(async () => mockTrees.splice(0).forEach((tree) => tree.unmount()));
 });
 
-jest.mock('expo-router/react-navigation', () => ({
-  ...jest.requireActual('expo-router/react-navigation'),
+jest.mock('@react-navigation/native', () => ({
+  ...jest.requireActual('@react-navigation/native'),
   useFocusEffect: (callback) => {
     mockFocus = callback;
   }

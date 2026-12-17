@@ -65,6 +65,44 @@ class AppTemplateTest < Minitest::Test
     assert_equal "#abcdef", config.fetch("android").fetch("adaptiveIcon").fetch("backgroundColor")
   end
 
+  def test_shared_and_tenant_builds_use_native_runtime_fingerprints
+    shared = JSON.parse(File.read(File.expand_path("../app.json", __dir__))).fetch("expo")
+    [shared, render].each do |config|
+      assert_equal "fingerprint", config.fetch("runtimeVersion").fetch("policy")
+      plugins = config.fetch("plugins").map { |plugin| plugin.is_a?(Array) ? plugin.first : plugin }
+      refute_includes plugins, "expo-router"
+    end
+  end
+
+  def test_shared_and_tenant_releases_enable_r8
+    shared = JSON.parse(File.read(File.expand_path("../app.json", __dir__))).fetch("expo")
+    [shared, render].each do |config|
+      plugins = config.fetch("plugins")
+      assert_equal 1, plugins.count("./config-plugins/withAndroidR8Check")
+      properties = plugins.find { |plugin| plugin.is_a?(Array) && plugin.first == "expo-build-properties" }
+      assert_equal true, properties.fetch(1).fetch("android").fetch("enableMinifyInReleaseBuilds")
+    end
+  end
+
+  def test_eas_profiles_and_optional_submission_ids
+    shared = JSON.parse(File.read(File.expand_path("../eas.json", __dir__)))
+    template = ERB.new(File.read(File.expand_path("../eas.json.erb.tmpl", __dir__)))
+    assert_equal ["android/app/build/reports/r8/release.json"],
+                 shared.dig("build", "production", "android", "buildArtifactPaths")
+    %w[development development-simulator preview].each do |name|
+      assert_equal [], shared.dig("build", name, "android", "buildArtifactPaths")
+    end
+    [nil, "123456789"].product(["", "TESTTEAM"]).each do |app_id, team_id|
+      @asc_app_id, @apple_team_id = app_id, team_id
+      tenant = JSON.parse(template.result(binding))
+      assert_equal shared.fetch("build"), tenant.fetch("build")
+      expected = {}
+      expected["ascAppId"] = app_id if app_id
+      expected["appleTeamId"] = team_id unless team_id.empty?
+      assert_equal expected, tenant.dig("submit", "production", "ios")
+    end
+  end
+
   def test_native_template_alignment
     config = render
     plugins = config.fetch("plugins").map { |plugin| plugin.is_a?(Array) ? plugin.first : plugin }

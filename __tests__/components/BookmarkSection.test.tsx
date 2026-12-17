@@ -11,7 +11,7 @@ const capturedQueryVariables: Record<string, Record<string, unknown>> = {};
 let mockQueryErrors: Record<string, boolean> = {};
 let mockDataListProps: Record<string, unknown>;
 
-jest.mock('expo-router/react-navigation', () => ({
+jest.mock('@react-navigation/native', () => ({
   useFocusEffect: jest.fn()
 }));
 jest.mock('react-query', () => ({

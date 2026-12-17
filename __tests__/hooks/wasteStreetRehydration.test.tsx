@@ -5,7 +5,7 @@ import { useWasteStreetRehydration } from '../../src/hooks/wasteStreetRehydratio
 
 let mockFocusCallback: (() => void) | undefined;
 
-jest.mock('expo-router/react-navigation', () => ({
+jest.mock('@react-navigation/native', () => ({
   useFocusEffect: (callback: () => void) => {
     if (!mockFocusCallback) mockFocusCallback = callback;
   }

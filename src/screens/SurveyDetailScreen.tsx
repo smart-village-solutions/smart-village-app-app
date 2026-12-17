@@ -1,7 +1,7 @@
-import { RouteProp } from 'expo-router/react-navigation';
+import { RouteProp } from '@react-navigation/native';
 import React, { useRef } from 'react';
 import { useQuery } from 'react-apollo';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, type ScrollViewInstance, StyleSheet, View } from 'react-native';
 
 import {
   BoldText,
@@ -68,7 +68,7 @@ const useSurvey = (id?: string) => {
 
 // eslint-disable-next-line complexity
 export const SurveyDetailScreen = ({ route }: Props) => {
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<ScrollViewInstance>(null);
   const archived = route.params?.archived;
   const surveyId = route.params?.id;
   const { refetch, survey } = useSurvey(surveyId);

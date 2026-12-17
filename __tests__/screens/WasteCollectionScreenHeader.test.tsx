@@ -21,7 +21,7 @@ jest.mock('react-native-gesture-handler', () => ({
   ScrollView: jest.requireActual('react-native').ScrollView
 }));
 
-jest.mock('expo-router/react-navigation', () => ({
+jest.mock('@react-navigation/native', () => ({
   useFocusEffect: jest.fn()
 }));
 

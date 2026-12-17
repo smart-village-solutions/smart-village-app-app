@@ -1,9 +1,9 @@
-import { useIsFocused } from 'expo-router/react-navigation';
+import { useIsFocused } from '@react-navigation/native';
 import _filter from 'lodash/filter';
 import React, { useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { TouchableOpacity, View } from 'react-native';
 import { Easing } from 'react-native-reanimated';
-import Carousel, { ICarouselInstance } from 'react-native-reanimated-carousel';
+import { Carousel, type CarouselRef } from 'react-native-reanimated-carousel';
 
 import { consts, Icon, normalize, texts } from '../config';
 import { imageHeight, imageWidth } from '../helpers';
@@ -81,7 +81,7 @@ export const MediaCarousel = ({ autoplayInterval, mediaContents }: MediaCarousel
   };
 
   const [isPaused, setIsPaused] = useState(false);
-  const carouselRef = useRef<ICarouselInstance>(null);
+  const carouselRef = useRef<CarouselRef>(null);
 
   const isFocused = useIsFocused();
   const filteredContents = _filter(
@@ -103,15 +103,13 @@ export const MediaCarousel = ({ autoplayInterval, mediaContents }: MediaCarousel
     }),
     [centerOffset]
   );
-  const withAnimation = useMemo(
+  const animation = useMemo(
     () => ({
       type: 'timing' as const,
-      config: {
-        duration: 850,
-        easing: Easing.inOut(Easing.cubic)
-      }
+      duration: isReduceMotionEnabled ? 0 : 850,
+      easing: Easing.inOut(Easing.cubic)
     }),
-    []
+    [isReduceMotionEnabled]
   );
 
   const renderItem = useCallback(
@@ -139,16 +137,15 @@ export const MediaCarousel = ({ autoplayInterval, mediaContents }: MediaCarousel
     <View>
       <Carousel
         ref={carouselRef}
-        autoPlay={isFocused && !isPaused && !isReduceMotionEnabled}
-        autoPlayInterval={autoplayInterval || (sliderSettings.autoplayInterval as number) || 4000}
+        autoplay={isFocused && !isPaused && !isReduceMotionEnabled}
+        autoplayInterval={autoplayInterval || (sliderSettings.autoplayInterval as number) || 4000}
         data={filteredContents}
         defaultIndex={0}
-        itemWidth={itemWidth}
+        itemSize={itemWidth}
         loop
         renderItem={renderItem}
         style={[styles.center, { height: itemHeight, width: dimensions.width }]}
-        vertical={false}
-        withAnimation={withAnimation}
+        animation={animation}
       />
 
       {showSliderPauseButton &&

@@ -88,8 +88,9 @@ export const ConfigurationsProvider = ({ children }: { children?: ReactNode }) =
 
   const { data: sueConfigData, refetch: refetchSueConfig } = useQuery(
     [QUERY_TYPES.SUE.CONFIGURATIONS],
-    () => getQuery(QUERY_TYPES.SUE.CONFIGURATIONS)(),
-    { enabled: hasSueSettings, retry: false }
+    // The first query can run before the effect below persists the tenant configuration.
+    () => getQuery(QUERY_TYPES.SUE.CONFIGURATIONS)(sue.apiConfig),
+    { enabled: hasCompleteSueApiConfiguration, retry: false }
   );
 
   const { data: sueProgress, refetch: refetchSueProgress } = useStaticContent({

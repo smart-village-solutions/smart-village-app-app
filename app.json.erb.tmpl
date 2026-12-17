@@ -11,7 +11,7 @@ end %>
     "platforms": ["ios", "android"],
     "version": "<%= @mobile_app_version_number %>",
     "runtimeVersion": {
-      "policy": "appVersion"
+      "policy": "fingerprint"
     },
     "extra": {
       "eas": {
@@ -111,6 +111,7 @@ end %>
         "expo-build-properties",
         {
           "android": {
+            "enableMinifyInReleaseBuilds": true,
             "usesCleartextTraffic": true
           }
         }
@@ -132,7 +133,6 @@ end %>
           }
         }
       ],
-      "expo-router",
       "expo-status-bar",
       [
         "expo-notifications",
@@ -156,7 +156,8 @@ end %>
       "expo-video",
       "expo-web-browser",
       "./config-plugins/withAndroidMailQueriesAndWhatsappPackage",
-      "./config-plugins/withAndroidOptionalPortrait"
+      "./config-plugins/withAndroidOptionalPortrait",
+      "./config-plugins/withAndroidR8Check"
     ]
   }
 }

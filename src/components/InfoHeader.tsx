@@ -1,4 +1,4 @@
-import { RouteProp } from 'expo-router/react-navigation';
+import { RouteProp } from '@react-navigation/native';
 import React, { useMemo, useState } from 'react';
 import { ScrollView, TouchableOpacity, View, ViewStyle } from 'react-native';
 import { Overlay } from 'react-native-elements';

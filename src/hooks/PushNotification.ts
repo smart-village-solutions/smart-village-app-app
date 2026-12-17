@@ -124,6 +124,9 @@ export const usePushNotifications = (
           console.warn('An error occurred while refreshing the push notification token.');
         });
       });
+    } else {
+      // SDK 58 presents foreground notifications by default, even without an app handler.
+      Notifications.setNotificationHandler(null);
     }
 
     // This listener is fired whenever a user taps on or interacts with a notification

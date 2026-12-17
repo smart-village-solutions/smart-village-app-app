@@ -1,4 +1,4 @@
-import { StackScreenProps } from 'expo-router/js-stack';
+import { StackScreenProps } from '@react-navigation/stack';
 import React, { useCallback, useMemo, useState } from 'react';
 import { DeviceEventEmitter, FlatList, RefreshControl, View } from 'react-native';
 import { useQuery } from 'react-query';

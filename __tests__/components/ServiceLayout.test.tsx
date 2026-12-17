@@ -4,7 +4,7 @@ import React from 'react';
 const mockTileMount = jest.fn();
 let mockTilesLoading = false;
 
-jest.mock('expo-router/react-navigation', () => ({
+jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({}),
   useRoute: () => ({ name: 'Services' })
 }));

@@ -1,4 +1,4 @@
-import { useFocusEffect } from 'expo-router/react-navigation';
+import { useFocusEffect } from '@react-navigation/native';
 import { useCallback, useEffect, useState } from 'react';
 
 import type { Positions } from '../components/screens/DraggableItem';

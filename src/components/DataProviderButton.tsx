@@ -1,5 +1,5 @@
-import { useNavigation } from 'expo-router/react-navigation';
-import { StackNavigationProp } from 'expo-router/js-stack';
+import { useNavigation } from '@react-navigation/native';
+import { StackNavigationProp } from '@react-navigation/stack';
 import React, { useCallback } from 'react';
 
 import { texts } from '../config';

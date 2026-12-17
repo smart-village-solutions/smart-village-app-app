@@ -1,12 +1,5 @@
 import React, { ReactNode, useCallback, useContext, useLayoutEffect, useState } from 'react';
-import {
-  NativeSyntheticEvent,
-  StyleProp,
-  StyleSheet,
-  TextLayoutEventData,
-  TextStyle,
-  View
-} from 'react-native';
+import { StyleProp, StyleSheet, TextLayoutEvent, TextStyle, View } from 'react-native';
 
 import { normalize } from '../../config';
 import { RegularText } from '../Text';
@@ -42,7 +35,7 @@ export const WidgetContent = ({ label, labelStyle, visual }: Props) => {
     if (!label.trim()) onLabelWidth?.(1 + 2 * normalize(4));
   }, [label, onLabelWidth]);
   const measureLabel = useCallback(
-    ({ nativeEvent }: NativeSyntheticEvent<TextLayoutEventData>) => {
+    ({ nativeEvent }: TextLayoutEvent) => {
       const wordWidth = Math.max(0, ...nativeEvent.lines.map((line) => line.width));
       if (Number.isFinite(wordWidth) && wordWidth > 0) {
         const measuredWidth = Math.ceil(wordWidth) + 1;

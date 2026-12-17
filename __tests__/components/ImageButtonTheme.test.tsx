@@ -1,7 +1,7 @@
 import React from 'react';
 import renderer from 'react-test-renderer';
 
-jest.mock('expo-router/react-navigation', () => ({
+jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({ navigate: jest.fn() })
 }));
 
@@ -18,8 +18,15 @@ jest.mock('../../src/config', () => {
   };
 });
 
+jest.mock('../../src/ConfigurationsProvider', () => ({
+  ConfigurationsContext: jest.requireActual('react').createContext({})
+}));
+
 jest.mock('../../src/helpers', () => ({
-  navigateToRoute: jest.fn()
+  navigateToRoute: jest.fn(),
+  resolveThemeOverrides: jest.requireActual('../../src/helpers/appDesignSystemHelper')
+    .resolveThemeOverrides,
+  shouldShowInternalSuePendingStatus: jest.fn()
 }));
 
 jest.mock('../../src/queries', () => ({

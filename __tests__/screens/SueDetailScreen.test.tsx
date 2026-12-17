@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from 'react-query';
 import { getQuery } from '../../src/queries';
 import { SueDetailScreen } from '../../src/screens/SUE/SueDetailScreen';
 
-jest.mock('expo-router/js-tabs', () => ({ useBottomTabBarHeight: () => 0 }));
+jest.mock('@react-navigation/bottom-tabs', () => ({ useBottomTabBarHeight: () => 0 }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0 })
 }));

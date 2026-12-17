@@ -9,23 +9,35 @@
       "autoIncrement": false,
       "yarn": "1.22.22",
       "channel": "production",
+      "android": {
+        "buildArtifactPaths": ["android/app/build/reports/r8/release.json"]
+      },
       "ios": {
         "image": "latest"
       }
     },
     "preview": {
       "extends": "production",
+      "android": {
+        "buildArtifactPaths": []
+      },
       "channel": "preview",
       "distribution": "internal"
     },
     "development": {
       "extends": "production",
+      "android": {
+        "buildArtifactPaths": []
+      },
       "channel": "development",
       "distribution": "internal",
       "developmentClient": true
     },
     "development-simulator": {
       "extends": "production",
+      "android": {
+        "buildArtifactPaths": []
+      },
       "channel": "development",
       "distribution": "internal",
       "developmentClient": true,
@@ -39,14 +51,10 @@
       "android": {
         "track": "internal"
       },
-      "ios": {
-        <% if @asc_app_id.present? %>
-          "ascAppId": "<%= @asc_app_id %>",
-        <% end %>
-        <% if @apple_team_id.present? %>
-          "appleTeamId": "<%= @apple_team_id %>"
-        <% end %>
-      }
+      "ios": <%= {
+        "ascAppId" => @asc_app_id.to_s,
+        "appleTeamId" => @apple_team_id.to_s
+      }.reject { |_, value| value.strip.empty? }.to_json %>
     }
   }
 }

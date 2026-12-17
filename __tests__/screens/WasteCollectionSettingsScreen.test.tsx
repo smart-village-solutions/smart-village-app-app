@@ -1,6 +1,6 @@
 /* eslint-disable react/prop-types */
 import React, { useEffect as mockUseEffect } from 'react';
-import { DeviceEventEmitter, Linking } from 'react-native';
+import { DeviceEventEmitter, Linking, TouchableOpacity } from 'react-native';
 import Collapsible from 'react-native-collapsible';
 import { Tooltip } from 'react-native-elements';
 import renderer, { act } from 'react-test-renderer';
@@ -55,7 +55,7 @@ const mockNavigation = {
   popTo: jest.fn()
 };
 
-jest.mock('expo-router/react-navigation', () => ({
+jest.mock('@react-navigation/native', () => ({
   useFocusEffect: (callback) => mockUseEffect(callback, [callback]),
   useNavigation: () => mockNavigation,
   useRoute: () => ({ params: { currentSelectedStreetId: 1 } })
@@ -138,7 +138,11 @@ let mockStreetData = {
   ]
 };
 
+jest.mock('../../src/NetworkProvider', () => ({}));
+jest.mock('../../src/hooks/waste', () => ({}));
+
 jest.mock('../../src/hooks', () => ({
+  ...jest.requireActual('../../src/hooks/wasteReminderSync'),
   useFilterStreets: () => ({ filterStreets: jest.fn(() => []) }),
   useRenderSuggestions: () => ({
     inputValue: '',
@@ -708,7 +712,7 @@ describe('WasteCollectionSettingsScreen', () => {
     expect(renderedText).toContain('11:30');
 
     const settingsLink = tree.root
-      .findAllByType(require('react-native').TouchableOpacity)
+      .findAllByType(TouchableOpacity)
       .find((node) => collectText(node).join(' ').includes('Open notification settings'));
 
     await act(async () => {

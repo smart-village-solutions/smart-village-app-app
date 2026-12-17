@@ -1,5 +1,5 @@
-import { useFocusEffect } from 'expo-router/react-navigation';
-import { StackScreenProps } from 'expo-router/js-stack';
+import { useFocusEffect } from '@react-navigation/native';
+import { StackScreenProps } from '@react-navigation/stack';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { RefreshControl } from 'react-native';
