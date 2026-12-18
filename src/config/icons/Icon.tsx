@@ -73,7 +73,7 @@ export type IconProps = {
   color?: string;
   fillColor?: string;
   hasNoHitSlop?: boolean;
-  iconStyle?: StyleProp<ViewStyle>;
+  iconStyle?: StyleProp<ViewStyle & { fill?: string }>;
   size?: number;
   strokeColor?: string;
   strokeWidth?: number;
