@@ -769,8 +769,7 @@ export const defaultStackConfig = ({
     {
       initialParams,
       routeName: ScreenName.Web,
-      screenComponent: WebScreen,
-      screenOptions: getScreenOptions({ withDrawer: isDrawer, withShare: true })
+      screenComponent: WebScreen
     },
     {
       initialParams,

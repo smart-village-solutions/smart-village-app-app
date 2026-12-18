@@ -36,6 +36,7 @@ export const ShareHeader = ({ buttonStyle, label, shareContent, style }: Props) 
         <Icon.Share
           color={label ? colors.primary : colors.darkText}
           size={HEADER_RIGHT_ICON_SIZE}
+          strokeWidth={label ? undefined : HEADER_RIGHT_ICON_STROKE_WIDTH}
           style={style}
           hasNoHitSlop
         />

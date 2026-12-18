@@ -982,10 +982,10 @@ retention periods, recipient email templates, and access permissions for GDPR co
 #### Sharing news and events
 
 Set `settings.news.showShare` or `settings.eventDetail.showShare` to the JSON boolean `false` in the
-municipality's versioned `globalSettings` to hide the corresponding share action. The news setting
-also applies to the share action when opening the news source in the in-app browser. Both settings
-default to showing the action. Bookmarks and separately configured share actions are independent of
-these settings.
+municipality's versioned `globalSettings` to hide the corresponding detail action. Both settings
+default to showing the action. The in-app browser never shows a share button in its header, even
+when a widget, carousel or news link supplies `shareContent`. Bookmarks and separately configured
+share actions are independent of these settings.
 
 ```json
 {
