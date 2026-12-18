@@ -2,11 +2,11 @@ import React, { Fragment } from 'react';
 import { TouchableOpacity } from 'react-native';
 import { Divider } from 'react-native-elements';
 
-import { consts, Icon, normalize } from '../../config';
+import { consts, Icon } from '../../config';
 import { openLink } from '../../helpers';
 import { WebUrl } from '../../types';
 import { RegularText } from '../Text';
-import { WrapperRow, WrapperVertical } from '../Wrapper';
+import { DetailRow } from '../detail/DetailRow';
 import { useThemeStyles } from '../../hooks/useThemeStyles';
 
 type Props = {
@@ -26,24 +26,22 @@ export const UrlSection = ({ webUrls }: Props) => {
           return null;
         }
 
+        const label = !description?.trim() || description.startsWith('url') ? url : description;
+
         return (
           <Fragment key={index}>
             <TouchableOpacity
               accessibilityLabel={`
-              ${a11yText.website} (${description || url}) ${a11yText.button} ${a11yText.webViewHint}
+              ${a11yText.website} (${label}) ${a11yText.button} ${a11yText.webViewHint}
             `}
+              accessibilityRole="link"
               onPress={() => openLink(url)}
             >
-              <WrapperVertical>
-                <WrapperRow centerVertical>
-                  <Icon.Url style={styles.margin} />
-                  {!description || !!description?.startsWith('url') ? (
-                    <RegularText primary>{url}</RegularText>
-                  ) : (
-                    <RegularText primary>{description}</RegularText>
-                  )}
-                </WrapperRow>
-              </WrapperVertical>
+              <DetailRow icon={<Icon.Url />}>
+                <RegularText primary numberOfLines={2} ellipsizeMode="tail">
+                  {label}
+                </RegularText>
+              </DetailRow>
             </TouchableOpacity>
 
             <Divider style={styles.divider} />
@@ -57,10 +55,5 @@ export const UrlSection = ({ webUrls }: Props) => {
 const createStyles = (colors) => ({
   divider: {
     backgroundColor: colors.placeholder
-  },
-
-  margin: {
-    marginRight: normalize(12),
-    marginTop: normalize(-1)
   }
 });

@@ -1,8 +1,11 @@
 import React from 'react';
-import { Text, TouchableOpacity } from 'react-native';
+import { Text, TouchableOpacity, View } from 'react-native';
 import renderer, { act, ReactTestRenderer } from 'react-test-renderer';
 
 import { AddressSection } from '../../src/components/infoCard/AddressSection';
+import { ContactSection } from '../../src/components/infoCard/ContactSection';
+import { UrlSection } from '../../src/components/infoCard/UrlSection';
+import { DetailRow, detailRowStyles } from '../../src/components/detail/DetailRow';
 import { texts } from '../../src/config/texts';
 import { openLink } from '../../src/helpers';
 
@@ -21,7 +24,13 @@ jest.mock('../../src/config', () => ({
       mapHint: '(Wechselt zur Karten-App)'
     }
   },
-  Icon: { Flag: () => null, RoutePlanner: () => null },
+  Icon: {
+    Flag: () => null,
+    RoutePlanner: () => null,
+    Phone: () => null,
+    Mail: () => null,
+    Url: () => null
+  },
   normalize: (value: number) => value,
   texts: jest.requireActual('../../src/config/texts').texts
 }));
@@ -31,7 +40,7 @@ jest.mock('../../src/hooks', () => ({
   usePosition: () => ({ position: undefined })
 }));
 
-jest.mock('react-native-elements', () => ({ Divider: () => null }));
+jest.mock('react-native-elements', () => ({ Divider: () => null, Icon: () => null }));
 
 const mockedOpenLink = openLink as jest.MockedFunction<typeof openLink>;
 
@@ -196,4 +205,53 @@ describe('AddressSection navigation', () => {
       expect(mockedOpenLink).not.toHaveBeenCalled();
     }
   );
+});
+
+it('aligns contact details and long links with the address while keeping the full target', () => {
+  const url = 'https://example.org/event/' + 'a'.repeat(150);
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = renderer.create(
+      <>
+        <AddressSection address={{ street: 'Hauptstraße 1', city: 'Bonn' }} />
+        <ContactSection
+          contact={{
+            firstName: 'Eva',
+            lastName: 'Meyer',
+            phone: '123',
+            email: 'a@example.org',
+            fax: '456'
+          }}
+        />
+        <UrlSection
+          webUrls={[
+            { url, description: 'url1' },
+            { url, description: 'Programm' }
+          ]}
+        />
+      </>
+    );
+  });
+
+  const rows = tree.root.findAllByType(DetailRow);
+  expect(rows).toHaveLength(7);
+  for (const row of rows) {
+    const views = row.findAllByType(View);
+    expect(views.some(({ props }) => props.style === detailRowStyles.icon)).toBe(true);
+    expect(views.some(({ props }) => props.style === detailRowStyles.content)).toBe(true);
+  }
+  expect(detailRowStyles.icon).toMatchObject({ width: 26, marginRight: 12 });
+  expect(detailRowStyles.content).toMatchObject({ flex: 1, minWidth: 0 });
+  const links = tree.root
+    .findAllByType(TouchableOpacity)
+    .filter((node) => node.props.accessibilityRole === 'link');
+  expect(links[0].props.accessibilityLabel).toContain(url);
+  expect(links[0].findByType(Text).props).toMatchObject({
+    numberOfLines: 2,
+    ellipsizeMode: 'tail',
+    children: url
+  });
+  expect(links[1].findByType(Text).props.children).toBe('Programm');
+  act(() => links[0].props.onPress());
+  expect(mockedOpenLink).toHaveBeenLastCalledWith(url);
 });

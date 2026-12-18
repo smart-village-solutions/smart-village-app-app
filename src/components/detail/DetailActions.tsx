@@ -17,6 +17,8 @@ import { BookmarkHeader } from '../bookmarks';
 import { ShareHeader } from '../ShareHeader';
 import { WrapperHorizontal } from '../Wrapper';
 
+import { detailRowStyles } from './DetailRow';
+
 type DetailRouteParams = {
   bookmarkable?: boolean;
   query?: string;
@@ -139,7 +141,7 @@ const createStyles = (colors: Record<string, string>): Record<string, ViewStyle>
     width: '100%'
   },
   actionIcon: {
-    marginRight: normalize(12),
+    ...detailRowStyles.icon,
     paddingHorizontal: 0
   },
   container: {
