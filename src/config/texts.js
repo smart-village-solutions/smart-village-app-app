@@ -640,6 +640,8 @@ export const texts = {
     date: 'Datum',
     header: 'Filter',
     hideFilter: 'Filter ausblenden',
+    oneSourceDisabled: '1 Datenquelle deaktiviert · Verwalten',
+    sourcesDisabled: '{{count}} Datenquellen deaktiviert · Verwalten',
     filter: 'Filtern',
     resetFilter: 'Zurücksetzen',
     result: 'Ergebnis',

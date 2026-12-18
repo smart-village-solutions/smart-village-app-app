@@ -42,6 +42,7 @@ import {
   showSystemPermissionMissingDialog
 } from '../pushNotifications';
 import { clearPersistentCaches } from '../ReactQueryProvider';
+import { SETTINGS_SCREENS } from '../config/navigation/settingsScreens';
 import { SettingsContext } from '../SettingsProvider';
 import { ScreenName } from '../types';
 import { useThemeStyles } from '../hooks/useThemeStyles';
@@ -51,15 +52,7 @@ const { MATOMO_TRACKING } = consts;
 
 const keyExtractor = (item, index) => `index${index}-item${item.title || item}`;
 
-export const SETTINGS_SCREENS = {
-  ACCESSIBILITY: 'accessibilitySettings',
-  AR: 'augmentedRealitySettings',
-  LIST: 'listSettings',
-  LOCATION: 'locationSettings',
-  MOWAS_REGION: 'mowasRegionSettings',
-  PERMANENT_FILTER: 'permanentFilterSettings',
-  PERSONALIZED_PUSH: 'personalizedPushSettings'
-};
+export { SETTINGS_SCREENS };
 
 /* eslint-disable complexity */
 const renderItem = ({ item, navigation, listsWithoutArrows, settingsScreenListItemTitles }) => {
