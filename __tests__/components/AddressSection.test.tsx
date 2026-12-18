@@ -5,7 +5,7 @@ import renderer, { act, ReactTestRenderer } from 'react-test-renderer';
 import { AddressSection } from '../../src/components/infoCard/AddressSection';
 import { ContactSection } from '../../src/components/infoCard/ContactSection';
 import { UrlSection } from '../../src/components/infoCard/UrlSection';
-import { DetailRow, detailRowStyles } from '../../src/components/detail/DetailRow';
+import { DetailRow } from '../../src/components/detail/DetailRow';
 import { texts } from '../../src/config/texts';
 import { openLink } from '../../src/helpers';
 
@@ -237,11 +237,13 @@ it('aligns contact details and long links with the address while keeping the ful
   expect(rows).toHaveLength(7);
   for (const row of rows) {
     const views = row.findAllByType(View);
-    expect(views.some(({ props }) => props.style === detailRowStyles.icon)).toBe(true);
-    expect(views.some(({ props }) => props.style === detailRowStyles.content)).toBe(true);
+    expect(views.map(({ props }) => props.style)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ width: 26, marginRight: 12 }),
+        expect.objectContaining({ flex: 1, minWidth: 0 })
+      ])
+    );
   }
-  expect(detailRowStyles.icon).toMatchObject({ width: 26, marginRight: 12 });
-  expect(detailRowStyles.content).toMatchObject({ flex: 1, minWidth: 0 });
   const links = tree.root
     .findAllByType(TouchableOpacity)
     .filter((node) => node.props.accessibilityRole === 'link');

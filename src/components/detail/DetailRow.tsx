@@ -1,27 +1,40 @@
 import React, { type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { normalize } from '../../config';
 import { WrapperRow, WrapperVertical } from '../Wrapper';
 
-// Reserve the same column for vector icons, custom SVGs and detail actions.
-export const detailRowStyles = StyleSheet.create({
-  icon: {
-    alignItems: 'center',
+export const useDetailIconStyle = () => {
+  // Recalculate both the glyph and its column when a desktop or tablet window resizes.
+  useWindowDimensions();
+  return {
+    alignItems: 'center' as const,
     marginRight: normalize(12),
     width: normalize(26)
-  },
+  };
+};
+
+type Props = {
+  children: ReactNode;
+  renderIcon: (size: number) => ReactNode;
+};
+
+export const DetailRow = ({ children, renderIcon }: Props) => {
+  const iconStyle = useDetailIconStyle();
+
+  return (
+    <WrapperVertical>
+      <WrapperRow centerVertical>
+        <View style={iconStyle}>{renderIcon(iconStyle.width)}</View>
+        <View style={styles.content}>{children}</View>
+      </WrapperRow>
+    </WrapperVertical>
+  );
+};
+
+const styles = StyleSheet.create({
   content: {
     flex: 1,
     minWidth: 0
   }
 });
-
-export const DetailRow = ({ children, icon }: { children: ReactNode; icon: ReactNode }) => (
-  <WrapperVertical>
-    <WrapperRow centerVertical>
-      <View style={detailRowStyles.icon}>{icon}</View>
-      <View style={detailRowStyles.content}>{children}</View>
-    </WrapperRow>
-  </WrapperVertical>
-);

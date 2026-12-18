@@ -24,7 +24,11 @@ const ContactView = ({ contact }: { contact?: Contact }) => {
     <>
       {(!!contact.lastName || !!contact.firstName) && (
         <>
-          <DetailRow icon={<RNEIcon name="person" type="material" color={colors.primary} />}>
+          <DetailRow
+            renderIcon={(size) => (
+              <RNEIcon name="person" type="material" color={colors.primary} size={size} />
+            )}
+          >
             <RegularText>
               {[contact.firstName, contact.lastName].filter(Boolean).join(' ')}
             </RegularText>
@@ -39,7 +43,7 @@ const ContactView = ({ contact }: { contact?: Contact }) => {
             accessibilityLabel={texts.accessibilityLabels.actions.call}
             onPress={() => openLink(`tel:${contact.phone}`)}
           >
-            <DetailRow icon={<Icon.Phone />}>
+            <DetailRow renderIcon={(size) => <Icon.Phone size={size} />}>
               <RegularText
                 primary
                 accessibilityLabel={`${consts.a11yLabel.phoneNumber} (${contact.phone})
@@ -60,7 +64,7 @@ const ContactView = ({ contact }: { contact?: Contact }) => {
             accessibilityLabel={texts.accessibilityLabels.actions.sendEmail}
             onPress={() => openLink(`mailto:${contact.email}`)}
           >
-            <DetailRow icon={<Icon.Mail />}>
+            <DetailRow renderIcon={(size) => <Icon.Mail size={size} />}>
               <RegularText
                 primary
                 accessibilityLabel={`
@@ -78,7 +82,11 @@ const ContactView = ({ contact }: { contact?: Contact }) => {
 
       {!!contact.fax && (
         <>
-          <DetailRow icon={<RNEIcon name="print" type="material" color={colors.primary} />}>
+          <DetailRow
+            renderIcon={(size) => (
+              <RNEIcon name="print" type="material" color={colors.primary} size={size} />
+            )}
+          >
             <RegularText primary accessibilityLabel={`${a11yText.fax} (${contact.fax})`}>
               {contact.fax}
             </RegularText>

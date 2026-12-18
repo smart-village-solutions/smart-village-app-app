@@ -13,12 +13,19 @@ const { a11yLabel } = consts;
 
 type Props = {
   buttonStyle?: StyleProp<ViewStyle>;
+  iconSize?: number;
   label?: string;
   shareContent?: ShareContent;
   style?: StyleProp<ViewStyle>;
 };
 
-export const ShareHeader = ({ buttonStyle, label, shareContent, style }: Props) => {
+export const ShareHeader = ({
+  buttonStyle,
+  iconSize = HEADER_RIGHT_ICON_SIZE,
+  label,
+  shareContent,
+  style
+}: Props) => {
   const { colors } = useTheme();
 
   if (!shareContent) {
@@ -35,7 +42,7 @@ export const ShareHeader = ({ buttonStyle, label, shareContent, style }: Props) 
       >
         <Icon.Share
           color={label ? colors.primary : colors.darkText}
-          size={HEADER_RIGHT_ICON_SIZE}
+          size={iconSize}
           strokeWidth={label ? undefined : HEADER_RIGHT_ICON_STROKE_WIDTH}
           style={style}
           hasNoHitSlop

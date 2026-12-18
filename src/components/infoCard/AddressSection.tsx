@@ -97,7 +97,13 @@ export const AddressSection = ({ address, addresses, openWebScreen, title }: Pro
 
         const innerComponent = (
           <DetailRow
-            icon={hasPostalAddress ? <Icon.Flag /> : <Icon.RoutePlanner color={colors.primary} />}
+            renderIcon={(size) =>
+              hasPostalAddress ? (
+                <Icon.Flag size={size} />
+              ) : (
+                <Icon.RoutePlanner size={size} color={colors.primary} />
+              )
+            }
           >
             <RegularText primary>{addressText}</RegularText>
           </DetailRow>
@@ -125,7 +131,9 @@ export const AddressSection = ({ address, addresses, openWebScreen, title }: Pro
 
             {!!openWebScreen && bbNaviBaseUrl?.length && hasGeoCoordinates && (
               <>
-                <DetailRow icon={<Icon.RoutePlanner color={colors.primary} />}>
+                <DetailRow
+                  renderIcon={(size) => <Icon.RoutePlanner size={size} color={colors.primary} />}
+                >
                   <TouchableOpacity
                     accessibilityLabel={texts.pointOfInterest.routePlanner}
                     accessibilityRole="button"

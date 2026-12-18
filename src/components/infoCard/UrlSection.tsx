@@ -37,7 +37,7 @@ export const UrlSection = ({ webUrls }: Props) => {
               accessibilityRole="link"
               onPress={() => openLink(url)}
             >
-              <DetailRow icon={<Icon.Url />}>
+              <DetailRow renderIcon={(size) => <Icon.Url size={size} />}>
                 <RegularText primary numberOfLines={2} ellipsizeMode="tail">
                   {label}
                 </RegularText>
