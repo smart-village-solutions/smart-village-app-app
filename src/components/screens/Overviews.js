@@ -24,6 +24,7 @@ import {
 import { Divider } from 'react-native-elements';
 
 import { consts, Icon, normalize, texts } from '../../config';
+import { SETTINGS_SCREENS } from '../../config/navigation/settingsScreens';
 import { ConfigurationsContext } from '../../ConfigurationsProvider';
 import { getApolloAuthContext } from '../../graphqlAuth';
 import {
@@ -45,7 +46,10 @@ import {
 } from '../../helpers';
 import { compareParticipationProjects } from '../../helpers/participationProjectSortHelper';
 import { DETAIL_REFRESH_EVENT } from '../../hooks/DetailRefresh';
-import { updateResourceFiltersStateHelper } from '../../helpers/updateResourceFiltersStateHelper';
+import {
+  getListFilters,
+  updateResourceFiltersStateHelper
+} from '../../helpers/updateResourceFiltersStateHelper';
 import {
   useLastKnownPosition,
   useLocationSettings,
@@ -114,38 +118,6 @@ const collectNestedPointsOfInterestCategoryIds = (categories = []) => {
   });
 
   return [...new Set(ids)];
-};
-
-const keyForSelectedValueByQuery = (query) => {
-  const QUERIES = {
-    [QUERY_TYPES.NEWS_ITEMS]: 'dataProvider'
-  };
-
-  return QUERIES[query];
-};
-
-const getAdditionalQueryVariables = (
-  query,
-  selectedValue,
-  excludeDataProviderIds,
-  excludeMowasRegionalKeys
-) => {
-  const keyForSelectedValue = keyForSelectedValueByQuery(query);
-  const additionalQueryVariables = {};
-
-  if (selectedValue) {
-    additionalQueryVariables[keyForSelectedValue] = selectedValue;
-  }
-
-  if (excludeDataProviderIds?.length) {
-    additionalQueryVariables.excludeDataProviderIds = excludeDataProviderIds;
-  }
-
-  if (excludeMowasRegionalKeys?.length) {
-    additionalQueryVariables.excludeMowasRegionalKeys = excludeMowasRegionalKeys;
-  }
-
-  return additionalQueryVariables;
 };
 
 const getSelectedParticipationProjectStatuses = (selectedStatuses) => {
@@ -276,7 +248,7 @@ export const Overviews = ({ navigation, route }) => {
   const hideInvisible = route.params?.hideInvisible ?? false;
   const [queryVariables, setQueryVariables] = useState(() => ({
     ...participationInitialQueryVariables,
-    ...(skipResourceFilters ? {} : resourceFiltersState[filterQuery]),
+    ...(!skipResourceFilters && getListFilters(resourceFiltersState[filterQuery])),
     ...(isParticipationProjectOverview && {
       [PARTICIPATION_PROJECT_STATUS_FILTER]:
         participationInitialQueryVariables[PARTICIPATION_PROJECT_STATUS_FILTER]
@@ -332,6 +304,14 @@ export const Overviews = ({ navigation, route }) => {
   });
   const [isLocationAlertShow, setIsLocationAlertShow] = useState(false);
   const networkQueryVariables = useMemo(() => {
+    if (query === QUERY_TYPES.NEWS_ITEMS) {
+      return {
+        ...queryVariables,
+        ...(excludeDataProviderIds?.length && { excludeDataProviderIds }),
+        ...(excludeMowasRegionalKeys?.length && { excludeMowasRegionalKeys })
+      };
+    }
+
     if (!isParticipationProjectOverview) return queryVariables;
 
     const participationQueryVariables = { ...queryVariables };
@@ -342,7 +322,13 @@ export const Overviews = ({ navigation, route }) => {
     delete participationQueryVariables.titleNumberOfLines;
 
     return participationQueryVariables;
-  }, [isParticipationProjectOverview, queryVariables]);
+  }, [
+    excludeDataProviderIds,
+    excludeMowasRegionalKeys,
+    isParticipationProjectOverview,
+    query,
+    queryVariables
+  ]);
   // Distance sorting and opening-hours filtering need the full result set.
   const pageSize =
     isParticipationProjectOverview || sortByDistance || queryVariables.onlyCurrentlyOpen
@@ -597,20 +583,12 @@ export const Overviews = ({ navigation, route }) => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setQueryVariables({
       ...(route.params?.queryVariables ?? {}),
-      ...(skipResourceFilters ? {} : resourceFiltersState?.[filterQuery]),
-      ...getAdditionalQueryVariables(
-        query,
-        undefined,
-        excludeDataProviderIds,
-        excludeMowasRegionalKeys
-      ),
+      ...(!skipResourceFilters && getListFilters(resourceFiltersState[filterQuery])),
       ...(isParticipationProjectOverview && {
         [PARTICIPATION_PROJECT_STATUS_FILTER]: initialParticipationStatuses
       })
     });
   }, [
-    excludeDataProviderIds,
-    excludeMowasRegionalKeys,
     filterQuery,
     initialParticipationStatuses,
     isParticipationProjectOverview,
@@ -717,6 +695,22 @@ export const Overviews = ({ navigation, route }) => {
 
   const hasMultipleMapCategories = (locationOverviewQueryVariables?.categoryIds?.length || 0) > 1;
   const hideModalFilter = isShowMapSwitchButton && showMap && hasMultipleMapCategories;
+  const excludedSourceCount = query === QUERY_TYPES.NEWS_ITEMS ? excludeDataProviderIds?.length : 0;
+  const sourceSettings = excludedSourceCount
+    ? {
+        label:
+          excludedSourceCount === 1
+            ? texts.filter.oneSourceDisabled
+            : texts.filter.sourcesDisabled.replace('{{count}}', String(excludedSourceCount)),
+        onPress: () =>
+          navigation.navigate(ScreenName.Settings, {
+            setting: SETTINGS_SCREENS.PERMANENT_FILTER,
+            title:
+              settings.settingsScreenListItemTitles?.[SETTINGS_SCREENS.PERMANENT_FILTER] ||
+              texts.settingsContents.permanentFilter.setting
+          })
+      }
+    : undefined;
 
   return (
     <SafeAreaViewFlex>
@@ -726,6 +720,7 @@ export const Overviews = ({ navigation, route }) => {
             isParticipationProjectOverview ? PARTICIPATION_PROJECT_STATUS_FILTER : undefined
           }
           filterTypes={filterTypes}
+          settingsLink={sourceSettings}
           initialQueryVariables={participationInitialQueryVariables}
           isOverlay
           queryVariables={queryVariables}

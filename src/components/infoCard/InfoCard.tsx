@@ -34,8 +34,7 @@ type Props = WebUrlProps & {
   showOpeningTimes: boolean;
 };
 
-/* TODO: add a logic to display info category and url that fit the screen even if long text
-         (not yet a problem) */
+/* TODO: constrain long category labels to the available space. */
 export const InfoCard = ({
   address,
   addresses,

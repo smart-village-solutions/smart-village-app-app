@@ -982,10 +982,10 @@ retention periods, recipient email templates, and access permissions for GDPR co
 #### Sharing news and events
 
 Set `settings.news.showShare` or `settings.eventDetail.showShare` to the JSON boolean `false` in the
-municipality's versioned `globalSettings` to hide the corresponding share action. The news setting
-also applies to the share action when opening the news source in the in-app browser. Both settings
-default to showing the action. Bookmarks and separately configured share actions are independent of
-these settings.
+municipality's versioned `globalSettings` to hide the corresponding detail action. Both settings
+default to showing the action. The in-app browser never shows a share button in its header, even
+when a widget, carousel or news link supplies `shareContent`. Bookmarks and separately configured
+share actions are independent of these settings.
 
 ```json
 {
@@ -1761,6 +1761,8 @@ For the accessibility changes, also run:
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | BUS             | Area search, initial area, life situations, A–Z, text search, pagination, detail, and sharing work; every request contains the correct state header                                                                                                                      |
 | Main GraphQL    | News, events, POIs, tours, categories, and generic item queries complete without schema errors                                                                                                                                                                           |
+| List filters    | Disable a news source. Check the settings link in the news filter and verify that news and tours show no badge until a visible filter is applied. Reset the filter and confirm the source stays disabled.                                                                |
+| Event details   | Resize the window. Bookmark and share icons scale with address and link icons. Labels align at large text sizes. Long URLs use at most two lines and open the full destination.                                                                                          |
 | Participation   | Home, category, featured/all sections, remote sort order, status and radius filters, current-location map control, map/list state, portal links, detail, bookmark, share, search, and add-to-calendar work                                                                 |
 | Generic events  | Every configured Generic Item type/filter/date maps consistently into list, calendar, home, and widget; native filters suppress external data; refresh, loading, deduplication, and large/truncated datasets are verified                                                |
 | Icons           | Global family order, per-tab/tile overrides, named/SVG/raster tab sources and focused/dark variants, widget SVG/image priority, missing-name fallback, fill/stroke, theme, and accessibility states render correctly                                                         |

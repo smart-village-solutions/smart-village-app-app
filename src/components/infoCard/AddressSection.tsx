@@ -4,7 +4,7 @@ import React, { useContext } from 'react';
 import { TouchableOpacity, View } from 'react-native';
 import { Divider } from 'react-native-elements';
 
-import { consts, Icon, normalize, texts } from '../../config';
+import { consts, Icon, texts } from '../../config';
 import {
   formatAddress,
   formatAddressSingleLine,
@@ -18,7 +18,7 @@ import { useLastKnownPosition, usePosition } from '../../hooks';
 import { SettingsContext } from '../../SettingsProvider';
 import { Address } from '../../types';
 import { RegularText } from '../Text';
-import { WrapperRow, WrapperVertical } from '../Wrapper';
+import { DetailRow } from '../detail/DetailRow';
 import { useThemeStyles } from '../../hooks/useThemeStyles';
 import { useTheme } from '../../hooks/useTheme';
 
@@ -96,16 +96,17 @@ export const AddressSection = ({ address, addresses, openWebScreen, title }: Pro
           : `${addressText} ${a11yText.button} ${a11yText.mapHint}`;
 
         const innerComponent = (
-          <WrapperVertical>
-            <WrapperRow centerVertical style={styles.wrap}>
-              {hasPostalAddress ? (
-                <Icon.Flag style={styles.margin} />
+          <DetailRow
+            renderIcon={(size) =>
+              hasPostalAddress ? (
+                <Icon.Flag size={size} />
               ) : (
-                <Icon.RoutePlanner color={colors.primary} style={styles.margin} />
-              )}
-              <RegularText primary>{addressText}</RegularText>
-            </WrapperRow>
-          </WrapperVertical>
+                <Icon.RoutePlanner size={size} color={colors.primary} />
+              )
+            }
+          >
+            <RegularText primary>{addressText}</RegularText>
+          </DetailRow>
         );
 
         return (
@@ -130,23 +131,22 @@ export const AddressSection = ({ address, addresses, openWebScreen, title }: Pro
 
             {!!openWebScreen && bbNaviBaseUrl?.length && hasGeoCoordinates && (
               <>
-                <WrapperVertical>
-                  <WrapperRow centerVertical style={styles.wrap}>
-                    <Icon.RoutePlanner color={colors.primary} style={styles.margin} />
-                    <TouchableOpacity
-                      accessibilityLabel={texts.pointOfInterest.routePlanner}
-                      accessibilityRole="button"
-                      onPress={() =>
-                        openWebScreen(
-                          getBBNaviUrl(bbNaviBaseUrl, item, position ?? lastKnownPosition),
-                          texts.screenTitles.routePlanner
-                        )
-                      }
-                    >
-                      <RegularText primary>{texts.pointOfInterest.routePlanner}</RegularText>
-                    </TouchableOpacity>
-                  </WrapperRow>
-                </WrapperVertical>
+                <DetailRow
+                  renderIcon={(size) => <Icon.RoutePlanner size={size} color={colors.primary} />}
+                >
+                  <TouchableOpacity
+                    accessibilityLabel={texts.pointOfInterest.routePlanner}
+                    accessibilityRole="button"
+                    onPress={() =>
+                      openWebScreen(
+                        getBBNaviUrl(bbNaviBaseUrl, item, position ?? lastKnownPosition),
+                        texts.screenTitles.routePlanner
+                      )
+                    }
+                  >
+                    <RegularText primary>{texts.pointOfInterest.routePlanner}</RegularText>
+                  </TouchableOpacity>
+                </DetailRow>
                 <Divider style={styles.divider} />
               </>
             )}
@@ -160,14 +160,5 @@ export const AddressSection = ({ address, addresses, openWebScreen, title }: Pro
 const createStyles = (colors) => ({
   divider: {
     backgroundColor: colors.placeholder
-  },
-
-  margin: {
-    marginRight: normalize(10),
-    marginTop: normalize(-1)
-  },
-
-  wrap: {
-    width: '90%'
   }
 });

@@ -295,3 +295,60 @@ describe('Filter accessibility', () => {
     expect(findTouchable('Abgeschlossen auswählen')).toBeUndefined();
   });
 });
+
+it('shows global source settings separately from the visible date filter and dismisses before navigating', () => {
+  const onPress = jest.fn();
+  const label = '1 Datenquelle deaktiviert · Verwalten';
+  const query = {
+    excludeDataProviderIds: ['a'],
+    excludeMowasRegionalKeys: ['region'],
+    start_date: '2026-12-01',
+    end_date: '2026-12-18',
+    dateRange: ['2026-12-01', '2026-12-18']
+  };
+  const tree = renderWithAct(
+    <Filter
+      isOverlay
+      filterTypes={[
+        { name: 'dates', type: 'date', data: [{ name: 'start_date' }, { name: 'end_date' }] }
+      ]}
+      queryVariables={query}
+      settingsLink={{ label, onPress }}
+      setQueryVariables={jest.fn()}
+    />
+  );
+
+  expect(JSON.stringify(tree.toJSON())).toContain('"1"');
+  renderer.act(() => tree.root.findAllByType(TouchableOpacity)[0].props.onPress());
+  renderer.act(() => tree.root.findByProps({ accessibilityLabel: label }).props.onPress());
+  expect(onPress).toHaveBeenCalledTimes(1);
+  expect(tree.root.findByType(Modal).props.visible).toBe(false);
+});
+
+it('ignores hidden and empty tour fields while counting an active radius', () => {
+  const query = { excludeDataProviderIds: ['a'], location: 'Old location', categoryIds: [] };
+  const render = (radius?: number) =>
+    renderWithAct(
+      <Filter
+        isOverlay
+        filterTypes={[
+          { name: 'location', type: 'dropdown', data: [] },
+          {
+            name: 'categoryIds',
+            type: 'dropdown',
+            data: [{ id: 1, index: 1, selected: false, value: 'Tour' }]
+          },
+          { name: 'radiusSearch', type: 'slider', data: [1, 2, 5] }
+        ]}
+        queryVariables={
+          {
+            ...query,
+            ...(radius && { radiusSearch: { currentPosition: true, distance: radius } })
+          } as never
+        }
+        setQueryVariables={jest.fn()}
+      />
+    );
+  expect(JSON.stringify(render().toJSON())).not.toContain('"1"');
+  expect(JSON.stringify(render(5).toJSON())).toContain('"1"');
+});

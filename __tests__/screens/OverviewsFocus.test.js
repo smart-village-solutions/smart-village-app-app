@@ -2,6 +2,8 @@ import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { DeviceEventEmitter } from 'react-native';
 
+import { Filter } from '../../src/components/filter';
+import { PermanentFilterContext } from '../../src/PermanentFilterProvider';
 import { ListComponent } from '../../src/components/ListComponent';
 import { Overviews } from '../../src/components/screens/Overviews';
 import { NetworkContext } from '../../src/NetworkProvider';
@@ -10,9 +12,14 @@ import { DETAIL_REFRESH_EVENT } from '../../src/hooks/DetailRefresh';
 
 let mockFocus;
 let mockData;
+let mockPreferences;
+let mockVariables;
 const mockRefetch = jest.fn();
 const mockTrees = [];
-beforeEach(() => mockRefetch.mockReset());
+beforeEach(() => {
+  mockPreferences = {};
+  mockRefetch.mockReset();
+});
 afterEach(async () => {
   await act(async () => mockTrees.splice(0).forEach((tree) => tree.unmount()));
 });
@@ -25,13 +32,16 @@ jest.mock('expo-router/react-navigation', () => ({
 }));
 jest.mock('react-apollo', () => ({
   ...jest.requireActual('react-apollo'),
-  useQuery: () => ({ data: mockData, loading: false, refetch: mockRefetch })
+  useQuery: (_, { variables }) => {
+    mockVariables = variables;
+    return { data: mockData, loading: false, refetch: mockRefetch };
+  }
 }));
 jest.mock('../../src/hooks', () => ({
   useLastKnownPosition: () => ({}),
   useLocationSettings: () => ({ locationSettings: {} }),
   useOpenWebScreen: jest.fn(),
-  usePermanentFilter: () => ({}),
+  usePermanentFilter: () => mockPreferences,
   usePosition: () => ({}),
   useStaticContent: () => ({}),
   useSystemPermission: jest.fn()
@@ -221,5 +231,51 @@ it.each([false, true])(
       limit: manualReset ? 20 : 40,
       categoryIds: ['a']
     });
+  }
+);
+
+it.each([QUERY_TYPES.NEWS_ITEMS, QUERY_TYPES.TOURS])(
+  'keeps global exclusions out of saved %s filters and applies them only to news requests',
+  async (query) => {
+    const isNews = query === QUERY_TYPES.NEWS_ITEMS;
+    const key = isNews ? 'nachrichten' : query;
+    const saved = { saveable: true, categoryIds: ['a'], limit: 20 };
+    const resourceFiltersDispatch = jest.fn();
+    const resourceFiltersState = {
+      [key]: { ...saved, excludeDataProviderIds: ['old'], excludeMowasRegionalKeys: ['old'] }
+    };
+    mockPreferences = { excludeDataProviderIds: ['hidden'], excludeMowasRegionalKeys: ['region'] };
+    mockData = { [query]: [] };
+    const navigation = { navigate: jest.fn() };
+    const route = { params: { query, title: 'Nachrichten', queryVariables: { limit: 20 } } };
+    let tree;
+    await act(async () => {
+      tree = renderer.create(
+        <PermanentFilterContext.Provider value={{ resourceFiltersDispatch, resourceFiltersState }}>
+          <Overviews navigation={navigation} route={route} />
+        </PermanentFilterContext.Provider>
+      );
+    });
+    mockTrees.push(tree);
+    const filter = tree.root.findByType(Filter);
+    expect(filter.props.queryVariables).toEqual(saved);
+    expect(resourceFiltersDispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        payload: { key, value: saved }
+      })
+    );
+    expect(mockVariables).toEqual(isNews ? { ...saved, ...mockPreferences } : saved);
+    if (isNews) {
+      expect(filter.props.settingsLink.label).toContain('1 Datenquelle');
+      filter.props.settingsLink.onPress();
+      expect(navigation.navigate).toHaveBeenCalledWith('Settings', {
+        setting: 'permanentFilterSettings',
+        title: 'Datenquellen'
+      });
+    } else {
+      expect(filter.props.settingsLink).toBeUndefined();
+    }
+    await act(async () => filter.props.setQueryVariables({ saveable: false }));
+    expect(mockVariables).toEqual({ saveable: false, limit: 20, ...(isNews && mockPreferences) });
   }
 );
