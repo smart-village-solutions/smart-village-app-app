@@ -39,6 +39,11 @@ Remote service SVGs inherit the configured icon color. Monochrome black `fill` a
 are converted to that color; invalid, missing, or timed-out icon sources render a themed fallback
 icon instead of remaining blank or showing an endless loading indicator.
 
+## Header information icon
+
+The remote `infoModal` icon inherits the header text color for shapes without a fill.
+Use `fill="none"` for outlines that should stay hollow in both themes.
+
 ## Service tile images
 
 In the `homeService` JSON array, keep the default image URL in `tile` and add an optional

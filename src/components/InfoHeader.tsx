@@ -72,6 +72,7 @@ export const InfoHeader = ({ route, style }: Props) => {
         <IconUrl
           iconName={iconName}
           color={colors.darkText}
+          iconStyle={{ fill: colors.darkText }}
           size={HEADER_RIGHT_ICON_SIZE}
           style={style}
         />
