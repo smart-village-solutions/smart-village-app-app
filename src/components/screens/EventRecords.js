@@ -29,6 +29,7 @@ import {
   useSystemPermission,
   useVolunteerData
 } from '../../hooks';
+import { useEventLocations } from '../../hooks/useEventLocations';
 import { useTheme } from '../../hooks/useTheme';
 import { useThemeStyles } from '../../hooks/useThemeStyles';
 import { NetworkContext } from '../../NetworkProvider';
@@ -67,7 +68,7 @@ export const EventRecords = ({ navigation, route }) => {
   const { colors } = useTheme();
 
   const styles = useThemeStyles(createStyles);
-  const { isConnected } = useContext(NetworkContext);
+  const { isConnected, isMainserverUp } = useContext(NetworkContext);
   const { globalSettings } = useContext(SettingsContext);
   const { resourceFilters } = useContext(ConfigurationsContext);
   const { resourceFiltersState, resourceFiltersDispatch } = useContext(PermanentFilterContext);
@@ -132,12 +133,11 @@ export const EventRecords = ({ navigation, route }) => {
       }
     );
 
-  const { data: eventRecordsAddressesData, loading: eventRecordsAddressesLoading } = useQuery(
-    getQuery(QUERY_TYPES.EVENT_RECORDS_ADDRESSES),
-    {
-      skip: !showEventLocationsFilter
-    }
-  );
+  const {
+    applyFilters,
+    locations: eventRecordsAddressesData,
+    refreshLocations
+  } = useEventLocations(showEventLocationsFilter, isConnected && isMainserverUp, setQueryVariables);
 
   const { data: eventRecordsCategoriesData, loading: eventRecordsCategoriesLoading } = useQuery(
     getQuery(QUERY_TYPES.EVENT_RECORDS_AND_CATEGORIES)
@@ -251,20 +251,25 @@ export const EventRecords = ({ navigation, route }) => {
   ]);
 
   const refresh = useCallback(async () => {
+    if (!isConnected) return;
+
     setRefreshing(true);
-    if (isConnected) {
+    try {
       if (showCalendar) {
         DeviceEventEmitter.emit(REFRESH_CALENDAR);
+        await refreshLocations();
       } else {
-        await refetch();
+        await Promise.all([refetch(), refreshLocations()]);
       }
       showVolunteerEvents && !showCalendar && refetchVolunteerEvents();
       genericItemEventSources.length && refetchGenericItemEvents();
+    } finally {
+      setRefreshing(false);
     }
-    setRefreshing(false);
   }, [
     isConnected,
     refetch,
+    refreshLocations,
     refetchVolunteerEvents,
     refetchGenericItemEvents,
     setRefreshing,
@@ -329,7 +334,6 @@ export const EventRecords = ({ navigation, route }) => {
       (isLoading || isLoadingGenericItemEvents) &&
       !isRefetching &&
       !isFetchingNextPage) ||
-    eventRecordsAddressesLoading ||
     eventRecordsCategoriesLoading
   ) {
     return (
@@ -345,8 +349,9 @@ export const EventRecords = ({ navigation, route }) => {
         filterTypes={filterTypes}
         initialQueryVariables={initialQueryVariables}
         isOverlay
+        onOpen={refreshLocations}
         queryVariables={queryVariables}
-        setQueryVariables={setQueryVariables}
+        setQueryVariables={applyFilters}
       />
 
       {calendarToggle && !hasDailyFilterSelection && (

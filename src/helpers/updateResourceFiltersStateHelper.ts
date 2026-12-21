@@ -1,5 +1,6 @@
 import _isEqual from 'lodash/isEqual';
 
+import { QUERY_TYPES } from '../queries/types';
 import { ResourceFiltersActions } from '../reducers';
 
 export const updateResourceFiltersStateHelper = ({
@@ -28,7 +29,11 @@ export const updateResourceFiltersStateHelper = ({
       type: ResourceFiltersActions.AddResourceFilter,
       payload: {
         key: query,
-        value: { ...resourceFiltersState?.[query], ...variables }
+        // The event screen supplies its full state. Merging would restore removed locations.
+        value:
+          query === QUERY_TYPES.EVENT_RECORDS
+            ? variables
+            : { ...resourceFiltersState?.[query], ...variables }
       }
     });
   }
