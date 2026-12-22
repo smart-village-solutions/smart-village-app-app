@@ -123,6 +123,46 @@ describe('scheduleWasteReminderNotifications', () => {
     await AsyncStorage.clear();
   });
 
+  it('serializes a save and a refresh, removes orphan waste requests and leaves other reminders alone', async () => {
+    mockScheduledNotifications = [
+      {
+        identifier: 'orphan',
+        content: { data: { query_type: 'WasteAddresses', reminderKey: 'waste:old' } }
+      },
+      { identifier: 'other', content: { data: { query_type: 'Events', reminderKey: 'event' } } }
+    ];
+    const now = new Date(2026, 5, 1);
+    await Promise.all([
+      scheduleWasteReminderNotifications({
+        now,
+        reminders: [createReminder()],
+        serverSyncPayload: createServerSyncPayload()
+      }),
+      rescheduleWasteReminderNotificationsFromLocalState({
+        now,
+        wasteLocationTypes: [{ wasteType: 'paper', pickUpTimes: [{ pickupDate: '2026-06-09' }] }]
+      })
+    ]);
+    const stored = await parseStoredReminderState();
+    expect(stored.scheduledReminderKeys).toEqual([expect.stringContaining('2026-06-09')]);
+    expect(mockScheduledNotifications.map(({ identifier }) => identifier)).toEqual([
+      'other',
+      ...stored.scheduledNotificationIds
+    ]);
+    expect(stored.scheduledNotificationIds).toHaveLength(1);
+    await rescheduleWasteReminderNotificationsFromLocalState({
+      now,
+      locationData: { street: 'Different street' },
+      wasteLocationTypes: [{ wasteType: 'paper', pickUpTimes: [{ pickupDate: '2026-06-11' }] }]
+    });
+    expect(await parseStoredReminderState()).toEqual(stored);
+    await markWasteReminderServerSyncSynced(createServerSyncPayload(), {
+      ...stored,
+      localCoverageUntil: undefined
+    });
+    expect(await parseStoredReminderState()).toEqual(stored);
+  });
+
   it('cancels previous local waste reminders before scheduling replacements', async () => {
     await AsyncStorage.setItem(
       WASTE_REMINDER_LOCAL_STORAGE_KEY,
@@ -481,7 +521,7 @@ describe('scheduleWasteReminderNotifications', () => {
 
     const storedState = await parseStoredReminderState();
 
-    expect(storedState.serverSyncStatus).toBe('synced');
+    expect(storedState.serverSyncStatus).toBe('pending');
     expect(storedState.scheduledCoverageReminderNotificationIds).toHaveLength(2);
     expect(storedState.scheduledNotificationIds).toContain(
       storedState.scheduledCoverageReminderNotificationIds[0]
@@ -513,6 +553,31 @@ describe('scheduleWasteReminderNotifications', () => {
       })
     );
     expect(storedState.serverSyncPayload.notificationSettings).toEqual({ paper: true });
+  });
+
+  it('keeps the confirmed server cutoff when refreshing the same settings fails', async () => {
+    const now = new Date(2026, 5, 1);
+    const reminder = createReminder();
+    await scheduleWasteReminderNotifications({
+      now,
+      reminders: [reminder],
+      serverSyncPayload: createServerSyncPayload(),
+      serverSyncStatus: 'synced',
+      localCoverageUntil: reminder.reminderAt
+    });
+    (Notifications.scheduleNotificationAsync as jest.Mock).mockRejectedValueOnce(
+      new Error('native')
+    );
+    const result = await rescheduleWasteReminderNotificationsFromLocalState({
+      now,
+      wasteLocationTypes: [{ wasteType: 'paper', pickUpTimes: [{ pickupDate: '2026-06-09' }] }]
+    });
+    expect(result.status).toBe('failed');
+    expect(await parseStoredReminderState()).toMatchObject({
+      scheduledReminderKeys: [reminder.id],
+      serverSyncStatus: 'synced',
+      localCoverageUntil: reminder.reminderAt.toISOString()
+    });
   });
 
   it('keeps previous local reminders when replacement scheduling fails', async () => {

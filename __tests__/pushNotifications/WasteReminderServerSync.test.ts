@@ -95,6 +95,18 @@ describe('updateWasteReminderSettings server sync', () => {
     infoSpy.mockRestore();
   });
 
+  it('clears the previous server cutoff when a refresh leaves no local coverage', async () => {
+    await syncWasteReminderSettingsWithServer({
+      activeTypes: { paper: { active: true } },
+      notificationSettings: { paper: true },
+      locationData: { city: 'Berlin', street: 'Test Street', zip: '12345' },
+      reminderTime: new Date(2000, 0, 1, 9),
+      usedTypeKeys: ['paper']
+    });
+    const requestBody = JSON.parse((globalThis.fetch as jest.Mock).mock.calls[0][1].body);
+    expect(requestBody.waste_registration.local_coverage_until).toBeNull();
+  });
+
   it('keeps the old payload shape when local coverage is not provided', async () => {
     await updateWasteReminderSettings({
       isActive: true,

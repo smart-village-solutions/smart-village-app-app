@@ -19,11 +19,18 @@ import {
   verifyWasteReminderNotificationsFromLocalState,
   writeWasteReminderLocalState
 } from '../pushNotifications';
+import { runLocalNotificationUpdate } from '../pushNotifications/LocalNotificationCapacity';
 import { WASTE_REMINDER_DELIVERED_EVENT } from '../pushNotifications/LocalReminderQueue';
 import { getLocationData } from '../screens';
 import { SettingsContext } from '../SettingsProvider';
 
-import { useStreetString, useWasteStreet, useWasteTypes, useWasteUsedTypes } from './waste';
+import {
+  useStreetString,
+  useWasteCollectionRefresh,
+  useWasteStreet,
+  useWasteTypes,
+  useWasteUsedTypes
+} from './waste';
 
 export const WASTE_REMINDER_MANUAL_RETRY_EVENT = 'wasteReminderManualRetry';
 export const WASTE_REMINDER_SCHEDULING_STATUS_CHANGED_EVENT =
@@ -66,12 +73,36 @@ export const useWasteReminderSync = () => {
   const { isConnected, isMainserverUp } = useContext(NetworkContext);
   const { globalSettings } = useContext(SettingsContext);
   const selectedStreetId = globalSettings.waste?.streetId;
-  const { data: streetData, loading: streetLoading } = useWasteStreet({ selectedStreetId });
-  const { data: typesData, loading: typesLoading } = useWasteTypes();
+  // Observe the pair published by refreshCollection, including refreshes from the calendar screen.
+  const refreshCollection = useWasteCollectionRefresh();
+  const { data: streetData, loading: streetLoading } = useWasteStreet({
+    selectedStreetId,
+    cacheOnly: true
+  });
+  const { data: typesData, loading: typesLoading } = useWasteTypes({ cacheOnly: true });
   const usedTypes = useWasteUsedTypes({ streetData, typesData });
   const { getStreetString } = useStreetString();
   const lastCalendar = useRef<string | undefined>(undefined);
+  const currentRefresh = useRef<object | undefined>(undefined);
   const maintenanceQueue = useRef(Promise.resolve());
+
+  const refreshCalendar = useCallback(() => {
+    if (!selectedStreetId || !isConnected || !isMainserverUp) return;
+
+    const request = {};
+    currentRefresh.current = request;
+    // A failed refresh leaves the last good calendar intact. Retry on reconnect or resume.
+    void refreshCollection(selectedStreetId, () => request === currentRefresh.current).catch(
+      () => undefined
+    );
+  }, [isConnected, isMainserverUp, refreshCollection, selectedStreetId]);
+
+  useEffect(() => {
+    refreshCalendar();
+    return () => {
+      currentRefresh.current = undefined;
+    };
+  }, [refreshCalendar]);
 
   const syncPendingWasteReminderSettings = useCallback(async () => {
     if (!isConnected || !isMainserverUp) {
@@ -90,7 +121,9 @@ export const useWasteReminderSync = () => {
     );
 
     if (success) {
-      await markWasteReminderServerSyncSynced(serverSyncPayload);
+      await runLocalNotificationUpdate(() =>
+        markWasteReminderServerSyncSynced(serverSyncPayload, localState)
+      );
       reportWasteReminderMaintenanceSync('synced');
     } else {
       reportWasteReminderMaintenanceSync('failed-pending');
@@ -118,6 +151,8 @@ export const useWasteReminderSync = () => {
     const streetName = locationData ? getStreetString(locationData) : undefined;
 
     await rescheduleWasteReminderNotificationsFromLocalState({
+      hasInAppPermission: getInAppPermission,
+      locationData,
       streetName,
       wasteLocationTypes: streetData?.wasteAddresses?.[0]?.wasteLocationTypes,
       wasteTypesData: usedTypes
@@ -274,6 +309,12 @@ export const useWasteReminderSync = () => {
           }
 
           const stateAfterAttempt = await readWasteReminderLocalState();
+          if (
+            stateAfterAttempt?.serverSyncStatus === 'pending' &&
+            stateAfterAttempt.localCoverageUntil !== stateBeforeAttempt?.localCoverageUntil
+          ) {
+            await syncPendingWasteReminderSettings();
+          }
           if (stateAfterAttempt?.scheduling?.status !== stateBeforeAttempt?.scheduling?.status) {
             DeviceEventEmitter.emit(
               WASTE_REMINDER_SCHEDULING_STATUS_CHANGED_EVENT,
@@ -318,29 +359,42 @@ export const useWasteReminderSync = () => {
   }, [enqueueWasteReminderMaintenance]);
 
   useEffect(() => {
-    if (streetLoading || typesLoading || !streetData || !usedTypes) return;
-    const address = streetData.wasteAddresses?.[0];
+    if (!selectedStreetId || streetLoading || typesLoading || !usedTypes) return;
+
+    const address = streetData?.wasteAddresses?.[0];
+    if (!address || (address.id != null && String(address.id) !== String(selectedStreetId))) return;
+
+    // A successful native inventory check says nothing about changed pickup dates.
     const signature = JSON.stringify([
-      address?.street,
-      address?.city,
-      address?.zip,
-      address?.wasteLocationTypes,
+      selectedStreetId,
+      address.street,
+      address.city,
+      address.zip,
+      address.wasteLocationTypes,
       usedTypes
     ]);
     if (lastCalendar.current === signature) return;
     lastCalendar.current = signature;
     enqueueWasteReminderMaintenance('data-ready');
-  }, [enqueueWasteReminderMaintenance, streetData, streetLoading, typesLoading, usedTypes]);
+  }, [
+    enqueueWasteReminderMaintenance,
+    selectedStreetId,
+    streetData,
+    streetLoading,
+    typesLoading,
+    usedTypes
+  ]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active') {
+        refreshCalendar();
         enqueueWasteReminderMaintenance('foreground');
       }
     });
 
     return () => subscription.remove();
-  }, [enqueueWasteReminderMaintenance]);
+  }, [enqueueWasteReminderMaintenance, refreshCalendar]);
 
   useEffect(() => {
     const subscription = DeviceEventEmitter.addListener(

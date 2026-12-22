@@ -2,8 +2,6 @@ import { formatWasteReminderTime } from '../helpers/wasteReminderTimeHelper';
 
 export const WASTE_REMINDER_MAX_LOCAL_NOTIFICATIONS = 50;
 
-const compareAlphabetically = (left: string, right: string) => left.localeCompare(right);
-
 type WastePickUpTime = {
   pickupDate?: string;
 };
@@ -16,6 +14,7 @@ export type WasteLocationTypeReminderData = {
 export type WasteReminderOccurrence = {
   id: string;
   pickupDates: string[];
+  pickupDatesByType?: Record<string, string[]>;
   reminderAt: Date;
   wasteTypes: string[];
 };
@@ -87,17 +86,20 @@ export const buildWasteReminderSchedule = ({
     return emptySchedule('no-matching-waste-types');
   }
 
-  const hasPickupDates = matchingTypes.some(({ pickUpTimes = [] }) =>
-    pickUpTimes.some(
-      ({ pickupDate }) => !!pickupDate && !Number.isNaN(new Date(pickupDate).getTime())
-    )
+  const typesWithPickupDates = new Set(
+    matchingTypes
+      .filter(({ pickUpTimes = [] }) =>
+        pickUpTimes.some(
+          ({ pickupDate }) => !!pickupDate && !Number.isNaN(new Date(pickupDate).getTime())
+        )
+      )
+      .map(({ wasteType }) => wasteType)
   );
 
-  if (!hasPickupDates) {
-    return emptySchedule('no-pickup-dates');
-  }
+  const pickupDataIncomplete =
+    typesWithPickupDates.size !== Object.keys(registrationsByType).length;
 
-  const groupedReminders: Record<string, WasteReminderOccurrence> = {};
+  const pickups = new Map<string, WasteReminderOccurrence>();
 
   matchingTypes.forEach(({ pickUpTimes = [], wasteType }) => {
     if (!wasteType || !registrationsByType[wasteType]?.length) {
@@ -116,45 +118,45 @@ export const buildWasteReminderSchedule = ({
           time: registration.time
         });
 
-        const groupKey = reminderAt.toISOString();
-        const existing = groupedReminders[groupKey] ?? {
-          id: '',
-          pickupDates: [],
-          reminderAt,
-          wasteTypes: []
-        };
-
-        groupedReminders[groupKey] = {
-          ...existing,
-          pickupDates: Array.from(new Set([...existing.pickupDates, pickupDate])).sort(
-            compareAlphabetically
-          ),
-          wasteTypes: Array.from(new Set([...existing.wasteTypes, wasteType])).sort(
-            compareAlphabetically
-          )
-        };
+        // Only duplicate records for the same pickup and trigger share a notification.
+        const reminder = createWastePickupReminder(reminderAt, wasteType, pickupDate);
+        pickups.set(reminder.id, reminder);
       });
     });
   });
 
-  const allReminders = Object.values(groupedReminders).sort(
-    (left, right) => left.reminderAt.getTime() - right.reminderAt.getTime()
+  const calendar = Array.from(pickups.values()).sort(
+    (left, right) =>
+      left.reminderAt.getTime() - right.reminderAt.getTime() || left.id.localeCompare(right.id)
   );
-  const calendar = allReminders.map((reminder) => ({
-    ...reminder,
-    id: buildWasteReminderId(reminder)
-  }));
+  // Keep past dates for the shared queue to reconcile delayed native deliveries.
+  const allReminders = calendar.filter(({ reminderAt }) => reminderAt > now);
+  const reminders = allReminders.slice(0, maxNotifications);
+  // The server suppresses all pickups through the inclusive cutoff. Leave a whole
+  // timestamp to the server if only some of its notifications would fit locally.
+  const firstExcluded = allReminders[reminders.length];
+  if (firstExcluded) {
+    while (
+      reminders[reminders.length - 1]?.reminderAt.getTime() === firstExcluded.reminderAt.getTime()
+    ) {
+      reminders.pop();
+    }
+  }
 
-  const future = calendar.filter((reminder) => reminder.reminderAt > now);
-  const reminders = future.slice(0, maxNotifications);
+  if (pickupDataIncomplete && !reminders.length) {
+    return emptySchedule('no-pickup-dates');
+  }
+
+  const completeScheduleReason = reminders.length ? 'has-reminders' : 'no-future-reminders';
+
   return {
     queuedDates: calendar.map(({ id, reminderAt }) => ({
       identifier: id,
       when: reminderAt.getTime()
     })),
-    hasMoreReminders: future.length > reminders.length,
+    hasMoreReminders: allReminders.length > reminders.length,
     localCoverageUntil: reminders[reminders.length - 1]?.reminderAt,
-    reason: reminders.length ? 'has-reminders' : 'no-future-reminders',
+    reason: pickupDataIncomplete ? 'no-pickup-dates' : completeScheduleReason,
     reminders
   };
 };
@@ -184,12 +186,20 @@ const buildReminderDate = ({
   return reminderAt;
 };
 
-const buildWasteReminderId = ({
-  pickupDates,
-  reminderAt,
-  wasteTypes
-}: Omit<WasteReminderOccurrence, 'id'>) =>
-  `waste:${reminderAt.toISOString()}:${wasteTypes.join(',')}:${pickupDates.join(',')}`;
+const createWastePickupReminder = (
+  reminderAt: Date,
+  wasteType: string,
+  pickupDate: string
+): WasteReminderOccurrence => {
+  const pickupDates = pickupDate ? [pickupDate] : [];
+  return {
+    id: `waste:${reminderAt.toISOString()}:${wasteType}:${pickupDate}`,
+    reminderAt,
+    pickupDates,
+    pickupDatesByType: { [wasteType]: pickupDates },
+    wasteTypes: [wasteType]
+  };
+};
 
 const buildRegistrationsByType = (registrations: WasteReminderRegistration[]) =>
   registrations.reduce((acc: Record<string, WasteReminderRegistration[]>, registration) => {

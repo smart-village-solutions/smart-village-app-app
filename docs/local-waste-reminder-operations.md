@@ -53,3 +53,21 @@ Inhalte oder konkreten Termine aufzeichnen. Daten, die Nutzerinnen und Nutzer
 über den bestehenden Feedback-/Diagnosebericht bewusst übermitteln, fallen
 nicht unter diese Einschränkung und werden durch diese interne Logging-Regel
 nicht verändert.
+
+## Geänderte Abholtermine prüfen
+
+1. Für eine gespeicherte Straße Papier und Bio aktivieren, jeweils einen Tag
+   vorher um 09:00 Uhr. Papier wird am 22. Dezember abgeholt, Bio am 21. Dezember.
+2. Die App im Hintergrund lassen und den Papiertermin auf den 21. Dezember
+   vorziehen. Vor dem 20. Dezember um 09:00 Uhr online zur Startseite der App
+   zurückkehren. Der Abfallkalender muss dabei geschlossen bleiben.
+3. Auf iOS und Android prüfen, dass für den 20. Dezember um 09:00 Uhr zwei
+   getrennte Erinnerungen vorliegen. Jede nennt nur eine Abfallart.
+   Die alte Papiererinnerung für den 21. Dezember muss verschwunden sein.
+4. Mit unveränderten Daten erneut öffnen. Es dürfen keine Duplikate entstehen.
+   Bei einem Verbindungsfehler muss der bisherige Plan erhalten bleiben.
+   Nach Wiederherstellung der Verbindung und beim Kaltstart erneut prüfen.
+
+Liegen mehrere Erinnerungen genau an der Grenze von 50 lokalen Einträgen,
+übernimmt der Server den gesamten Zeitpunkt, falls die Gruppe nicht vollständig
+auf das Gerät passt. Die lokale Abdeckung endet dann am vorherigen Zeitpunkt.

@@ -284,7 +284,6 @@ const scheduleWasteReminderBatchWithVerification = async ({
         reason: scheduleReason,
         status
       });
-      await clearExpiredWastePlan(inventory, previousState, delayedIds);
       await writeWasteReminderLocalState(
         buildPendingWasteReminderState({
           localCoverageUntil,
@@ -297,6 +296,7 @@ const scheduleWasteReminderBatchWithVerification = async ({
         })
       );
 
+      await clearExpiredWastePlan(inventory, previousState, delayedIds);
       return { reason: scheduleReason, status };
     }
 
@@ -725,10 +725,16 @@ const persistUnsuccessfulReplacement = async ({
   serverSyncStatus: NonNullable<WasteReminderLocalState['serverSyncStatus']>;
 }) => {
   const ownerKey = await getWasteReminderOwnerKey();
+  // A failed calendar replacement leaves the previously confirmed native alarms in place.
+  // Keep their server cutoff until the replacement succeeds.
+  const retainedPlan =
+    previousState?.ownerKey === ownerKey &&
+    JSON.stringify(previousState.serverSyncPayload) === JSON.stringify(serverSyncPayload);
 
   try {
     await writeWasteReminderLocalState({
       ownerKey,
+      localCoverageUntil: retainedPlan ? previousState.localCoverageUntil : undefined,
       scheduledCoverageReminderNotificationIds:
         previousState?.scheduledCoverageReminderNotificationIds ?? [],
       scheduledNotificationIds: previousState?.scheduledNotificationIds ?? [],
@@ -737,7 +743,9 @@ const persistUnsuccessfulReplacement = async ({
         previousState?.ownerKey === ownerKey ? previousState?.coveredRequests : undefined,
       scheduling,
       serverSyncPayload,
-      serverSyncStatus
+      serverSyncStatus: retainedPlan
+        ? previousState.serverSyncStatus ?? serverSyncStatus
+        : serverSyncStatus
     });
   } catch (error) {
     reportWasteReminderSchedulingTransition({
@@ -828,11 +836,15 @@ const clearScheduledWasteReminderNotifications = async () => {
 export const clearWasteReminderLocalNotifications = () =>
   runWasteNotificationUpdate(clearScheduledWasteReminderNotifications);
 
-export const storeWasteReminderSettingsWithoutScheduling = async (
+export const storeWasteReminderSettingsWithoutScheduling = (
+  ...args: Parameters<typeof storeWithoutScheduling>
+) => runWasteNotificationUpdate(() => storeWithoutScheduling(...args));
+
+const storeWithoutScheduling = async (
   serverSyncPayload: WasteReminderServerSyncPayload,
   serverSyncStatus: NonNullable<WasteReminderLocalState['serverSyncStatus']> = 'pending'
 ) => {
-  await clearWasteReminderLocalNotifications();
+  await clearScheduledWasteReminderNotifications();
 
   const ownerKey = await getWasteReminderOwnerKey();
   const nextState: WasteReminderLocalState = {
@@ -855,54 +867,80 @@ export const storeWasteReminderSettingsWithoutScheduling = async (
 export type WasteReminderOwnerMigrationResult = 'unchanged' | 'migrated' | 'deferred-no-token';
 
 export const migrateWasteReminderLocalStateToCurrentOwner =
-  async (): Promise<WasteReminderOwnerMigrationResult> => {
-    const localState = await readWasteReminderLocalState();
+  (): Promise<WasteReminderOwnerMigrationResult> =>
+    runLocalNotificationUpdate(async () => {
+      const localState = await readWasteReminderLocalState();
 
-    if (!localState) {
-      reportWasteReminderOwnerMigration('unchanged');
-      return 'unchanged' as const;
-    }
+      if (!localState) {
+        reportWasteReminderOwnerMigration('unchanged');
+        return 'unchanged' as const;
+      }
 
-    const ownerKey = await getWasteReminderOwnerKey();
+      const ownerKey = await getWasteReminderOwnerKey();
 
-    if (ownerKey === 'anonymous') {
-      reportWasteReminderOwnerMigration('deferred-no-token');
-      return 'deferred-no-token' as const;
-    }
+      if (ownerKey === 'anonymous') {
+        reportWasteReminderOwnerMigration('deferred-no-token');
+        return 'deferred-no-token' as const;
+      }
 
-    if (localState.ownerKey === ownerKey) {
-      reportWasteReminderOwnerMigration('unchanged');
-      return 'unchanged' as const;
-    }
+      if (localState.ownerKey === ownerKey) {
+        reportWasteReminderOwnerMigration('unchanged');
+        return 'unchanged' as const;
+      }
 
-    await writeWasteReminderLocalState({
-      ...localState,
-      ownerKey,
-      ...(localState.serverSyncPayload
-        ? { serverSyncPayload: removeWasteReminderServerStoreIds(localState.serverSyncPayload) }
-        : {}),
-      serverSyncStatus: 'pending'
+      await writeWasteReminderLocalState({
+        ...localState,
+        ownerKey,
+        ...(localState.serverSyncPayload
+          ? { serverSyncPayload: removeWasteReminderServerStoreIds(localState.serverSyncPayload) }
+          : {}),
+        serverSyncStatus: 'pending'
+      });
+      reportWasteReminderOwnerMigration('migrated');
+
+      return 'migrated' as const;
     });
-    reportWasteReminderOwnerMigration('migrated');
 
-    return 'migrated' as const;
-  };
+const hasConflictingWasteReminderLocation = (
+  loadedLocation: WasteReminderServerSyncPayload['locationData'],
+  savedLocation: WasteReminderServerSyncPayload['locationData']
+) =>
+  (['city', 'street', 'zip'] as const).some((key) => {
+    const savedValue = savedLocation?.[key];
+    const loadedValue = loadedLocation?.[key];
+    return !!savedValue && !!loadedValue && savedValue !== loadedValue;
+  });
 
-export const rescheduleWasteReminderNotificationsFromLocalState = async ({
+export const rescheduleWasteReminderNotificationsFromLocalState = (
+  params: Parameters<typeof rescheduleCurrentPlan>[0]
+) => runWasteNotificationUpdate(() => rescheduleCurrentPlan(params));
+
+const rescheduleCurrentPlan = async ({
+  hasInAppPermission,
+  locationData,
   now = new Date(),
   streetName,
   wasteLocationTypes,
   wasteTypesData = {}
 }: {
+  hasInAppPermission?: () => Promise<boolean>;
+  locationData?: WasteReminderServerSyncPayload['locationData'];
   now?: Date;
   streetName?: string;
   wasteLocationTypes?: WasteLocationTypeReminderData[];
   wasteTypesData?: WasteTypeData;
 }) => {
+  if (hasInAppPermission && !(await hasInAppPermission())) {
+    return { status: 'permission-required' } as const;
+  }
   const localState = await readWasteReminderLocalState();
   const serverSyncPayload = localState?.serverSyncPayload;
 
-  if (!localState || !serverSyncPayload) {
+  if (
+    !localState ||
+    !serverSyncPayload ||
+    hasConflictingWasteReminderLocation(locationData, serverSyncPayload.locationData)
+  ) {
     return { status: 'waiting-for-data' } as const;
   }
 
@@ -930,7 +968,11 @@ export const rescheduleWasteReminderNotificationsFromLocalState = async ({
     wasteLocationTypes
   });
 
-  return scheduleWasteReminderNotifications({
+  if (schedule.reason === 'no-matching-waste-types' || schedule.reason === 'no-pickup-dates') {
+    return { status: 'waiting-for-data' } as const;
+  }
+
+  return scheduleWasteReminderBatchWithVerification({
     queuedDates: schedule.queuedDates,
     hasMoreReminders: schedule.hasMoreReminders,
     localCoverageUntil: schedule.localCoverageUntil,
@@ -938,7 +980,10 @@ export const rescheduleWasteReminderNotificationsFromLocalState = async ({
     reminders: schedule.reminders,
     scheduleReason: schedule.reason,
     serverSyncPayload,
-    serverSyncStatus: localState.serverSyncStatus,
+    serverSyncStatus:
+      localState.localCoverageUntil === schedule.localCoverageUntil?.toISOString()
+        ? localState.serverSyncStatus
+        : 'pending',
     streetName,
     wasteTypesData
   });

@@ -20,7 +20,7 @@ const DEV_WASTE_REMINDER_PUSH_TOKEN = 'ExponentPushToken[dev-waste-reminder]';
 type LocationData = NonNullable<WasteReminderServerSyncPayload['locationData']>;
 
 type SettingInfo = {
-  localCoverageUntil?: Date;
+  localCoverageUntil?: Date | null;
   notifyDaysBefore?: number;
   reminderSlotId?: string;
   reminderTime: Date;
@@ -36,7 +36,7 @@ type SyncActiveTypes = {
 
 type UpdateWasteReminderSettingsParams = {
   isActive: boolean;
-  localCoverageUntil?: Date;
+  localCoverageUntil?: Date | null;
   locationData?: LocationData;
   onDayBefore?: boolean | number;
   reminderSlotId?: string;
@@ -141,6 +141,9 @@ export const getReminderSettings = async (): Promise<WasteReminderSettingsFetchR
   }
 };
 
+const buildCoverageField = (coverage?: Date | null) =>
+  coverage === undefined ? {} : { local_coverage_until: coverage?.toISOString() ?? null };
+
 const updateReminderSettings = async ({
   localCoverageUntil,
   notifyDaysBefore = 0,
@@ -158,7 +161,7 @@ const updateReminderSettings = async ({
     device.platform === 'ios' || device.platform === 'android' ? device.platform : 'undefined';
   const requestBody = {
     waste_registration: {
-      ...(localCoverageUntil ? { local_coverage_until: localCoverageUntil.toISOString() } : {}),
+      ...buildCoverageField(localCoverageUntil),
       ...(reminderSlotId ? { reminder_slot_id: reminderSlotId } : {}),
       notify_at: formatTimeOfDay(reminderTime),
       notify_for_waste_type: wasteType,
@@ -289,10 +292,12 @@ export const syncWasteReminderSettingsWithServer = async (
   const legacyReminderTime =
     payload.reminderTime instanceof Date ? payload.reminderTime : new Date(payload.reminderTime);
 
+  // Release the previous server cutoff when the updated calendar has no future pickups.
+  const coverage = localCoverageUntil ?? null;
   if (payload.activeReminderRegistrations) {
     const syncResults = await Promise.all(
       payload.activeReminderRegistrations.map((registration) =>
-        syncFlexibleReminderRegistration(registration, payload.locationData, localCoverageUntil)
+        syncFlexibleReminderRegistration(registration, payload.locationData, coverage)
       )
     );
     const activeReminderRegistrations = syncResults.map(({ registration }) => registration);
@@ -331,7 +336,7 @@ export const syncWasteReminderSettingsWithServer = async (
       const storeId = payload.activeTypes[typeKey]?.storeId;
       const newIdToStore = (await updateWasteReminderSettings({
         isActive,
-        localCoverageUntil,
+        localCoverageUntil: coverage,
         locationData: payload.locationData,
         onDayBefore: payload.onDayBefore,
         reminderTime: legacyReminderTime,
@@ -368,7 +373,7 @@ export const syncWasteReminderSettingsWithServer = async (
 const syncFlexibleReminderRegistration = async (
   registration: WasteReminderServerSyncActiveRegistration,
   locationData?: LocationData,
-  localCoverageUntil?: Date
+  localCoverageUntil?: Date | null
 ) => {
   if (registration.active && registration.storeId) {
     const deletedOldRegistration = await deleteReminderSetting(registration.storeId);

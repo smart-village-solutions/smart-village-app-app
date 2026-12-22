@@ -44,6 +44,9 @@ jest.mock(
   { virtual: true }
 );
 
+const mockRefreshCollection = jest.fn<Promise<void>, [number, () => boolean]>(
+  async () => undefined
+);
 const mockStreetData = {
   wasteAddresses: [
     {
@@ -126,6 +129,7 @@ jest.mock('../../src/screens', () => ({
 }));
 
 jest.mock('../../src/hooks/waste', () => ({
+  useWasteCollectionRefresh: () => mockRefreshCollection,
   useStreetString: () => ({
     getStreetString: ({ street }: { street?: string }) => street || ''
   }),
@@ -210,6 +214,19 @@ describe('useWasteReminderSync', () => {
       listenerRemovers.set(event, remove);
       return { remove };
     });
+  });
+
+  it('invalidates outstanding calendar requests on a newer resume and on unmount', async () => {
+    const tree = await renderHook();
+    expect(mockRefreshCollection).toHaveBeenCalledWith(12, expect.any(Function));
+    const isFirstCurrent = mockRefreshCollection.mock.calls[0][1];
+    expect(isFirstCurrent()).toBe(true);
+    await act(async () => appStateListener?.('active'));
+    expect(isFirstCurrent()).toBe(false);
+    const isLatestCurrent = mockRefreshCollection.mock.calls[1][1];
+    expect(isLatestCurrent()).toBe(true);
+    act(() => tree?.unmount());
+    expect(isLatestCurrent()).toBe(false);
   });
 
   it('serializes owner cleanup, pending server sync, and local replan when app becomes active', async () => {

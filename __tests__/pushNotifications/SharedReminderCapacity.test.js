@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
+import { buildWasteReminderSchedule } from '../../src/pushNotifications/WasteReminderScheduler';
 import { reconcileReminderDates } from '../../src/pushNotifications/LocalReminderQueue';
 import { readReminderQueueFile } from '../../src/pushNotifications/reminderQueueFile';
 import {
@@ -425,4 +426,49 @@ it('moves a scheduled event onto a gift date, retaining both native alarms and b
   expect(
     JSON.parse(await readReminderQueueFile()).entries.filter((entry) => entry.source === 'event')
   ).toHaveLength(1);
+});
+
+it('replaces an old combined pickup without losing simultaneous event or birthday reminders', async () => {
+  const when = new Date(2026, 5, 2, 9);
+  await addGiftSeries('Ada', '2016-06-16');
+  await saveEventReminder(venue, { kind: 'absolute', timestamp: when.getTime() });
+  mockInventory.set('old-mixed', {
+    identifier: 'old-mixed',
+    content: {
+      data: {
+        query_type: 'WasteAddresses',
+        reminderKey: `waste:${when.toISOString()}:bio,paper:2026-06-03`
+      }
+    }
+  });
+  const schedule = buildWasteReminderSchedule({
+    selectedTypeKeys: ['bio', 'paper'],
+    reminderTime: when,
+    wasteLocationTypes: ['bio', 'paper'].map((wasteType) => ({
+      wasteType,
+      pickUpTimes: [{ pickupDate: '2026-06-03' }]
+    }))
+  });
+  await scheduleWasteReminderNotifications({
+    ...schedule,
+    serverSyncPayload: wasteBatch(2026, 1).serverSyncPayload
+  });
+
+  expect(mockInventory.has('old-mixed')).toBe(false);
+  const pending = [...mockInventory.values()].filter(
+    (req) => Number(req.trigger.date) === when.getTime()
+  );
+  expect(pending).toHaveLength(4);
+  expect(
+    pending
+      .filter((req) => req.content.data?.query_type === 'WasteAddresses')
+      .map((req) => req.content.data.wasteTypes)
+  ).toEqual([['bio'], ['paper']]);
+  const queue = JSON.parse(await readReminderQueueFile()).entries;
+  expect(
+    queue
+      .filter((entry) => entry.when === when.getTime())
+      .map((entry) => entry.source)
+      .sort()
+  ).toEqual(['event', 'gift', 'waste', 'waste']);
 });

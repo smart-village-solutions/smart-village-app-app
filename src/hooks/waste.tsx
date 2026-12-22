@@ -1,15 +1,19 @@
+import _isPlainObject from 'lodash/isPlainObject';
 import _uniqBy from 'lodash/uniqBy';
 import React, { useCallback, useContext, useMemo, useState } from 'react';
-import { useQuery } from 'react-apollo';
+import { useApolloClient, useQuery } from 'react-apollo';
 import { Alert, Keyboard, TouchableOpacity } from 'react-native';
 import { Divider } from 'react-native-elements';
 
+import appJson from '../../app.json';
 import { RegularText, Wrapper } from '../components';
 import { createWasteSuggestionStyles } from '../components/waste/wasteInputStyles';
 import { device, namespace, secrets, staticRestSuffix } from '../config';
 import { graphqlFetchPolicy, openLink } from '../helpers';
 import { NetworkContext } from '../NetworkProvider';
 import { getQuery, QUERY_TYPES } from '../queries';
+import { GET_PUBLIC_JSON_FILE } from '../queries/publicJsonFiles';
+import { WASTE_STREET } from '../queries/waste';
 import { getLocationData } from '../screens';
 import { SettingsContext } from '../SettingsProvider';
 
@@ -44,7 +48,13 @@ export const useWasteAddresses = ({
   };
 };
 
-export const useWasteStreet = ({ selectedStreetId }: { selectedStreetId?: number }) => {
+export const useWasteStreet = ({
+  selectedStreetId,
+  cacheOnly = false
+}: {
+  selectedStreetId?: number;
+  cacheOnly?: boolean;
+}) => {
   const { isConnected, isMainserverUp } = useContext(NetworkContext);
   const streetRefreshTime = useRefreshTime(
     selectedStreetId ? `waste-street-${selectedStreetId}` : 'waste-street'
@@ -56,7 +66,7 @@ export const useWasteStreet = ({ selectedStreetId }: { selectedStreetId?: number
   });
   const { data, loading, error } = useQuery(getQuery(QUERY_TYPES.WASTE_STREET), {
     variables: { ids: selectedStreetId },
-    fetchPolicy: streetFetchPolicy,
+    fetchPolicy: cacheOnly ? 'cache-only' : streetFetchPolicy,
     skip: !streetRefreshTime || !selectedStreetId
   });
 
@@ -67,10 +77,13 @@ export const useWasteStreet = ({ selectedStreetId }: { selectedStreetId?: number
   };
 };
 
-export const useWasteTypes = () => {
+const wasteTypesName = 'wasteTypes';
+
+export const useWasteTypes = ({ cacheOnly = false } = {}) => {
   const { data, loading, error } = useStaticContent({
+    fetchPolicy: cacheOnly ? 'cache-only' : undefined,
     refreshTimeKey: 'waste-types',
-    name: 'wasteTypes',
+    name: wasteTypesName,
     type: 'json'
   });
 
@@ -79,6 +92,53 @@ export const useWasteTypes = () => {
     error,
     loading
   };
+};
+
+export const useWasteCollectionRefresh = () => {
+  const client = useApolloClient();
+
+  return useCallback(
+    async (streetId: number, isCurrent: () => boolean) => {
+      const street = {
+        query: WASTE_STREET,
+        variables: { ids: streetId }
+      };
+      const types = {
+        query: GET_PUBLIC_JSON_FILE,
+        variables: { name: wasteTypesName, version: appJson.expo.version }
+      };
+
+      // Dates and their type configuration are consumed together. Keep the cached pair
+      // until both requests finish successfully and the address is still current.
+      const [streetResult, typesResult] = await Promise.allSettled([
+        client.query({ ...street, fetchPolicy: 'no-cache' }),
+        client.query({ ...types, fetchPolicy: 'no-cache' })
+      ]);
+
+      if (streetResult.status === 'rejected') throw streetResult.reason;
+      if (typesResult.status === 'rejected') throw typesResult.reason;
+
+      const content = typesResult.value.data?.publicJsonFile?.content;
+      if (
+        !_isPlainObject(content) ||
+        !Object.keys(content).length ||
+        !Object.values(content).every(_isPlainObject)
+      ) {
+        throw new TypeError('Invalid waste type configuration');
+      }
+      if (!Array.isArray(streetResult.value.data?.wasteAddresses)) {
+        throw new TypeError('Invalid waste address response');
+      }
+
+      if (!isCurrent()) return;
+
+      client.cache.performTransaction((cache) => {
+        cache.writeQuery({ ...street, data: streetResult.value.data });
+        cache.writeQuery({ ...types, data: typesResult.value.data });
+      });
+    },
+    [client]
+  );
 };
 
 export const useWasteUsedTypes = ({ streetData, typesData }) =>

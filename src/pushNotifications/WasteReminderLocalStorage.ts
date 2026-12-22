@@ -221,11 +221,20 @@ export const removeWasteReminderServerStoreIds = (
 });
 
 export const markWasteReminderServerSyncSynced = async (
-  serverSyncPayload?: WasteReminderServerSyncPayload
+  serverSyncPayload?: WasteReminderServerSyncPayload,
+  expected?: WasteReminderLocalState
 ) => {
   const currentState = await readWasteReminderLocalState();
 
-  if (!currentState) {
+  // A late server response must not acknowledge a newer calendar or another street.
+  if (
+    !currentState ||
+    (expected &&
+      (expected.ownerKey !== currentState.ownerKey ||
+        expected.localCoverageUntil !== currentState.localCoverageUntil ||
+        JSON.stringify(expected.serverSyncPayload) !==
+          JSON.stringify(currentState.serverSyncPayload)))
+  ) {
     return;
   }
 
