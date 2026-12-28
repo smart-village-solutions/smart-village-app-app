@@ -19,12 +19,13 @@ export const EventCalendarExport = ({ data, options }) => {
   const [visible, setVisible] = useState(false);
   const pendingDates = useRef(null);
 
-  const openCalendar = (dates) =>
-    createCalendarEvent({
+  const openCalendar = (dates) => {
+    void createCalendarEvent({
       title: data.title,
       ...dates,
       ...getEventRecordCalendarDetails(data)
     });
+  };
 
   const handleModalHide = () => {
     // Wait for the date picker to dismiss before presenting the native calendar form.

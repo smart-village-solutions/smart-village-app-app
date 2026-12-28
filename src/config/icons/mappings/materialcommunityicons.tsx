@@ -25,6 +25,7 @@ export const materialcommunityiconsIconMapping: Record<string, string> = {
   albums: 'album',
   camera: 'camera',
   document: 'file-document',
+  download: 'download',
   'add-image': 'image-plus',
 
   // Communication

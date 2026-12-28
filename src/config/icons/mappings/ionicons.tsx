@@ -24,6 +24,7 @@ export const ioniconsIconMapping: Record<string, string> = {
   albums: 'albums',
   camera: 'camera',
   document: 'document-text',
+  download: 'download',
   'add-image': 'image',
 
   // Communication

@@ -1,6 +1,11 @@
+import * as ExpoIcons from '@expo/vector-icons';
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
+import { IconDownload } from 'tabler-icons-react-native';
 
+import { IconProvider } from '../../src/IconProvider';
+import { SettingsContext } from '../../src/SettingsProvider';
+import { iconMappings } from '../../src/config/icons/mappings';
 import { hasNamedIcon, Icon } from '../../src/config';
 import { darkColors, lightColors } from '../../src/config/colors';
 import { ThemeContext } from '../../src/ThemeContext';
@@ -8,7 +13,7 @@ import { ThemeContext } from '../../src/ThemeContext';
 const renderIcon = (component) => {
   let tree;
 
-  renderer.act(() => {
+  act(() => {
     tree = renderer.create(component);
   });
 
@@ -19,6 +24,45 @@ describe('Icon', () => {
   const iconStyle = {
     style: jest.fn()
   };
+
+  it.each([
+    ['tabler', IconDownload, 'download'],
+    ['fontawesome', ExpoIcons.FontAwesome, 'download'],
+    ['fontawesome5', ExpoIcons.FontAwesome5, 'download'],
+    ['fontawesome6', ExpoIcons.FontAwesome6, 'download'],
+    ['ionicons', ExpoIcons.Ionicons, 'download'],
+    ['materialcommunityicons', ExpoIcons.MaterialCommunityIcons, 'download'],
+    ['materialicons', ExpoIcons.MaterialIcons, 'download'],
+    ['simplelineicons', ExpoIcons.SimpleLineIcons, 'cloud-download']
+  ])(
+    'maps download for %s via explicit iconSet and configured priority',
+    async (library, component, name) => {
+      expect(iconMappings[library].download).toBe(name);
+      const other = library === 'tabler' ? 'ionicons' : 'tabler';
+      const renderDownload = async (iconFamilies, iconSet) => {
+        let tree;
+        await act(async () => {
+          tree = renderer.create(
+            <SettingsContext.Provider value={{ globalSettings: { settings: { iconFamilies } } }}>
+              <IconProvider>
+                <Icon.NamedIcon name="download" iconSet={iconSet} />
+              </IconProvider>
+            </SettingsContext.Provider>
+          );
+        });
+
+        return tree.root.findByType(component);
+      };
+
+      const explicit = await renderDownload([other], library);
+      const configured = await renderDownload([library, other]);
+      expect(configured.type).toBe(explicit.type);
+      if (library !== 'tabler') {
+        expect(explicit.props.name).toBe(name);
+        expect(configured.props.name).toBe(name);
+      }
+    }
+  );
 
   it('renders a default Icon', () => {
     const tree = renderIcon(<Icon.EditSetting />);

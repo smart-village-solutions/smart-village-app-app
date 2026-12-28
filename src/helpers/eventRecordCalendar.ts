@@ -15,7 +15,11 @@ const parseDateTime = (date: string, time: string) =>
     true
   );
 
-const normalizeTime = (time?: string) => time?.replace(/\s+Uhr\s*$/i, '').trim();
+const normalizeTime = (time?: string) =>
+  time
+    ?.trim()
+    .replace(/\sUhr$/i, '')
+    .trimEnd();
 
 const calendarRange = (start: moment.Moment, end: moment.Moment, allDay: boolean) => {
   if (!start.isValid() || !end.isValid() || !end.isAfter(start)) return;

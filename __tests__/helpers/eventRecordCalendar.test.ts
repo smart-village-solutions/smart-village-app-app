@@ -33,6 +33,15 @@ describe('event record calendar dates', () => {
     });
   });
 
+  it('normalizes spacing and case around Uhr without treating a bare suffix as all-day', () => {
+    const padding = ' '.repeat(10000);
+    expect(
+      getEventRecordCalendarDates({ dateFrom, timeFrom: ` 09:00${padding}uHR  ` })?.startDatetime
+    ).toBe(new Date(2030, 2, 30, 9).toISOString());
+    expect(getEventRecordCalendarDates({ dateFrom, timeFrom: `09:00${padding}x` })).toBeUndefined();
+    expect(getEventRecordCalendarDates({ dateFrom, timeFrom: ' Uhr' })).toBeUndefined();
+  });
+
   it('uses an explicit end date for overnight events', () => {
     expect(
       getEventRecordCalendarDates({

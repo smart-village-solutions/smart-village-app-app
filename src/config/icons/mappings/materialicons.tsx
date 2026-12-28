@@ -24,6 +24,7 @@ export const materialiconsIconMapping: Record<string, string> = {
   albums: 'collections',
   camera: 'photo-camera',
   document: 'description',
+  download: 'download',
   'add-image': 'add-photo-alternate',
 
   // Communication
