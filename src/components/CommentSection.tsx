@@ -15,7 +15,7 @@ import { Wrapper } from './Wrapper';
 
 type Props = {
   archived?: boolean;
-  comments: Survey['comments'];
+  comments: NonNullable<Survey['comments']>;
   isMultilingual?: boolean;
   scrollViewRef: RefObject<ScrollView>;
   surveyId: string;
