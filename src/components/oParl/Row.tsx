@@ -22,6 +22,7 @@ export const Row = ({
   left,
   right,
   topDivider,
+  bottomDivider = true,
   leftWidth = 100,
   fullText,
   onPress,
@@ -30,6 +31,7 @@ export const Row = ({
   left: string;
   right?: string | JSX.Element;
   topDivider?: boolean;
+  bottomDivider?: boolean;
   leftWidth?: number;
   fullText?: boolean;
   onPress?: () => void;
@@ -49,7 +51,12 @@ export const Row = ({
 
   return (
     <Touchable accessibilityLabel={left} onPress={handlePress} disabled={!handlePress}>
-      <WrapperRow style={topDivider ? styles.doubleLine : styles.line}>
+      <WrapperRow
+        style={[
+          topDivider ? styles.doubleLine : styles.line,
+          !bottomDivider && styles.noBottomLine
+        ]}
+      >
         <Wrapper shrink style={[styles.left, { width: normalize(leftWidth) }]}>
           <RegularText small={smallLeft} numberOfLines={fullText ? undefined : 1}>
             {left}
@@ -133,6 +140,9 @@ const createStyles = (colors) => ({
   line: {
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border
+  },
+  noBottomLine: {
+    borderBottomWidth: 0
   },
   right: {
     flex: 1,

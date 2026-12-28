@@ -49,6 +49,7 @@ export type ItemData = {
 
 type Props = {
   accessibilityLabel?: string;
+  footer?: React.ReactNode;
   containerStyle?: ViewStyle;
   imageContainerStyle?: ViewStyle;
   imageContentPosition?: ImageContentPosition;
@@ -75,6 +76,7 @@ export const TextListItem: NamedExoticComponent<Props> & {
 } = memo<Props>(
   ({
     accessibilityLabel,
+    footer,
     containerStyle,
     imageContainerStyle,
     imageContentPosition,
@@ -233,6 +235,7 @@ export const TextListItem: NamedExoticComponent<Props> & {
                   {subtitle}
                 </RegularText>
               )}
+              {footer}
             </ListItem.Content>
           ) : (
             <ListItem.Content style={listItemStyle}>
@@ -249,6 +252,7 @@ export const TextListItem: NamedExoticComponent<Props> & {
                 </RegularText>
               )}
               {!!status && <RegularText>{status}</RegularText>}
+              {footer}
             </ListItem.Content>
           )}
 
@@ -327,6 +331,7 @@ TextListItem.displayName = 'TextListItem';
 
 TextListItem.propTypes = {
   accessibilityLabel: PropTypes.string,
+  footer: PropTypes.node,
   containerStyle: PropTypes.object,
   imageContainerStyle: PropTypes.object,
   imageContentPosition: PropTypes.oneOfType([PropTypes.string, PropTypes.object]),
