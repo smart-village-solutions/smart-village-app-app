@@ -257,9 +257,7 @@ export const AccessibilityProvider = ({ children }: { children?: React.ReactNode
   const baseThemeColors = features.theming
     ? configuredThemePalettes[resolvedThemeMode]
     : lightColors;
-  const isGrayscaleEnabled =
-    systemAccessibility.isGrayscaleEnabled ||
-    (features.isGrayscaleEnabled && preferences.isGrayscaleEnabled);
+  const isGrayscaleEnabled = features.isGrayscaleEnabled && preferences.isGrayscaleEnabled;
   const themeColors = useMemo(
     // RootView applies the visual filter. The palette is a centralized
     // fallback for native portals that may be hosted outside that view tree.

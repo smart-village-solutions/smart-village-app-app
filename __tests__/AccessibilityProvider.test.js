@@ -1,8 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { useContext, useEffect } from 'react';
+import { Platform } from 'react-native';
 import renderer from 'react-test-renderer';
 
 const mockUseColorScheme = jest.fn();
+let mockSystemGrayscaleEnabled = false;
 let mockSystemOnOffSwitchLabelsEnabled = false;
 let mockSetSystemAccessibility;
 
@@ -16,6 +18,7 @@ jest.mock('../src/helpers/accessibilityListeners', () => ({
     mockSetSystemAccessibility = setAccessibility;
     setAccessibility((previous) => ({
       ...previous,
+      isGrayscaleEnabled: mockSystemGrayscaleEnabled,
       isOnOffSwitchLabelsEnabled: mockSystemOnOffSwitchLabelsEnabled
     }));
 
@@ -56,12 +59,19 @@ const renderProvider = async (globalSettings) => {
 };
 
 describe('AccessibilityProvider', () => {
+  const originalPlatform = Platform.OS;
+
   beforeEach(async () => {
     currentAccessibility = undefined;
     mockUseColorScheme.mockReturnValue('light');
+    mockSystemGrayscaleEnabled = false;
     mockSystemOnOffSwitchLabelsEnabled = false;
     mockSetSystemAccessibility = undefined;
     await AsyncStorage.clear();
+  });
+
+  afterEach(() => {
+    Object.defineProperty(Platform, 'OS', { configurable: true, value: originalPlatform });
   });
 
   it('enables read aloud from the global feature gate without a user preference', async () => {
@@ -149,7 +159,20 @@ describe('AccessibilityProvider', () => {
     expect(currentAccessibility.themeMode).toBe('system');
   });
 
-  it('publishes grayscale theme colors for both app and system grayscale settings', async () => {
+  it.each(['ios', 'android'])('keeps the default palette on %s', async (os) => {
+    Object.defineProperty(Platform, 'OS', { configurable: true, value: os });
+    mockSystemGrayscaleEnabled = true;
+
+    await renderProvider({ settings: {} });
+
+    expect(currentAccessibility.system.isGrayscaleEnabled).toBe(true);
+    expect(currentAccessibility.isGrayscaleEnabled).toBe(false);
+    expect(currentAccessibility.themeColors).toBe(lightColors);
+  });
+
+  it.each(['ios', 'android'])('resolves app grayscale on %s', async (os) => {
+    Object.defineProperty(Platform, 'OS', { configurable: true, value: os });
+
     await renderProvider({
       settings: {
         accessibility: {
@@ -157,20 +180,24 @@ describe('AccessibilityProvider', () => {
         }
       }
     });
+    const colorPalette = currentAccessibility.themeColors;
 
     await renderer.act(async () => {
       currentAccessibility.setPreference('isGrayscaleEnabled', true);
     });
 
-    expect(currentAccessibility.themeColors.primary).toMatch(/^rgb\((\d+), \1, \1\)$/);
+    expect(currentAccessibility.isGrayscaleEnabled).toBe(true);
+    const grayscalePrimary = currentAccessibility.themeColors.primary;
+    expect(grayscalePrimary).toMatch(/^rgb\((\d+), \1, \1\)$/);
 
     await renderer.act(async () => {
       currentAccessibility.setPreference('isGrayscaleEnabled', false);
       mockSetSystemAccessibility((previous) => ({ ...previous, isGrayscaleEnabled: true }));
     });
 
-    expect(currentAccessibility.isGrayscaleEnabled).toBe(true);
-    expect(currentAccessibility.themeColors.primary).toMatch(/^rgb\((\d+), \1, \1\)$/);
+    expect(currentAccessibility.system.isGrayscaleEnabled).toBe(true);
+    expect(currentAccessibility.isGrayscaleEnabled).toBe(false);
+    expect(currentAccessibility.themeColors.primary).toBe(colorPalette.primary);
   });
 
   it('follows the iOS On/Off Labels setting until the user creates an app override', async () => {
