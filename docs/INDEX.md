@@ -32,6 +32,25 @@ The Smart Village App is an open source React Native application built with Expo
 
 **Configure secrets** – copy `src/config/secrets.temp` to `src/config/secrets.js` and fill in the required credentials. Details are in [docs/AUTH.md](./AUTH.md).
 
+### Optional home header logo
+
+Leave `branding.homeHeaderLogo` unset in [branding.ts](../src/config/branding.ts) to keep the
+existing home title or custom header renderer. To opt in, configure the instance's logo,
+accessible label and sizes for both orientations. Only the Home route uses this setting.
+
+```ts
+homeHeaderLogo: {
+  label: 'Town',
+  source: require('../../assets/home-header-logo.png'),
+  dark: { source: require('../../assets/home-header-logo-dark.png') },
+  portrait: { width: 120, height: 32 },
+  landscape: { width: 90, height: 24 }
+}
+```
+
+For a transparent monochrome image, use `dark: { tintColor: '#FFFFFF' }` to reuse the original
+artwork. A logo without a dark variant keeps its original colors on a light surface in dark mode.
+
 ### Essential knowledge for newcomers
 
 - React Native and Expo

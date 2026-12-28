@@ -1,7 +1,6 @@
 import { CardStyleInterpolators } from 'expo-router/build/react-navigation/stack';
 import { StackNavigationOptions } from 'expo-router/js-stack';
 import { NavigationProp, RouteProp } from 'expo-router/react-navigation';
-
 import React from 'react';
 import { StyleSheet } from 'react-native';
 
@@ -14,8 +13,11 @@ import {
 } from '../components';
 import type { AppStatusBarProps } from '../components/AppStatusBar';
 import { normalize } from '../config';
+import type { HomeHeaderLogo as LogoConfig } from '../config/branding';
 import { useTheme } from '../hooks/useTheme';
 import { ThemeColorPalette } from '../types/Theme';
+
+import { HomeHeaderLogo } from './HomeHeaderLogo';
 
 type NavigationParams = Record<string, object | undefined>;
 
@@ -32,6 +34,7 @@ export type ScreenOptionConfig = {
   headerBackgroundColor?: ThemeValue<string>;
   /** Overrides automatic contrast for image-based or otherwise custom headers. */
   headerStatusBarStyle?: ThemeValue<AppStatusBarProps['barStyle']>;
+  homeHeaderLogo?: LogoConfig;
   noHeaderLeft?: boolean;
   withBookmark?: boolean;
   withAccessibility?: boolean;
@@ -75,6 +78,7 @@ export const getScreenOptions =
     cardStyleInterpolator,
     headerBackgroundColor,
     headerStatusBarStyle,
+    homeHeaderLogo,
     noHeaderLeft = false,
     withBookmark,
     withAccessibility = true,
@@ -96,6 +100,7 @@ export const getScreenOptions =
           headerStatusBarStyle={headerStatusBarStyle}
         />
       ),
+      ...(homeHeaderLogo && { headerTitle: () => <HomeHeaderLogo logo={homeHeaderLogo} /> }),
       headerTitleStyle: styles.headerTitleStyle,
       headerTitleAlign: 'center',
       headerRight: () => (

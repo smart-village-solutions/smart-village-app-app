@@ -114,6 +114,7 @@ import {
   IndexScreen as BusIndexScreen
 } from '../../screens/BUS';
 import { ScreenName, StackConfig } from '../../types';
+import { branding } from '../branding';
 import { consts } from '../consts';
 import { texts } from '../texts';
 
@@ -353,6 +354,7 @@ export const defaultStackConfig = ({
       routeName: ScreenName.Home,
       screenComponent: HomeScreen,
       screenOptions: getScreenOptions({
+        homeHeaderLogo: branding.homeHeaderLogo,
         withDrawer: isDrawer,
         withFavorites: true,
         withProfile: false
