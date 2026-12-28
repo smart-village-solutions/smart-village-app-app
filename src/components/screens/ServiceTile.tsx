@@ -8,7 +8,8 @@ import { consts, Icon, IconSet, IconUrl, normalize } from '../../config';
 import {
   DEFAULT_TILE_GRID_COLUMNS,
   resolveServiceTileIconSize,
-  resolveServiceTileStyle
+  resolveServiceTileStyle,
+  resolveThemeOverrides
 } from '../../helpers';
 import { hasServiceTileBoxStyle, resolveServiceTileColumns } from '../../helpers/serviceTileLayout';
 import { IconLibrary } from '../../IconProvider';
@@ -22,6 +23,7 @@ import { useTheme } from '../../hooks/useTheme';
 
 export type TServiceTile = {
   accessibilityLabel: string;
+  dark?: { tile?: string };
   icon: string;
   iconName?: ComponentProps<typeof IconSet>['name'];
   iconSet?: IconLibrary;
@@ -89,7 +91,10 @@ export const ServiceTile = ({
   gridGap?: number;
   tileSizeFactor?: number;
 }) => {
-  const { colors: colors } = useTheme();
+  const { colors, mode } = useTheme();
+  const tileUri = item.dark?.tile
+    ? resolveThemeOverrides({ tile: item.tile, dark: item.dark }, mode).tile
+    : item.tile;
 
   const styles = useThemeStyles(createStyles);
   const navigation = useNavigation<StackNavigationProp<any>>();
@@ -247,7 +252,7 @@ export const ServiceTile = ({
           ) : item.icon || item.tile ? (
             <Image
               FallbackContent={serviceIconFallback}
-              source={{ uri: item.icon || item.tile }}
+              source={{ uri: item.icon || tileUri }}
               style={[
                 styles.serviceImage,
                 !!item.icon && {

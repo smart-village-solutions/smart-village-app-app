@@ -25,11 +25,9 @@ jest.mock('../../src/config', () => ({
   Icon: { NamedIcon: () => null, Visible: () => null }
 }));
 jest.mock('../../src/helpers', () => ({
+  ...jest.requireActual('../../src/helpers/appDesignSystemHelper'),
   ...jest.requireActual('../../src/helpers/serviceTileStyle'),
   ...jest.requireActual('../../src/helpers/serviceTileLayout')
-}));
-jest.mock('../../src/hooks/useTheme', () => ({
-  useTheme: () => ({ colors: {} })
 }));
 jest.mock('../../src/components/Image', () => ({ Image: () => null }));
 jest.mock('../../src/components/profile', () => ({ Badge: () => null }));
@@ -39,6 +37,8 @@ import { Image } from '../../src/components/Image';
 import { ServiceBox } from '../../src/components/ServiceBox';
 import { ServiceTile } from '../../src/components/screens/ServiceTile';
 import { BoldText } from '../../src/components/Text';
+import { themePalettes } from '../../src/config/colors';
+import { ThemeContext } from '../../src/ThemeContext';
 
 const tile = (
   tileSizeFactor = 1,
@@ -60,6 +60,34 @@ const layout = (tree: ReturnType<typeof render>, width: number) =>
   fireEvent(tree.UNSAFE_getByType(TouchableOpacity), 'layout', {
     nativeEvent: { layout: { width, height: width } }
   });
+
+describe('service tile artwork', () => {
+  const themedTile = (mode: 'light' | 'dark', element: React.ReactElement) => (
+    <ThemeContext.Provider value={{ mode, isDark: mode === 'dark', colors: themePalettes[mode] }}>
+      {element}
+    </ThemeContext.Provider>
+  );
+
+  it('switches artwork with the theme and restores the original image', () => {
+    const element = tile();
+    const item = { ...element.props.item, dark: { tile: 'https://example.com/wohnen-dark.png' } };
+    const artwork = React.cloneElement(element, { item });
+    const tree = render(themedTile('light', artwork));
+    const uri = () => tree.UNSAFE_getByType(Image).props.source.uri;
+
+    expect(uri()).toBe(element.props.item.tile);
+    tree.rerender(themedTile('dark', artwork));
+    expect(uri()).toBe(item.dark.tile);
+    tree.rerender(themedTile('light', artwork));
+    expect(uri()).toBe(element.props.item.tile);
+  });
+
+  it('keeps the original image in dark mode without an override', () => {
+    const element = tile();
+    const tree = render(themedTile('dark', element));
+    expect(tree.UNSAFE_getByType(Image).props.source.uri).toBe(element.props.item.tile);
+  });
+});
 
 describe('image tile sizing', () => {
   it('allows titled artwork cells to grow in viewing mode', () => {
