@@ -69,8 +69,8 @@ export const createCalendarEvent = async (eventDetails: Event) => {
       startDate: moment(startDatetime).toISOString(),
       title
     });
-  } catch (error) {
+  } catch {
+    // Native errors can include private event details, so only show the localized message.
     Alert.alert(texts.calendarExport.errorTitle, texts.calendarExport.errorBody);
-    return;
   }
 };
