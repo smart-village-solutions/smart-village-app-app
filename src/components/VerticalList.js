@@ -22,6 +22,7 @@ export const VerticalList = ({
   containerStyle,
   data,
   fetchMoreData,
+  paginationVersion = 0,
   isIndexStartingAt1 = false,
   isLoading = false,
   ListEmptyComponent,
@@ -47,7 +48,8 @@ export const VerticalList = ({
   const { settings = {} } = globalSettings;
   const { switchBetweenListAndMap = SWITCH_BETWEEN_LIST_AND_MAP.TOP_FILTER } = settings;
   const flatListRef = useRef();
-  const [listEndReached, setListEndReached] = useState(false);
+  const [endedVersion, setEndedVersion] = useState(-1);
+  const listEndReached = endedVersion === paginationVersion;
 
   const renderItem = useRenderItem(query, navigation, {
     isIndexStartingAt1,
@@ -63,12 +65,15 @@ export const VerticalList = ({
     if (fetchMoreData) {
       // if there is a pagination, the end of the list is reached, when no more data is returned
       // from partially fetching, so we need to check the data to determine the lists end
-      const { data: moreData } = await fetchMoreData();
+      const page = await fetchMoreData();
+      if (!page) return;
+
+      const { data: moreData } = page;
       const moreItems = query ? moreData?.[query] ?? [] : moreData ?? [];
 
-      setListEndReached(!moreItems.length);
+      setEndedVersion(moreItems.length ? -1 : paginationVersion);
     } else {
-      setListEndReached(true);
+      setEndedVersion(paginationVersion);
     }
   };
 
@@ -169,6 +174,7 @@ VerticalList.propTypes = {
   containerStyle: PropTypes.object,
   data: PropTypes.array,
   fetchMoreData: PropTypes.func,
+  paginationVersion: PropTypes.number,
   isIndexStartingAt1: PropTypes.bool,
   isLoading: PropTypes.bool,
   ListEmptyComponent: PropTypes.oneOfType([PropTypes.object, PropTypes.func]),

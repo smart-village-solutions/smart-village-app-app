@@ -19,6 +19,7 @@ const keyExtractor = (item: { id: any }, index: any) => `index${index}-id${item.
 type Props = {
   data: any;
   fetchMoreData: () => Promise<any>;
+  paginationVersion?: number;
   isLoading: boolean;
   ListEmptyComponent: React.ReactElement;
   ListFooterComponent: React.ReactElement;
@@ -33,6 +34,7 @@ type Props = {
 export const GroupedList = ({
   data,
   fetchMoreData,
+  paginationVersion = 0,
   isLoading,
   ListEmptyComponent,
   ListFooterComponent,
@@ -46,7 +48,8 @@ export const GroupedList = ({
   const { globalSettings } = useContext(SettingsContext);
   const { settings = {} } = globalSettings;
   const { switchBetweenListAndMap = SWITCH_BETWEEN_LIST_AND_MAP.TOP_FILTER } = settings;
-  const [listEndReached, setListEndReached] = useState(false);
+  const [endedVersion, setEndedVersion] = useState(-1);
+  const listEndReached = endedVersion === paginationVersion;
   const flatListRef = useRef();
   const groupKey = queryVariables?.groupKey || 'publishedAt';
   const sectionedData = useMemo(
@@ -71,11 +74,14 @@ export const GroupedList = ({
     if (fetchMoreData) {
       // if there is a pagination, the end of the list is reached, when no more data is returned
       // from partially fetching, so we need to check the data to determine the lists end
-      const { data: moreData } = await fetchMoreData();
+      const page = await fetchMoreData();
+      if (!page) return;
 
-      setListEndReached(!moreData[query].length);
+      const { data: moreData } = page;
+
+      setEndedVersion(moreData[query].length ? -1 : paginationVersion);
     } else {
-      setListEndReached(true);
+      setEndedVersion(paginationVersion);
     }
   };
 
