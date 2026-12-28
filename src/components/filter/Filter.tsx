@@ -25,6 +25,7 @@ type Props = {
   filterTypes?: FilterTypesProps[];
   initialQueryVariables?: FilterProps;
   isOverlay?: boolean;
+  onOpen?: () => void;
   queryVariables: FilterProps;
   setQueryVariables: React.Dispatch<FilterProps>;
   withSearch?: boolean;
@@ -77,6 +78,7 @@ export const Filter = ({
   filterTypes,
   initialQueryVariables,
   isOverlay = false,
+  onOpen,
   queryVariables,
   setQueryVariables,
   withSearch = false
@@ -193,7 +195,10 @@ export const Filter = ({
     <>
       <View style={[!withSearch && styles.container]}>
         <TouchableOpacity
-          onPress={() => setIsCollapsed(!isCollapsed)}
+          onPress={() => {
+            if (isCollapsed) onOpen?.();
+            setIsCollapsed(!isCollapsed);
+          }}
           accessibilityLabel={`${isCollapsed ? texts.filter.showFilter : texts.filter.hideFilter} ${
             a11yLabel.button
           }`}
