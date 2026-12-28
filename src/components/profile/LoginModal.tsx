@@ -1,11 +1,16 @@
 import { StackNavigationProp } from 'expo-router/js-stack';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, TouchableOpacity } from 'react-native';
 import { Overlay } from 'react-native-elements';
 import { useQuery } from 'react-query';
 
 import { Icon, normalize, texts } from '../../config';
-import { storeProfileUserData, storeTokens } from '../../helpers';
+import {
+  isValidThemeColor,
+  resolveThemeOverrides,
+  storeProfileUserData,
+  storeTokens
+} from '../../helpers';
 import { useStaticContent } from '../../hooks';
 import { useProfileContext } from '../../ProfileProvider';
 import { QUERY_TYPES } from '../../queries';
@@ -25,17 +30,24 @@ type TLoginModal = {
   publicJsonFile: string;
 };
 
+interface LoginPicture {
+  aspectRatio?: { HEIGHT: number; WIDTH: number };
+  dark?: Partial<LoginPicture>;
+  uri: string;
+}
+
 interface DataItem {
   backgroundColor?: string;
+  dark?: { backgroundColor?: string; picture?: Partial<LoginPicture> };
   description: string;
   headline?: string;
-  picture?: { aspectRatio?: { HEIGHT: number; WIDTH: number }; uri: string };
+  picture?: LoginPicture;
   title: string;
 }
 
 /* eslint-disable complexity */
 export const LoginModal = ({ navigation, publicJsonFile }: TLoginModal) => {
-  const { colors: colors } = useTheme();
+  const { colors, mode } = useTheme();
 
   const styles = useThemeStyles(createStyles);
   const { isLoading, isLoggedIn, currentUserData, refresh } = useProfileContext();
@@ -50,6 +62,11 @@ export const LoginModal = ({ navigation, publicJsonFile }: TLoginModal) => {
     name: publicJsonFile,
     type: 'json'
   });
+
+  const themedContent = useMemo(
+    () => resolveThemeOverrides(contentData, mode),
+    [contentData, mode]
+  );
 
   const { data: memberData } = useQuery(QUERY_TYPES.PROFILE.MEMBER, member, {
     enabled: isLoggedIn,
@@ -86,7 +103,16 @@ export const LoginModal = ({ navigation, publicJsonFile }: TLoginModal) => {
   }
 
   const memberForUpdate = memberData?.member ?? currentUserData?.member;
-  const { backgroundColor, description, headline, picture, title } = contentData || {};
+  const { description, headline, picture, title } = themedContent || {};
+  // A legacy light background can hide dark-mode text. Only use explicit dark overrides.
+  const backgroundColor =
+    mode === 'dark' && !isValidThemeColor(contentData?.dark?.backgroundColor)
+      ? colors.surface
+      : themedContent?.backgroundColor || colors.surface;
+  const uri =
+    typeof picture?.uri === 'string' && picture.uri.trim()
+      ? picture.uri
+      : contentData?.picture?.uri;
 
   return (
     <Overlay
@@ -104,18 +130,19 @@ export const LoginModal = ({ navigation, publicJsonFile }: TLoginModal) => {
         <>
           <TouchableOpacity
             accessibilityLabel={texts.accessibilityLabels.actions.close}
+            accessibilityRole="button"
             onPress={() => {
               setIsVisible(false);
               navigation.pop();
             }}
             style={styles.closeButton}
           >
-            <Icon.Close color={colors.lighterPrimary} size={normalize(16)} />
+            <Icon.Close color={colors.text} size={normalize(16)} />
           </TouchableOpacity>
 
           {!!picture && (
             <Image
-              source={picture}
+              source={{ ...picture, uri }}
               borderRadius={normalize(8)}
               aspectRatio={picture.aspectRatio || { HEIGHT: 0.7, WIDTH: 1 }}
               resizeMode="cover"
@@ -214,11 +241,10 @@ export const LoginModal = ({ navigation, publicJsonFile }: TLoginModal) => {
 const createStyles = (colors) => ({
   closeButton: {
     alignItems: 'center',
-    backgroundColor: colors.darkText,
+    backgroundColor: colors.surface,
     borderRadius: 25,
     height: normalize(32),
     justifyContent: 'center',
-    opacity: 0.64,
     position: 'absolute',
     right: normalize(16),
     top: normalize(16),
