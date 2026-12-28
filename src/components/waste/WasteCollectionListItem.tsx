@@ -4,6 +4,8 @@ import { Divider } from 'react-native-elements';
 
 import { normalize } from '../../config';
 import { momentFormat } from '../../helpers';
+import type { ListStyle } from '../../helpers/listStyle';
+import type { ThemeColorPalette } from '../../types/Theme';
 import { WasteMarkedDate, WasteTypeData } from '../../types';
 import { HeadlineText, RegularText } from '../Text';
 import { Wrapper, WrapperHorizontal, WrapperRow } from '../Wrapper';
@@ -13,8 +15,10 @@ import { Dot } from './WasteCalendarLegendEntry';
 
 export const WasteCollectionListItem = ({
   item: groupedItem,
+  listStyle,
   options
 }: {
+  listStyle?: ListStyle;
   item: (Pick<WasteMarkedDate, 'notesByType'> & { listDate: string })[];
   options: { groupKey: 'listDate'; usedTypes: WasteTypeData };
 }) => {
@@ -25,7 +29,7 @@ export const WasteCollectionListItem = ({
 
   return (
     <>
-      <Wrapper style={styles.cell}>
+      <Wrapper style={listStyle ? [styles.cell, listStyle.containerStyle] : styles.cell}>
         <WrapperRow>
           <View style={styles.width15}>
             <RegularText placeholder>{sectionHeaderTop}</RegularText>
@@ -44,7 +48,9 @@ export const WasteCollectionListItem = ({
                         <Dot color={type.color} />
                         {type.color !== type.selected_color && <Dot color={type.selected_color} />}
                         <View style={styles.labelContainer}>
-                          <RegularText>{type.label} </RegularText>
+                          <RegularText listTextStyle={listStyle?.titleStyle}>
+                            {type.label}{' '}
+                          </RegularText>
                           {!!notes.length && <RegularText error>{notes.join('\n')}</RegularText>}
                         </View>
                       </WrapperRow>
@@ -56,34 +62,36 @@ export const WasteCollectionListItem = ({
           </WrapperHorizontal>
         </WrapperRow>
       </Wrapper>
-      <WrapperHorizontal>
-        <Divider />
-      </WrapperHorizontal>
+      {listStyle?.divider?.visible !== false && (
+        <WrapperHorizontal>
+          <Divider color={listStyle?.divider?.color} width={listStyle?.divider?.width} />
+        </WrapperHorizontal>
+      )}
     </>
   );
 };
 
-const createStyles = (colors) => ({
+const createStyles = (colors: ThemeColorPalette) => ({
   cell: {
     backgroundColor: colors.surface
   },
 
   container: {
     marginBottom: normalize(8),
-    alignItems: 'center'
+    alignItems: 'center' as const
   },
 
   labelContainer: {
     flex: 1,
-    flexDirection: 'row',
-    flexWrap: 'wrap'
+    flexDirection: 'row' as const,
+    flexWrap: 'wrap' as const
   },
 
   width15: {
-    width: '15%'
+    width: '15%' as const
   },
 
   width85: {
-    width: '85%'
+    width: '85%' as const
   }
 });

@@ -1,0 +1,148 @@
+{
+  "cardListStyle": {
+    "containerStyle": { "paddingVertical": 16, "borderRadius": 0 },
+    "contentContainerStyle": { "paddingHorizontal": 0, "paddingVertical": 0, "borderRadius": 0 },
+    "titleStyle": { "fontFamily": "condbold", "fontSize": 17, "lineHeight": 23, "color": "#141414" },
+    "subtitleStyle": { "fontFamily": "regular", "fontSize": 14, "lineHeight": 18, "color": "#141414" },
+    "overtitleStyle": { "fontFamily": "condbold", "fontSize": 13, "lineHeight": 15, "color": "#141414" },
+    "imageStyle": { "borderRadius": 8 },
+    "divider": { "visible": false, "color": "#DBDBE6" },
+    "dark": {
+      "titleStyle": { "color": "#F5F5F5" },
+      "subtitleStyle": { "color": "#F5F5F5" },
+      "overtitleStyle": { "color": "#F5F5F5" },
+      "divider": { "color": "#54545A" }
+    }
+  },
+
+  "textListStyle": {
+    "containerStyle": { "paddingHorizontal": 0, "paddingVertical": 16, "borderRadius": 0 },
+    "contentContainerStyle": { "paddingHorizontal": 0, "paddingVertical": 0, "borderRadius": 0 },
+    "titleStyle": { "fontFamily": "condbold", "fontSize": 17, "lineHeight": 23, "color": "#141414" },
+    "subtitleStyle": { "fontFamily": "regular", "fontSize": 14, "lineHeight": 18, "color": "#141414" },
+    "overtitleStyle": { "fontFamily": "condbold", "fontSize": 13, "lineHeight": 15, "color": "#141414" },
+    "imageStyle": { "borderRadius": 8 },
+    "iconStyle": { "color": "#141414" },
+    "badgeStyle": { "color": "#141414" },
+    "dark": {
+      "titleStyle": { "color": "#F5F5F5" },
+      "subtitleStyle": { "color": "#F5F5F5" },
+      "overtitleStyle": { "color": "#F5F5F5" },
+      "iconStyle": { "color": "#F5F5F5" },
+      "badgeStyle": { "color": "#F5F5F5" }
+    }
+  },
+
+  "cardTextListStyle": {
+    "containerStyle": { "paddingVertical": 16, "borderRadius": 0 },
+    "contentContainerStyle": { "paddingHorizontal": 0, "paddingVertical": 0, "borderRadius": 0 },
+    "titleStyle": { "fontFamily": "condbold", "color": "#141414" },
+    "subtitleStyle": { "fontFamily": "regular", "fontSize": 14, "lineHeight": 18, "color": "#141414" },
+    "overtitleStyle": { "fontFamily": "condbold", "fontSize": 13, "lineHeight": 15, "color": "#141414" },
+    "imageStyle": { "borderRadius": 8 },
+    "badgeStyle": { "color": "#141414" },
+    "dark": {
+      "titleStyle": { "color": "#F5F5F5" },
+      "subtitleStyle": { "color": "#F5F5F5" },
+      "overtitleStyle": { "color": "#F5F5F5" },
+      "badgeStyle": { "color": "#F5F5F5" }
+    }
+  },
+
+  "imageTextListStyle": {
+    "containerStyle": { "paddingHorizontal": 0, "paddingVertical": 16, "borderRadius": 0 },
+    "contentContainerStyle": { "paddingHorizontal": 0, "paddingVertical": 0, "borderRadius": 0 },
+    "titleStyle": { "fontFamily": "condbold", "fontSize": 17, "lineHeight": 23, "color": "#141414" },
+    "subtitleStyle": { "fontFamily": "regular", "fontSize": 14, "lineHeight": 18, "color": "#141414" },
+    "overtitleStyle": { "fontFamily": "condbold", "fontSize": 13, "lineHeight": 15, "color": "#141414" },
+    "imageStyle": { "borderRadius": 8 },
+    "iconStyle": { "color": "#141414" },
+    "badgeStyle": { "color": "#141414" },
+    "dark": {
+      "titleStyle": { "color": "#F5F5F5" },
+      "subtitleStyle": { "color": "#F5F5F5" },
+      "overtitleStyle": { "color": "#F5F5F5" },
+      "iconStyle": { "color": "#F5F5F5" },
+      "badgeStyle": { "color": "#F5F5F5" }
+    }
+  },
+
+  "groupedListStyle": {
+    "containerStyle": { "paddingHorizontal": 16, "paddingVertical": 16, "borderRadius": 0 },
+    "contentContainerStyle": { "paddingHorizontal": 0, "paddingVertical": 0, "borderRadius": 0 },
+    "titleStyle": { "fontFamily": "bold", "fontSize": 16, "lineHeight": 22, "color": "#141414" },
+    "subtitleStyle": { "fontFamily": "regular", "fontSize": 16, "lineHeight": 22, "color": "#141414" },
+    "overtitleStyle": { "fontFamily": "bold", "fontSize": 14, "lineHeight": 18, "color": "#595959" },
+    "divider": { "visible": false },
+    "dark": {
+      "titleStyle": { "color": "#F5F5F5" },
+      "subtitleStyle": { "color": "#F5F5F5" },
+      "overtitleStyle": { "color": "#C7C7CC" }
+    }
+  },
+
+  "categoryListStyle": {
+    "containerStyle": { "paddingHorizontal": 0, "paddingVertical": 15.8, "borderRadius": 0 },
+    "contentContainerStyle": { "paddingHorizontal": 0, "paddingVertical": 0, "borderRadius": 0 },
+    "titleStyle": { "fontFamily": "bold", "fontSize": 16, "lineHeight": 22, "color": "#141414" },
+    "subtitleStyle": { "fontFamily": "regular", "fontSize": 14, "lineHeight": 18, "color": "#141414" },
+    "iconStyle": { "color": "#141414" },
+    "badgeStyle": { "color": "#141414" },
+    "dark": {
+      "titleStyle": { "color": "#F5F5F5" },
+      "subtitleStyle": { "color": "#F5F5F5" },
+      "iconStyle": { "color": "#F5F5F5" },
+      "badgeStyle": { "color": "#F5F5F5" }
+    }
+  },
+
+  "queries": {
+    "pointsOfInterest": {
+      "enabled": false,
+      "cardListStyle": {
+        "withoutImage": {
+          "titleStyle": { "fontFamily": "bold", "fontSize": 16, "lineHeight": 22 },
+          "divider": { "visible": true }
+        }
+      }
+    },
+
+    "search": {
+      "groupedListStyle": {
+        "containerStyle": { "paddingHorizontal": 0, "paddingVertical": 16, "borderRadius": 0 },
+        "contentContainerStyle": { "paddingHorizontal": 0, "paddingVertical": 0, "borderRadius": 0 },
+        "titleStyle": { "fontFamily": "condbold", "fontSize": 17, "lineHeight": 23, "color": "#141414" },
+        "subtitleStyle": { "fontFamily": "regular", "fontSize": 14, "lineHeight": 18, "color": "#141414" },
+        "overtitleStyle": { "fontFamily": "condbold", "fontSize": 13, "lineHeight": 15, "color": "#141414" },
+        "imageStyle": { "borderRadius": 8 },
+        "iconStyle": { "color": "#141414" },
+        "badgeStyle": { "color": "#141414" },
+        "divider": { "visible": true },
+        "dark": {
+          "titleStyle": { "color": "#F5F5F5" },
+          "subtitleStyle": { "color": "#F5F5F5" },
+          "overtitleStyle": { "color": "#F5F5F5" },
+          "iconStyle": { "color": "#F5F5F5" },
+          "badgeStyle": { "color": "#F5F5F5" }
+        }
+      }
+    },
+
+    "wasteStreet": {
+      "groupedListStyle": {
+        "containerStyle": {
+          "paddingHorizontal": 16,
+          "paddingVertical": 16,
+          "borderRadius": 0,
+          "backgroundColor": "#FFFFFF"
+        },
+        "titleStyle": { "fontFamily": "regular", "fontSize": 16, "lineHeight": 22, "color": "#141414" },
+        "divider": { "visible": true },
+        "dark": {
+          "containerStyle": { "backgroundColor": "#1E1E1E" },
+          "titleStyle": { "color": "#F5F5F5" }
+        }
+      }
+    }
+  }
+}

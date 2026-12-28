@@ -7,6 +7,7 @@ import { ListItem } from 'react-native-elements';
 
 import { consts, Icon, normalize } from '../config';
 import { isOpen, navigateToRoute, trimNewLines } from '../helpers';
+import { dividerStyle, ListStyle } from '../helpers/listStyle';
 import { useTheme } from '../hooks/useTheme';
 
 import { Image } from './Image';
@@ -56,6 +57,7 @@ type Props = {
   item: ItemData;
   leftImage?: boolean;
   listItemStyle?: ViewStyle;
+  listStyle?: ListStyle;
   listsWithoutArrows?: boolean | undefined;
   navigation: ListNavigation;
   noOvertitle?: boolean;
@@ -82,6 +84,7 @@ export const TextListItem: NamedExoticComponent<Props> & {
     item,
     leftImage = false,
     listItemStyle,
+    listStyle,
     listsWithoutArrows,
     navigation,
     noOvertitle,
@@ -118,6 +121,7 @@ export const TextListItem: NamedExoticComponent<Props> & {
       title,
       topDivider
     } = item;
+    const showDivider = listStyle?.divider?.visible ?? bottomDivider ?? true;
     const navigate = () =>
       navigation &&
       navigateToRoute({
@@ -128,15 +132,19 @@ export const TextListItem: NamedExoticComponent<Props> & {
         usePush: true
       });
     let titleText = isHeadlineTitle ? (
-      <HeadlineText small numberOfLines={titleNumberOfLines}>
+      <HeadlineText small listTextStyle={listStyle?.titleStyle} numberOfLines={titleNumberOfLines}>
         {trimNewLines(title)}
       </HeadlineText>
     ) : withCard ? (
-      <BoldText style={styles.topMargin} numberOfLines={titleNumberOfLines}>
+      <BoldText
+        style={styles.topMargin}
+        listTextStyle={listStyle?.titleStyle}
+        numberOfLines={titleNumberOfLines}
+      >
         {trimNewLines(title)}
       </BoldText>
     ) : (
-      <BoldText small numberOfLines={titleNumberOfLines}>
+      <BoldText small listTextStyle={listStyle?.titleStyle} numberOfLines={titleNumberOfLines}>
         {trimNewLines(title)}
       </BoldText>
     );
@@ -189,9 +197,14 @@ export const TextListItem: NamedExoticComponent<Props> & {
     // content and `subtitle` is used with the main title
     return (
       <ListItem
-        bottomDivider={bottomDivider !== undefined ? bottomDivider : true}
+        bottomDivider={showDivider}
         topDivider={topDivider !== undefined ? topDivider : false}
-        containerStyle={[styles.container, containerStyle]}
+        containerStyle={[
+          styles.container,
+          containerStyle,
+          listStyle?.containerStyle,
+          showDivider && dividerStyle(listStyle?.divider)
+        ]}
         badge={
           badge && {
             ...badge,
@@ -214,37 +227,63 @@ export const TextListItem: NamedExoticComponent<Props> & {
                 source={{ uri: picture.url }}
                 contentPosition={imageContentPosition}
                 style={[styles.smallImage, imageStyle, withCard && styles.withBigCardStyle]}
-                borderRadius={normalize(8)}
+                borderRadius={listStyle?.imageStyle?.borderRadius ?? normalize(8)}
                 containerStyle={[styles.smallImageContainer, imageContainerStyle]}
               />
             ) : undefined)}
 
           {withCard ? (
-            <ListItem.Content>
+            <ListItem.Content style={listStyle?.contentContainerStyle}>
               {!!overtitle && (
-                <HeadlineText smallest uppercase style={styles.overtitleMarginBottom}>
+                <HeadlineText
+                  smallest
+                  uppercase
+                  listTextStyle={listStyle?.overtitleStyle}
+                  style={styles.overtitleMarginBottom}
+                >
                   {trimNewLines(overtitle)}
                 </HeadlineText>
               )}
               {titleText}
               {statusIndicator}
               {showSubtitle && (
-                <RegularText small style={styles.subtitle} numberOfLines={subtitleNumberOfLines}>
+                <RegularText
+                  small
+                  listTextStyle={listStyle?.subtitleStyle}
+                  style={styles.subtitle}
+                  numberOfLines={subtitleNumberOfLines}
+                >
                   {subtitle}
                 </RegularText>
               )}
             </ListItem.Content>
           ) : (
-            <ListItem.Content style={listItemStyle}>
+            <ListItem.Content
+              style={
+                listStyle?.contentContainerStyle
+                  ? [listItemStyle, listStyle.contentContainerStyle]
+                  : listItemStyle
+              }
+            >
               {!noOvertitle && !!overtitle && (
-                <HeadlineText smallest uppercase style={styles.overtitleMarginBottom}>
+                <HeadlineText
+                  smallest
+                  uppercase
+                  listTextStyle={listStyle?.overtitleStyle}
+                  style={styles.overtitleMarginBottom}
+                >
                   {trimNewLines(overtitle)}
                 </HeadlineText>
               )}
               {titleText}
               {statusIndicator}
               {showSubtitle && (
-                <RegularText small style={styles.subtitle} numberOfLines={subtitleNumberOfLines}>
+                <RegularText
+                  small
+                  listTextStyle={listStyle?.subtitleStyle}
+                  style={styles.subtitle}
+                  numberOfLines={subtitleNumberOfLines}
+                >
                   {subtitle}
                 </RegularText>
               )}
@@ -257,15 +296,22 @@ export const TextListItem: NamedExoticComponent<Props> & {
               <Image
                 source={{ uri: picture.url }}
                 style={[styles.smallImage, withCard && styles.withBigCardStyle]}
-                borderRadius={withCard ? normalize(8) : undefined}
+                borderRadius={
+                  listStyle?.imageStyle?.borderRadius ?? (withCard ? normalize(8) : undefined)
+                }
                 containerStyle={styles.smallImageContainer}
               />
             ) : undefined)}
 
-          {count !== undefined && count !== null && <BoldText>{count}</BoldText>}
+          {count !== undefined && count !== null && (
+            <BoldText listTextStyle={listStyle?.badgeStyle}>{count}</BoldText>
+          )}
 
           {!listsWithoutArrows && !!navigation && !withCard && (
-            <Icon.ArrowRight color={colors.text} size={normalize(18)} />
+            <Icon.ArrowRight
+              color={listStyle?.iconStyle?.color ?? colors.text}
+              size={normalize(18)}
+            />
           )}
         </WrapperRow>
       </ListItem>
@@ -334,6 +380,7 @@ TextListItem.propTypes = {
   item: PropTypes.object.isRequired,
   leftImage: PropTypes.bool,
   listItemStyle: PropTypes.object,
+  listStyle: PropTypes.object,
   listsWithoutArrows: PropTypes.bool,
   navigation: PropTypes.object,
   noOvertitle: PropTypes.bool,

@@ -2,16 +2,19 @@ import React from 'react';
 import { FlatList, StyleSheet } from 'react-native';
 
 import { normalize } from '../../config';
-import { TextListItem } from '../TextListItem';
+import type { ListStyle } from '../../helpers/listStyle';
+import { ItemData, TextListItem } from '../TextListItem';
 
 export const SearchResultSectionList = ({
   data,
+  getListStyle,
   listsWithoutArrows,
   navigation,
   noOvertitle,
   noSubtitle
 }: {
-  data: any[];
+  data: ItemData[];
+  getListStyle?: (item: ItemData) => ListStyle | undefined;
   listsWithoutArrows?: boolean;
   navigation: any;
   noOvertitle?: boolean;
@@ -20,9 +23,10 @@ export const SearchResultSectionList = ({
   return (
     <FlatList
       data={data}
-      keyExtractor={(item: { id: any }, index: any) => `index${index}-id${item.id}`}
+      keyExtractor={(item, index) => `index${index}-id${item.id}`}
       renderItem={({ item }) => (
         <TextListItem
+          listStyle={getListStyle?.(item)}
           item={{
             ...item,
             bottomDivider: true

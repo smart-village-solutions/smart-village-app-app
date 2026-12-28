@@ -24,6 +24,7 @@ import {
   storageHelper
 } from './helpers';
 import { useHomeRefresh, useStaticContent } from './hooks';
+import { ListStylesContext } from './hooks/useListStyle';
 import { useTheme } from './hooks/useTheme';
 import { QUERY_TYPES, getQuery } from './queries';
 import { GenericType } from './types';
@@ -92,6 +93,12 @@ export const ConfigurationsProvider = ({ children }: { children?: ReactNode }) =
     { enabled: hasSueSettings, retry: false }
   );
 
+  const { data: listStyles, refetch: refetchListStyles } = useStaticContent({
+    name: 'listStyles',
+    type: 'json',
+    refreshTimeKey: 'publicJsonFile-listStyles'
+  });
+
   const { data: sueProgress, refetch: refetchSueProgress } = useStaticContent({
     refreshTimeKey: 'publicJsonFile-sueReportProgress',
     name: 'sueReportProgress',
@@ -126,6 +133,8 @@ export const ConfigurationsProvider = ({ children }: { children?: ReactNode }) =
 
   const reloadCallback = useCallback(async () => {
     setIsLoading(true);
+    // Optional content must never delay or prevent the other configuration refreshes.
+    void refetchListStyles().catch(() => undefined);
 
     try {
       if (hasCompleteSueApiConfiguration) {
@@ -136,7 +145,7 @@ export const ConfigurationsProvider = ({ children }: { children?: ReactNode }) =
       console.warn(e);
     }
     setIsLoading(false);
-  }, [hasCompleteSueApiConfiguration, refetchSueConfig, refetchSueProgress]);
+  }, [hasCompleteSueApiConfiguration, refetchListStyles, refetchSueConfig, refetchSueProgress]);
 
   useHomeRefresh(reloadCallback);
 
@@ -153,7 +162,7 @@ export const ConfigurationsProvider = ({ children }: { children?: ReactNode }) =
     <ConfigurationsContext.Provider
       value={{ ...configurations, refetch: reloadCallback, isLoading }}
     >
-      {children}
+      <ListStylesContext.Provider value={listStyles}>{children}</ListStylesContext.Provider>
     </ConfigurationsContext.Provider>
   );
 };

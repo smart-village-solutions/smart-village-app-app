@@ -21,6 +21,8 @@ import { momentFormat } from '../helpers';
 import { QUERY_TYPES } from '../queries';
 import { GenericType, ScreenName } from '../types';
 
+import { useListStyle } from './useListStyle';
+
 const { LIST_TYPES, ROOT_ROUTE_NAMES } = consts;
 
 const getListType = (query, listTypesSettings) => {
@@ -97,6 +99,7 @@ export const useRenderItem = (query, navigation, options = {}) => {
   const { settings = {} } = globalSettings;
   const { listsWithoutArrows = false } = settings;
   const listType = options.listType || getListType(query, listTypesSettings);
+  const getListStyle = useListStyle(listType || LIST_TYPES.TEXT_LIST, query, options.horizontal);
   let renderItem;
 
   const calculateBottomDivider = (item, index, section) => {
@@ -119,6 +122,7 @@ export const useRenderItem = (query, navigation, options = {}) => {
 
         return (
           <CardListItem
+            listStyle={getListStyle(item)}
             navigation={navigation}
             horizontal={options.horizontal}
             noOvertitle={options.noOvertitle}
@@ -148,6 +152,7 @@ export const useRenderItem = (query, navigation, options = {}) => {
           if (!item?.picture?.url) {
             return (
               <TextListItem
+                listStyle={getListStyle(item)}
                 item={{ ...item, bottomDivider: true }}
                 navigation={navigation}
                 noSubtitle={options.noSubtitle}
@@ -161,6 +166,7 @@ export const useRenderItem = (query, navigation, options = {}) => {
         if (index === 0) {
           return (
             <CardListItem
+              listStyle={getListStyle(item)}
               bigTitle
               horizontal={options.horizontal}
               index={index}
@@ -172,6 +178,7 @@ export const useRenderItem = (query, navigation, options = {}) => {
         } else {
           return (
             <TextListItem
+              listStyle={getListStyle(item)}
               item={{
                 ...item,
                 bottomDivider: calculateBottomDivider(item, index, section)
@@ -196,6 +203,7 @@ export const useRenderItem = (query, navigation, options = {}) => {
         if (query === QUERY_TYPES.SEARCH) {
           return (
             <SearchResultSectionList
+              getListStyle={getListStyle}
               data={item}
               listsWithoutArrows={listsWithoutArrows}
               navigation={navigation}
@@ -206,11 +214,22 @@ export const useRenderItem = (query, navigation, options = {}) => {
         }
 
         if (query === QUERY_TYPES.WASTE_STREET) {
-          return <WasteCollectionListItem item={item} options={options.queryVariables} />;
+          return (
+            <WasteCollectionListItem
+              listStyle={getListStyle()}
+              item={item}
+              options={options.queryVariables}
+            />
+          );
         }
 
         return (
-          <GroupedListItem item={item} navigation={navigation} options={options.queryVariables} />
+          <GroupedListItem
+            listStyle={getListStyle()}
+            item={item}
+            navigation={navigation}
+            options={options.queryVariables}
+          />
         );
       };
       break;
@@ -227,6 +246,7 @@ export const useRenderItem = (query, navigation, options = {}) => {
 
         return (
           <TextListItem
+            listStyle={getListStyle(item)}
             item={{
               ...item,
               bottomDivider: calculateBottomDivider(item, index, section)
@@ -319,6 +339,7 @@ export const useRenderItem = (query, navigation, options = {}) => {
         ) {
           return (
             <TextListItem
+              listStyle={getListStyle(item)}
               item={{
                 ...item,
                 bottomDivider: calculateBottomDivider(item, index, section)
@@ -336,6 +357,7 @@ export const useRenderItem = (query, navigation, options = {}) => {
 
         return (
           <TextListItem
+            listStyle={getListStyle(item)}
             item={{
               ...item,
               bottomDivider: calculateBottomDivider(item, index, section)
@@ -356,6 +378,7 @@ export const useRenderItem = (query, navigation, options = {}) => {
   }
 
   return useCallback(renderItem, [
+    getListStyle,
     query,
     listType,
     navigation,
