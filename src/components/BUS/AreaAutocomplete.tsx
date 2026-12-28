@@ -3,8 +3,11 @@ import { Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Autocomplete from 'react-native-autocomplete-input';
 import { SearchBar } from 'react-native-elements';
 
-import { colors, consts, Icon, normalize, texts } from '../../config';
+import { consts, Icon, normalize, texts } from '../../config';
 import { BUS_MIN_SEARCH_LENGTH, BUS_SEARCH_DEBOUNCE_MS, useBusAreas } from '../../hooks';
+import { useTheme } from '../../hooks/useTheme';
+import { useThemeStyles } from '../../hooks/useThemeStyles';
+import type { ThemeColorPalette } from '../../types/Theme';
 import type { BusAreaSearchResult } from '../../types';
 import { Label } from '../Label';
 import { RegularText } from '../Text';
@@ -120,24 +123,31 @@ const getHelperText = ({
   return '';
 };
 
-const SearchBarClearIcon = ({ clearSelection }: ClearIconProps) => (
-  <TouchableOpacity
-    accessibilityLabel={`${texts.accessibilityLabels.searchInputIcons.delete} ${a11yLabel.button}`}
-    activeOpacity={1}
-    onPress={clearSelection}
-  >
-    <Icon.Close color={colors.primary} size={normalize(24)} />
-  </TouchableOpacity>
-);
+const SearchBarClearIcon = ({ clearSelection }: ClearIconProps) => {
+  const { colors } = useTheme();
 
-const SearchBarSearchIcon = ({ inputValue }: SearchIconProps) =>
-  inputValue.length ? null : (
+  return (
+    <TouchableOpacity
+      accessibilityLabel={`${texts.accessibilityLabels.searchInputIcons.delete} ${a11yLabel.button}`}
+      activeOpacity={1}
+      onPress={clearSelection}
+    >
+      <Icon.Close color={colors.primary} size={normalize(24)} />
+    </TouchableOpacity>
+  );
+};
+
+const SearchBarSearchIcon = ({ inputValue }: SearchIconProps) => {
+  const { colors } = useTheme();
+
+  return inputValue.length ? null : (
     <Icon.Search
       accessibilityLabel={`${texts.accessibilityLabels.searchInputIcons.search} ${a11yLabel.button}`}
       color={colors.primary}
       size={normalize(28)}
     />
   );
+};
 
 export const AreaAutocomplete = memo(function AreaAutocomplete({
   areaId,
@@ -147,6 +157,8 @@ export const AreaAutocomplete = memo(function AreaAutocomplete({
   initialAreaName,
   onSelectArea
 }: AreaAutocompleteProps) {
+  const { colors, isDark } = useTheme();
+  const styles = useThemeStyles(createStyles);
   const [inputValue, setInputValue] = useState(areaName || '');
   const [debouncedInputValue, setDebouncedInputValue] = useState(areaName || '');
   const [isFocused, setIsFocused] = useState(false);
@@ -319,7 +331,7 @@ export const AreaAutocomplete = memo(function AreaAutocomplete({
               inputValue.length && styles.searchBarMarginLeft
             ]}
             leftIconContainerStyle={styles.searchBarLeftIconContainerStyle}
-            lightTheme
+            lightTheme={!isDark}
             onBlur={() => setIsFocused(false)}
             onChangeText={(text) => {
               setIsFocused(true);
@@ -328,7 +340,7 @@ export const AreaAutocomplete = memo(function AreaAutocomplete({
             onClearText={clearSelection}
             onFocus={() => setIsFocused(true)}
             placeholder={texts.bus.locationFilter.searchPlaceholder}
-            placeholderTextColor={colors.darkText}
+            placeholderTextColor={colors.textMuted}
             rightIconContainerStyle={styles.searchBarRightIconContainerStyle}
             searchIcon={renderSearchIcon}
             value={inputValue}
@@ -361,7 +373,7 @@ export const AreaAutocomplete = memo(function AreaAutocomplete({
   );
 });
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColorPalette) => ({
   autoCompleteContainer: {
     width: '100%'
   },
@@ -381,6 +393,7 @@ const styles = StyleSheet.create({
     width: '100%'
   },
   autoCompleteList: {
+    backgroundColor: colors.surface,
     paddingHorizontal: normalize(6),
     position: 'relative',
     ...Platform.select({
@@ -388,7 +401,7 @@ const styles = StyleSheet.create({
         borderWidth: 0
       },
       android: {
-        borderColor: colors.gray20,
+        borderColor: colors.border,
         borderRadius: 0,
         borderWidth: normalize(1),
         maxHeight: normalize(300)
@@ -396,8 +409,7 @@ const styles = StyleSheet.create({
     })
   },
   helperText: {
-    color: colors.darkText,
-    opacity: 0.7
+    color: colors.textMuted
   },
   helperTextWrapper: {
     marginTop: normalize(8),
@@ -418,7 +430,7 @@ const styles = StyleSheet.create({
   },
   searchBarInputStyle: {
     backgroundColor: colors.transparent,
-    color: colors.darkText,
+    color: colors.text,
     fontFamily: 'regular',
     fontSize: normalize(16)
   },

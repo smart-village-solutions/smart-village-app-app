@@ -1,7 +1,10 @@
 import React from 'react';
+import { StyleSheet, TouchableOpacity } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 
 import { AreaAutocomplete } from '../../src/components/BUS/AreaAutocomplete';
+import { darkColors, lightColors } from '../../src/config/colors';
+import { ThemeContext } from '../../src/ThemeContext';
 
 type AutocompleteMockProps = {
   renderTextInput?: () => React.ReactNode;
@@ -11,13 +14,6 @@ const mockSearchBar = jest.fn(() => null);
 const mockUseBusAreas = jest.fn();
 
 jest.mock('../../src/config', () => ({
-  colors: {
-    primary: '#123456',
-    darkText: '#222222',
-    backgroundRgba: 'rgba(0,0,0,0.1)',
-    borderRgba: 'rgba(0,0,0,0.2)',
-    transparent: 'transparent'
-  },
   consts: {
     a11yLabel: {
       button: '(button)'
@@ -196,5 +192,35 @@ describe('AreaAutocomplete', () => {
     });
 
     expect(mockUseBusAreas).toHaveBeenLastCalledWith('', false);
+  });
+
+  it.each([
+    ['light', lightColors],
+    ['dark', darkColors]
+  ] as const)('uses the active %s palette for the field and dropdown', (mode, colors) => {
+    act(() => {
+      testRenderer = renderer.create(
+        <ThemeContext.Provider value={{ colors, isDark: mode === 'dark', mode }}>
+          <AreaAutocomplete onSelectArea={jest.fn()} />
+        </ThemeContext.Provider>
+      );
+    });
+
+    const searchBarProps = mockSearchBar.mock.lastCall[0];
+    expect(StyleSheet.flatten(searchBarProps.inputStyle).color).toBe(colors.text);
+    expect(searchBarProps.placeholderTextColor).toBe(colors.textMuted);
+    expect(searchBarProps.lightTheme).toBe(mode === 'light');
+
+    const { style, renderItem } = testRenderer.root.findByType('Autocomplete').props.flatListProps;
+    expect(style.backgroundColor).toBe(colors.surface);
+
+    let suggestion;
+    act(() => {
+      suggestion = renderer.create(renderItem({ item: { id: 1, label: 'Testort' } }));
+    });
+    expect(suggestion.root.findByType(TouchableOpacity).props.style.backgroundColor).toBe(
+      colors.surface
+    );
+    act(() => suggestion.unmount());
   });
 });

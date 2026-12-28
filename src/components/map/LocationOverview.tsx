@@ -47,7 +47,6 @@ type VehicleStatusByUrl = Record<
 
 type Props = {
   currentPosition?: LocationObject;
-  filterByOpeningTimes?: boolean;
   navigation: StackNavigationProp<Record<string, any>>;
   position?: LocationObject;
   queryVariables: {
@@ -56,6 +55,7 @@ type Props = {
     categoryIds?: string[] | number[];
     dataProvider?: string;
     initialFilter?: 'map' | 'list';
+    onlyCurrentlyOpen?: boolean;
     radiusSearch?: {
       currentPosition?: boolean;
       distance: number;
@@ -135,13 +135,7 @@ const mapToMapMarkers = (
 };
 
 /* eslint-disable complexity */
-export const LocationOverview = ({
-  currentPosition,
-  filterByOpeningTimes,
-  navigation,
-  queryVariables,
-  route
-}: Props) => {
+export const LocationOverview = ({ currentPosition, navigation, queryVariables, route }: Props) => {
   const { colors } = useTheme();
 
   const styles = useThemeStyles(createStyles);
@@ -200,7 +194,7 @@ export const LocationOverview = ({
     }
   });
 
-  let pointsOfInterest: any[] | undefined = overviewData?.[QUERY_TYPES.POINTS_OF_INTEREST];
+  const pointsOfInterest: any[] | undefined = overviewData?.[QUERY_TYPES.POINTS_OF_INTEREST];
 
   useEffect(() => {
     if (!isConnected || !pointsOfInterest?.length) return;
@@ -250,28 +244,36 @@ export const LocationOverview = ({
     });
   }, [isConnected, pointsOfInterest]);
 
-  if (filterByOpeningTimes && pointsOfInterest) {
-    pointsOfInterest = pointsOfInterest.filter((entry) => isOpen(entry.openingHours)?.open);
-  }
+  const placesByOpeningHours = queryVariables?.onlyCurrentlyOpen
+    ? pointsOfInterest?.filter((entry) => isOpen(entry.openingHours)?.open)
+    : pointsOfInterest;
+  const visiblePlaces = queryVariables?.radiusSearch?.distance
+    ? geoLocationFilteredListItem({
+        isLocationAlertShow,
+        currentPosition,
+        listItem: placesByOpeningHours,
+        locationSettings,
+        navigation,
+        queryVariables,
+        setIsLocationAlertShow
+      })
+    : placesByOpeningHours;
 
-  if (queryVariables?.radiusSearch?.distance) {
-    pointsOfInterest = geoLocationFilteredListItem({
-      isLocationAlertShow,
-      currentPosition,
-      listItem: pointsOfInterest,
-      locationSettings,
-      navigation,
-      queryVariables,
-      setIsLocationAlertShow
-    });
+  const mapMarkers = mapToMapMarkers(visiblePlaces, vehicleStatuses);
+  const visibleSelectedPointOfInterest = mapMarkers?.find(
+    (marker) => marker.id != null && marker.id === selectedPointOfInterest
+  )?.id;
+
+  if (!loading && selectedPointOfInterest && !visibleSelectedPointOfInterest) {
+    setSelectedPointOfInterest(undefined);
   }
 
   const { data: detailsData, loading: detailsLoading } = useQuery(
     getQuery(QUERY_TYPES.POINT_OF_INTEREST),
     {
       fetchPolicy,
-      variables: { id: selectedPointOfInterest },
-      skip: !selectedPointOfInterest
+      variables: { id: visibleSelectedPointOfInterest },
+      skip: !visibleSelectedPointOfInterest
     }
   );
 
@@ -280,21 +282,21 @@ export const LocationOverview = ({
   }
 
   const showMapFilter = (queryVariables?.categoryIds?.length || 0) > 1;
-  const mapMarkers = mapToMapMarkers(pointsOfInterest, vehicleStatuses);
 
-  const item = detailsData
-    ? parseListItemsFromQuery(
-        QUERY_TYPES.POINT_OF_INTEREST,
-        {
-          ...detailsData,
-          [QUERY_TYPES.POINT_OF_INTEREST]: [detailsData?.[QUERY_TYPES.POINT_OF_INTEREST]]
-        },
-        undefined,
-        {
-          queryVariables
-        }
-      )?.[0]
-    : undefined;
+  const item =
+    visibleSelectedPointOfInterest && detailsData
+      ? parseListItemsFromQuery(
+          QUERY_TYPES.POINT_OF_INTEREST,
+          {
+            ...detailsData,
+            [QUERY_TYPES.POINT_OF_INTEREST]: [detailsData?.[QUERY_TYPES.POINT_OF_INTEREST]]
+          },
+          undefined,
+          {
+            queryVariables
+          }
+        )?.[0]
+      : undefined;
 
   if (item && !item.picture?.url) {
     const SelectedIcon = item?.iconName
@@ -312,7 +314,7 @@ export const LocationOverview = ({
     <>
       {showMapFilter && <ChipFilter queryVariables={queryVariables} refetch={refetch} />}
 
-      {(!!mapMarkers?.length || showMapFilter) && (
+      {(!!mapMarkers?.length || showMapFilter || !!queryVariables?.onlyCurrentlyOpen) && (
         <MapLibre
           currentPosition={currentPosition}
           isMultipleMarkersMap
@@ -320,13 +322,13 @@ export const LocationOverview = ({
           mapCenterPosition={mapCenterPosition}
           mapStyle={styles.map}
           onMarkerPress={setSelectedPointOfInterest}
-          selectedMarker={selectedPointOfInterest}
+          selectedMarker={visibleSelectedPointOfInterest}
           selectedPosition={selectedPosition}
           showMapFilter={showMapFilter}
         />
       )}
 
-      {!!selectedPointOfInterest && !detailsLoading && !!item && (
+      {!!visibleSelectedPointOfInterest && !detailsLoading && !!item && (
         <View
           style={[
             styles.listItemContainer,
