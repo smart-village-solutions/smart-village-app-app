@@ -2,25 +2,15 @@ import _filter from 'lodash/filter';
 import PropTypes from 'prop-types';
 import React, { useContext } from 'react';
 import { useMutation } from 'react-apollo';
-import { ActivityIndicator, Alert, DeviceEventEmitter, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, DeviceEventEmitter, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
 import { useProfileContext } from '../../ProfileProvider';
 import { SettingsContext } from '../../SettingsProvider';
 import { Icon, consts, normalize, texts } from '../../config';
 import { AUTH_MODE_USER, getApolloAuthContext } from '../../graphqlAuth';
-import {
-  isTodayOrLater,
-  matomoTrackingString,
-  momentFormat,
-  openLink,
-  trimNewLines
-} from '../../helpers';
-import { createCalendarEvent } from '../../helpers/createCalendarEvent';
-import {
-  getEventRecordCalendarDates,
-  getEventRecordCalendarDetails
-} from '../../helpers/eventRecordCalendar';
+import { isTodayOrLater, matomoTrackingString, openLink, trimNewLines } from '../../helpers';
+import { getEventRecordCalendarDates } from '../../helpers/eventRecordCalendar';
 import { useDetailRefresh, useMatomoTrackScreenView, useOpenWebScreen } from '../../hooks';
 import { QUERY_TYPES } from '../../queries';
 import { DELETE_EVENT_RECORD } from '../../queries/eventRecords';
@@ -32,13 +22,14 @@ import { HtmlView } from '../HtmlView';
 import { ImageSection } from '../ImageSection';
 import { LoadingContainer } from '../LoadingContainer';
 import { SectionHeader } from '../SectionHeader';
-import { HeadlineText, RegularText } from '../Text';
+import { HeadlineText } from '../Text';
 import { Wrapper, WrapperHorizontal, WrapperRow, WrapperVertical } from '../Wrapper';
 import { InfoCard } from '../infoCard';
 import { useThemeStyles } from '../../hooks/useThemeStyles';
 import { useTheme } from '../../hooks/useTheme';
 import { DETAIL_REFRESH_EVENT } from '../../hooks/DetailRefresh';
 
+import { EventCalendarExport } from './EventCalendarExport';
 import { OpeningTimesCard } from './OpeningTimesCard';
 import { OperatingCompany } from './OperatingCompany';
 import { PriceCard } from './PriceCard';
@@ -158,38 +149,14 @@ export const EventRecord = ({ data, navigation, readAloudControls, refetch, rout
     eventDates.shift();
   }
 
-  const renderCalendarExport = (appointment) => {
-    const calendarDates = getEventRecordCalendarDates(appointment);
-    if (!calendarDates) return null;
+  const calendarOptions =
+    eventDetail.showCalendarExport === true && title?.trim()
+      ? eventDates.flatMap((appointment) => {
+          const calendarDates = getEventRecordCalendarDates(appointment);
 
-    const label = [
-      texts.eventRecord.calendarExport,
-      momentFormat(appointment.dateFrom),
-      appointment.timeFrom
-    ]
-      .filter(Boolean)
-      .join(' ');
-
-    return (
-      <TouchableOpacity
-        accessibilityLabel={label}
-        accessibilityRole="button"
-        style={styles.calendarExport}
-        onPress={() =>
-          createCalendarEvent({
-            title,
-            ...calendarDates,
-            ...getEventRecordCalendarDetails(data)
-          })
-        }
-      >
-        <WrapperRow>
-          <Icon.NamedIcon name="download" style={styles.calendarIcon} />
-          <RegularText primary>{texts.eventRecord.calendarExport}</RegularText>
-        </WrapperRow>
-      </TouchableOpacity>
-    );
-  };
+          return calendarDates ? [{ appointment, calendarDates }] : [];
+        })
+      : [];
 
   return (
     <View>
@@ -248,9 +215,10 @@ export const EventRecord = ({ data, navigation, readAloudControls, refetch, rout
 
       {!!title && <SectionHeader big title={title} />}
 
-      {(!!addresses?.length || !!contacts?.length || !!webUrls?.length) && (
-        <SectionHeader title={texts.eventRecord.details} />
-      )}
+      {(!!addresses?.length ||
+        !!contacts?.length ||
+        !!webUrls?.length ||
+        !!calendarOptions.length) && <SectionHeader title={texts.eventRecord.details} />}
 
       <Wrapper noPaddingBottom={!!readAloudControls}>
         <InfoCard
@@ -259,6 +227,7 @@ export const EventRecord = ({ data, navigation, readAloudControls, refetch, rout
           openWebScreen={openWebScreen}
           webUrls={webUrlsSettings?.displayOnlySummary === 'true' ? [] : webUrls}
         />
+        {!!calendarOptions.length && <EventCalendarExport data={data} options={calendarOptions} />}
       </Wrapper>
       {readAloudControls}
 
@@ -269,11 +238,6 @@ export const EventRecord = ({ data, navigation, readAloudControls, refetch, rout
             openingHours={eventDates}
             MAX_INITIAL_NUM_TO_RENDER={MAX_INITIAL_NUM_TO_RENDER}
             appointmentsShowMoreButton={appointmentsShowMoreButton}
-            renderAppointmentAction={
-              eventDetail.showCalendarExport === true && title?.trim()
-                ? renderCalendarExport
-                : undefined
-            }
           />
         </WrapperVertical>
       )}
@@ -324,13 +288,6 @@ export const EventRecord = ({ data, navigation, readAloudControls, refetch, rout
 /* eslint-enable complexity */
 
 const createStyles = () => ({
-  calendarExport: {
-    justifyContent: 'center',
-    minHeight: normalize(48)
-  },
-  calendarIcon: {
-    marginRight: normalize(8)
-  },
   iframeWebView: {
     height: normalize(210),
     width: '100%'

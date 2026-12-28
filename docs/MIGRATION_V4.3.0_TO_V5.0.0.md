@@ -999,9 +999,9 @@ these settings.
 #### Saving event dates to the device calendar
 
 Set `settings.eventDetail.showCalendarExport` to the JSON boolean `true` in the municipality's
-versioned `globalSettings` to show “Termin speichern” for each valid appointment on the standard
-event detail screen. The default is off. Participation projects and volunteer events keep their
-existing calendar actions.
+versioned `globalSettings` to show “Termin speichern” in the Details section of a standard event
+with at least one valid appointment. The default is off. Participation projects and volunteer
+events keep their existing calendar actions.
 
 ```json
 {
@@ -1011,7 +1011,8 @@ existing calendar actions.
 }
 ```
 
-The system calendar form opens for the selected occurrence. Dates without times are all-day
+With one valid appointment the system calendar form opens directly. With multiple appointments,
+users first select a date and time from the full list. Dates without times are all-day
 events, including the last day of a range. A missing end time defaults to one hour after the
 start time on the final date. Invalid dates, missing start times with an end time, and
 non-positive durations have no calendar action.
