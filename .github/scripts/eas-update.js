@@ -28,7 +28,9 @@ execSync(`yarn prettier --write ${appJsonPath}`, { stdio: 'inherit' });
 
 console.log(`✅ expo.extra.otaVersion has been incremented to ${appJson.expo.extra.otaVersion}.`);
 
-execSync(`eas update --channel production --message "${updateMessage}"`, { stdio: 'inherit' });
+execSync(`eas update --channel production --environment production --message "${updateMessage}"`, {
+  stdio: 'inherit'
+});
 
 // Perform Git commit
 execSync('git add app.json', { stdio: 'inherit' });
