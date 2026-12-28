@@ -48,7 +48,7 @@ export const useStaticContent = <T>({
 } => {
   const { isConnected, isMainserverUp } = useContext(NetworkContext);
 
-  const refreshTime = useRefreshTime(refreshTimeKey ?? name, refreshInterval);
+  const refreshTime = useRefreshTime(refreshTimeKey ?? name, refreshInterval, skip);
 
   const fetchPolicy =
     overrideFetchPolicy ??
