@@ -16,22 +16,11 @@ import { BoldText } from './Text';
 import { Touchable } from './Touchable';
 import { Wrapper } from './Wrapper';
 
-const pointsOfInterestAndToursListCache = new Map<number, unknown[]>();
-
-// Keep exactly one shuffled snapshot per fetched data version so tab switches reuse the same order.
-const cachePointsOfInterestAndToursListData = (cacheKey: number, listData: unknown[]) => {
-  pointsOfInterestAndToursListCache.set(cacheKey, listData);
-
-  if (pointsOfInterestAndToursListCache.size > 1) {
-    const oldestKey = pointsOfInterestAndToursListCache.keys().next().value;
-
-    if (oldestKey !== undefined) {
-      pointsOfInterestAndToursListCache.delete(oldestKey);
-    }
-  }
-
-  return listData;
-};
+// Different section queries can complete at the same time. Cache by response as well as version.
+const pointsOfInterestAndToursListCache = new WeakMap<
+  object,
+  { updatedAt: number; listData: unknown[] }
+>();
 
 type Props = {
   additionalData?: unknown[];
@@ -59,6 +48,7 @@ type Props = {
   showEventDateTime?: boolean;
   showButton?: boolean;
   showLink?: boolean;
+  showWhenEmpty?: boolean;
   skipLastDivider?: boolean;
 };
 
@@ -94,6 +84,7 @@ export const DataListSection = ({
   showEventDateTime = false,
   showButton,
   showLink,
+  showWhenEmpty = false,
   skipLastDivider = false
 }: Props) => {
   const { colors } = useTheme();
@@ -132,17 +123,18 @@ export const DataListSection = ({
     queryKey: query === QUERY_TYPES.VOUCHERS ? QUERY_TYPES.GENERIC_ITEMS : query
   };
 
-  let listData =
-    isPointsOfInterestAndTours && queryUpdatedAt
-      ? pointsOfInterestAndToursListCache.get(queryUpdatedAt)
+  const cached =
+    isPointsOfInterestAndTours && sectionData && queryUpdatedAt
+      ? pointsOfInterestAndToursListCache.get(sectionData)
       : undefined;
+  let listData = cached && cached.updatedAt === queryUpdatedAt ? cached.listData : undefined;
 
   if (!listData) {
     listData = parseListItemsFromQuery(query, sectionData, sectionTitleDetail, queryOptions);
 
-    if (isPointsOfInterestAndTours && queryUpdatedAt && listData?.length) {
+    if (isPointsOfInterestAndTours && sectionData && queryUpdatedAt && listData?.length) {
       // Cache the already shuffled output so the same query result keeps the same order.
-      listData = cachePointsOfInterestAndToursListData(queryUpdatedAt, listData);
+      pointsOfInterestAndToursListCache.set(sectionData, { updatedAt: queryUpdatedAt, listData });
     }
   }
 
@@ -154,22 +146,25 @@ export const DataListSection = ({
     );
   }
 
-  if (listData?.length) {
-    const visibleData = (isRandom ? _shuffle(listData) : listData).slice(0, limit);
+  if (listData?.length || showWhenEmpty) {
+    const items = listData ?? [];
+    const visibleData = (isRandom ? _shuffle(items) : items).slice(0, limit);
     const renderedData = skipLastDivider ? removeLastDivider(visibleData) : visibleData;
 
     return (
       <View>
         {renderSectionHeader()}
 
-        <ListComponent
-          data={renderedData}
-          horizontal={horizontal}
-          navigation={navigation}
-          listType={listType}
-          query={query}
-          isIndexStartingAt1={isIndexStartingAt1}
-        />
+        {!!renderedData.length && (
+          <ListComponent
+            data={renderedData}
+            horizontal={horizontal}
+            navigation={navigation}
+            listType={listType}
+            query={query}
+            isIndexStartingAt1={isIndexStartingAt1}
+          />
+        )}
 
         {!!linkTitle && !!navigateLink && showLink && (
           <Wrapper>

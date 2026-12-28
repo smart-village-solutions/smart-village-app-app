@@ -1,15 +1,28 @@
 import gql from 'graphql-tag';
 
-export const GET_POINTS_OF_INTEREST_AND_TOURS = gql`
+const pointsOfInterestAndToursQuery = (withCategoryFilters) => gql`
   query PointsOfInterestAndTours(
     $idsTour: [ID]
     $idsPoi: [ID]
+    $categoryIdsPoi: [ID]
+    ${withCategoryFilters ? '$includePoiCategoryIds: [ID] $excludePoiCategoryIds: [ID]' : ''}
     $limit: Int
     $orderPoi: PointsOfInterestOrder
     $orderTour: ToursOrder
     $onlyWithImage: Boolean
   ) {
-    pointsOfInterest(ids: $idsPoi, limit: $limit, order: $orderPoi, onlyWithImage: $onlyWithImage) {
+    pointsOfInterest(
+      ids: $idsPoi
+      categoryIds: $categoryIdsPoi
+      ${
+        withCategoryFilters
+          ? 'includeDisplayedCategoryIds: $includePoiCategoryIds excludeDisplayedCategoryIds: $excludePoiCategoryIds'
+          : ''
+      }
+      limit: $limit
+      order: $orderPoi
+      onlyWithImage: $onlyWithImage
+    ) {
       id
       name
       category {
@@ -108,3 +121,6 @@ export const GET_POINTS_OF_INTEREST_AND_TOURS = gql`
     }
   }
 `;
+
+export const GET_POINTS_OF_INTEREST_AND_TOURS = pointsOfInterestAndToursQuery(false);
+export const GET_FILTERED_POINTS_OF_INTEREST_AND_TOURS = pointsOfInterestAndToursQuery(true);
