@@ -627,6 +627,44 @@ Set `static contextType = ThemeContext`, then build styles from `this.context.co
 - Pull-to-refresh controls created by `usePullToRefetch` already use `refreshControl` from the active palette.
 - Status must never be communicated by color alone; retain a text or icon label in both themes.
 
+### Onboarding and noticeboard login
+
+Each `appIntroSlides` entry can set `dark.image` for artwork that needs different contrast
+on a dark surface. Keep the default `image` URL on every slide. The app uses it in light
+mode and whenever `dark.image` is missing or blank.
+
+```json
+[
+  {
+    "image": "https://example.com/welcome.png",
+    "dark": { "image": "https://example.com/welcome-dark.png" },
+    "title": "Welcome",
+    "text": "Explore your neighborhood."
+  }
+]
+```
+
+In `loginModal`, `backgroundColor` applies only in light mode. Dark mode uses the theme's
+`surface` color by default, so existing light backgrounds can stay in place. Set
+`dark.backgroundColor` only if a custom dark surface is needed. Check its contrast with the
+theme's text and outlined button colors. Both modes use `picture.uri` unless a nonblank
+`picture.dark.uri` is available in dark mode. You can also set `dark.picture.uri` at the root.
+The default aspect ratio carries over to the dark picture.
+
+```json
+{
+  "backgroundColor": "#FAFAFA",
+  "dark": { "backgroundColor": "#202020" },
+  "picture": {
+    "uri": "https://example.com/login.png",
+    "dark": { "uri": "https://example.com/login-dark.png" },
+    "aspectRatio": { "HEIGHT": 0.5, "WIDTH": 1 }
+  },
+  "title": "Join the noticeboard",
+  "description": "Sign in to share a post."
+}
+```
+
 ### Themed `tabNavigation` static content
 
 The four root-level tab bar color fields remain supported as legacy light-mode configuration. Dark mode uses the semantic app palette unless `themeColors.dark` is provided. This prevents an existing light-only `tabNavigation` payload from forcing a light tab bar in dark mode.

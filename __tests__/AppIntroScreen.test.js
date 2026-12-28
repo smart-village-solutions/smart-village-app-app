@@ -24,7 +24,7 @@ jest.mock('../src/components', () => {
     AppStatusBar: Stub,
     BoldText: Stub,
     Checkbox: Stub,
-    Image: Stub,
+    Image: 'mock-image',
     RegularText: Stub,
     SafeAreaViewFlex: Stub,
     Wrapper: Stub
@@ -47,6 +47,7 @@ jest.mock('../src/config', () => ({
 }));
 
 jest.mock('../src/helpers', () => ({
+  ...jest.requireActual('../src/helpers/appDesignSystemHelper'),
   addToStore: jest.fn(),
   Initializer: { TermsAndConditions: 'terms-and-conditions' },
   readFromStore: (...args) => mockReadFromStore(...args)
@@ -56,15 +57,9 @@ jest.mock('../src/hooks', () => ({
   useStaticContent: (...args) => mockUseStaticContent(...args)
 }));
 
-jest.mock('../src/hooks/useTheme', () => ({
-  useTheme: () => ({ colors: { surface: '#fff', darkText: '#000' } })
-}));
-
-jest.mock('../src/hooks/useThemeStyles', () => ({
-  useThemeStyles: (createStyles) => createStyles({ surface: '#fff', darkText: '#000' })
-}));
-
-jest.mock('../src/jsonValidation', () => ({ parseIntroSlides: jest.fn() }));
+jest.mock('../src/jsonValidation', () =>
+  jest.requireActual('../src/jsonValidation/appIntroValidator')
+);
 jest.mock('../src/OnboardingManager', () => ({
   HAS_TERMS_AND_CONDITIONS_STORE_KEY: 'has-terms',
   TERMS_AND_CONDITIONS_STORE_KEY: 'terms'
@@ -77,6 +72,8 @@ jest.mock('../src/AccessibilityProvider', () => {
 });
 jest.mock('../src/screens/HtmlScreen', () => ({ HtmlScreen: () => null }));
 
+import { ThemeContext } from '../src/ThemeContext';
+import { darkColors, lightColors } from '../src/config/colors';
 import { AppIntroScreen } from '../src/screens/AppIntroScreen';
 
 describe('AppIntroScreen', () => {
@@ -92,6 +89,45 @@ describe('AppIntroScreen', () => {
       loading: false
     });
   });
+
+  it.each([
+    [{ image: 'night.png' }, 'night.png'],
+    [undefined, 'day.png'],
+    [{ image: '  ' }, 'day.png'],
+    [{ image: 123 }, 'day.png']
+  ])(
+    'selects the slide image when the theme changes with dark override %p',
+    async (dark, expected) => {
+      mockUseStaticContent.mockImplementation(({ parseFromJson }) => ({
+        data: parseFromJson([{ image: 'day.png', dark, title: 'Title', text: 'Text' }])
+      }));
+      let screen;
+      let slide;
+      await renderer.act(async () => {
+        screen = renderer.create(<AppIntroScreen setOnboardingComplete={jest.fn()} />);
+      });
+      const { data, renderItem } = screen.root.findByType('mock-intro-slider').props;
+      const renderSlide = (isDark) => (
+        <ThemeContext.Provider
+          value={{
+            isDark,
+            mode: isDark ? 'dark' : 'light',
+            colors: isDark ? darkColors : lightColors
+          }}
+        >
+          {renderItem({ item: data[0] })}
+        </ThemeContext.Provider>
+      );
+      await renderer.act(async () => {
+        slide = renderer.create(renderSlide(false));
+      });
+      expect(slide.root.findByType('mock-image').props.source.uri).toBe('day.png');
+      await renderer.act(async () => {
+        slide.update(renderSlide(true));
+      });
+      expect(slide.root.findByType('mock-image').props.source.uri).toBe(expected);
+    }
+  );
 
   it('shows and runs the final action when no terms slide exists and terms are not accepted', async () => {
     const setOnboardingComplete = jest.fn();

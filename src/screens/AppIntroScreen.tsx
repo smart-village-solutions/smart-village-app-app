@@ -23,7 +23,7 @@ import {
   Wrapper
 } from '../components';
 import { consts, device, Icon, normalize, texts } from '../config';
-import { addToStore, Initializer, readFromStore } from '../helpers';
+import { addToStore, Initializer, readFromStore, resolveThemeOverrides } from '../helpers';
 import { useStaticContent } from '../hooks';
 import { useTheme } from '../hooks/useTheme';
 import { useThemeStyles } from '../hooks/useThemeStyles';
@@ -206,13 +206,13 @@ const renderSlide: ListRenderItem<AppIntroSlide> = ({
   reduceMotion: boolean;
   styles: ReturnType<typeof createStyles>;
 }) => {
-  const ImageComponent = () => (
-    <Image
-      source={{ uri: item.image }}
-      containerStyle={styles.imageContainer}
-      resizeMode="contain"
-    />
-  );
+  const ImageComponent = () => {
+    const { mode } = useTheme();
+    const { image } = resolveThemeOverrides(item, mode);
+    const uri = typeof image === 'string' && image.trim() ? image : item.image;
+
+    return <Image source={{ uri }} containerStyle={styles.imageContainer} resizeMode="contain" />;
+  };
 
   const TitleComponent = () => (
     <Wrapper noPaddingBottom>
