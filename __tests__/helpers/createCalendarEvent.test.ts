@@ -84,6 +84,25 @@ describe('createCalendarEvent', () => {
     );
   });
 
+  it.each(['requestCalendarPermissionsAsync', 'getDefaultCalendarAsync'] as const)(
+    'reports an older iOS failure in %s without opening the form',
+    async (method) => {
+      Object.defineProperty(Platform, 'Version', { configurable: true, value: '16.4' });
+      (Calendar.requestCalendarPermissionsAsync as jest.Mock).mockResolvedValue({
+        status: 'granted'
+      });
+      (Calendar[method] as jest.Mock).mockRejectedValueOnce(new Error('failed'));
+
+      await createCalendarEvent(event);
+
+      expect(Calendar.createEventInCalendarAsync).not.toHaveBeenCalled();
+      expect(Alert.alert).toHaveBeenCalledWith(
+        'Fehler',
+        'Kalendereintrag konnte nicht exportiert werden'
+      );
+    }
+  );
+
   it('shows the existing error alert when the system form cannot be opened', async () => {
     (Calendar.createEventInCalendarAsync as jest.Mock).mockRejectedValue(new Error('failed'));
 

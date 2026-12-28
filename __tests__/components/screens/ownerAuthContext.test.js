@@ -1,12 +1,14 @@
 /* eslint-disable react/prop-types */
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
-import { DeviceEventEmitter } from 'react-native';
+import { DeviceEventEmitter, TouchableOpacity } from 'react-native';
 
 import { SettingsContext } from '../../../src/SettingsProvider';
+import { createCalendarEvent } from '../../../src/helpers/createCalendarEvent';
 import { useOpenWebScreen } from '../../../src/hooks';
 import { DETAIL_REFRESH_EVENT } from '../../../src/hooks/DetailRefresh';
 import { AUTH_MODE_USER, getApolloAuthContext } from '../../../src/graphqlAuth';
+import { Modal } from '../../../src/components/Modal';
 import { EventRecord } from '../../../src/components/screens/EventRecord';
 import { NewsItem } from '../../../src/components/screens/NewsItem';
 import { PointOfInterest } from '../../../src/components/screens/PointOfInterest';
@@ -73,6 +75,7 @@ jest.mock('../../../src/helpers', () => ({
   isValidGeoLocation: jest.fn((location) => location?.latitude === 51.86),
   matomoTrackingString: jest.fn(() => 'tracking'),
   mergeWebUrls: jest.fn(() => []),
+  momentFormat: (value) => value,
   momentFormatUtcToLocal: jest.fn(() => ''),
   openLink: jest.fn(),
   parseListItemsFromQuery: jest.fn(() => []),
@@ -81,6 +84,7 @@ jest.mock('../../../src/helpers', () => ({
 
 jest.mock('../../../src/config', () => ({
   colors: {},
+  device: { platform: 'android' },
   consts: {
     MAP: {
       DEFAULT_PIN: 'default-pin'
@@ -95,11 +99,13 @@ jest.mock('../../../src/config', () => ({
   },
   Icon: {
     Mail: () => null,
+    NamedIcon: () => null,
     Pencil: () => null,
     Trash: () => null
   },
   normalize: (value) => value,
   texts: {
+    accessibilityLabels: { actions: { loadMore: 'More' } },
     noticeboard: {
       abort: 'Abort',
       alerts: {
@@ -128,8 +134,12 @@ jest.mock('../../../src/config', () => ({
       weekday: {},
       writeMessage: 'Write'
     },
+    calendarExport: { abort: 'Abbrechen' },
     eventRecord: {
+      selectAppointment: 'Termin auswählen',
       appointments: 'Appointments',
+      appointmentsShowMoreButton: 'More',
+      calendarExport: 'Termin speichern',
       description: 'Description',
       details: 'Details',
       operatingCompany: 'Operating company',
@@ -167,6 +177,12 @@ jest.mock('../../../src/types', () => ({
     ProfileMessaging: 'ProfileMessaging',
     ProfileUpdate: 'ProfileUpdate'
   }
+}));
+
+jest.mock('react-native-elements', () => ({ Divider: () => null }));
+
+jest.mock('../../../src/components/Modal', () => ({
+  Modal: ({ isVisible, children }) => (isVisible ? children : null)
 }));
 
 jest.mock('../../../src/components/Button', () => {
@@ -333,14 +349,9 @@ jest.mock('../../../src/components/screens/AvailableVehicles', () => {
   };
 });
 
-jest.mock('../../../src/components/screens/OpeningTimesCard', () => {
-  const React = require('react');
-  const { View } = require('react-native');
-
-  return {
-    OpeningTimesCard: () => <View />
-  };
-});
+jest.mock('../../../src/helpers/createCalendarEvent', () => ({
+  createCalendarEvent: jest.fn()
+}));
 
 jest.mock('../../../src/components/screens/OperatingCompany', () => {
   const React = require('react');
@@ -448,6 +459,83 @@ describe('content detail screen actions', () => {
       );
     }
   );
+
+  const renderCalendar = (showCalendarExport, data) => {
+    const settings = { eventDetail: { showCalendarExport, numToRender: 1 } };
+    return renderComponent(
+      <SettingsContext.Provider value={{ globalSettings: { settings } }}>
+        <EventRecord
+          data={{ id: 'event-1', title: 'Workshop', ...data }}
+          navigation={navigation}
+          route={route}
+        />
+      </SettingsContext.Provider>
+    );
+  };
+
+  it.each([undefined, false, 'true'])('hides calendar export for setting %s', async (setting) => {
+    const view = await renderCalendar(setting, { dates: [{ dateFrom: '2030-05-02' }] });
+    expect(view.root.findAllByType(TouchableOpacity)).toHaveLength(0);
+  });
+
+  it('hides the calendar action when no appointment is valid', async () => {
+    const view = await renderCalendar(true, { dates: [{ dateFrom: 'invalid' }] });
+    expect(view.root.findAllByType(TouchableOpacity)).toHaveLength(0);
+  });
+
+  it('opens the only valid date directly from Details even without contact data', async () => {
+    const view = await renderCalendar(true, {
+      dates: [{ dateFrom: '2030-05-02' }, { dateFrom: 'invalid' }]
+    });
+    const sections = view.root.findAllByType(SectionHeader).map(({ props }) => props.title);
+    expect(sections).toEqual(['Workshop', 'Details', 'Appointments']);
+    expect(view.root.findAllByType(Modal)).toHaveLength(0);
+    const action = view.root.findByType(TouchableOpacity);
+    expect(action.props.accessibilityLabel).toBe('Termin speichern');
+    action.props.onPress();
+    expect(createCalendarEvent).toHaveBeenCalledWith(expect.objectContaining({ allDay: true }));
+  });
+
+  it('offers every valid occurrence and exports the selected date after dismissal', async () => {
+    const view = await renderCalendar(true, {
+      recurring: true,
+      description: '<p>Art &amp; music</p><p>Free</p>',
+      addresses: [{ street: 'Park 1', city: 'Berlin' }],
+      dates: [
+        { dateFrom: '2030-05-01', dateTo: '2030-05-31' },
+        { dateFrom: '2030-05-02' },
+        { dateFrom: 'invalid' },
+        { dateFrom: '2030-05-09', timeFrom: '11:00', timeTo: '12:30' }
+      ]
+    });
+    const action = view.root.findByType(TouchableOpacity);
+    const modal = view.root.findByType(Modal);
+    await act(async () => action.props.onPress());
+    expect(modal.props.isVisible).toBe(true);
+    await act(async () => modal.props.onModalVisible());
+    modal.props.onModalHide();
+    expect(createCalendarEvent).not.toHaveBeenCalled();
+
+    await act(async () => action.props.onPress());
+    const choices = modal.findAllByType(TouchableOpacity);
+    expect(choices.map(({ props }) => props.accessibilityLabel)).toEqual([
+      '2030-05-02',
+      '2030-05-09 11:00 - 12:30 Uhr'
+    ]);
+    await act(async () => choices[1].props.onPress());
+    expect(modal.props.isVisible).toBe(false);
+    expect(createCalendarEvent).not.toHaveBeenCalled();
+    modal.props.onModalHide();
+    expect(createCalendarEvent).toHaveBeenCalledTimes(1);
+    expect(createCalendarEvent).toHaveBeenCalledWith({
+      title: 'Workshop',
+      description: 'Art & music Free',
+      location: 'Park 1, Berlin',
+      allDay: false,
+      startDatetime: new Date(2030, 4, 9, 11).toISOString(),
+      endDatetime: new Date(2030, 4, 9, 12, 30).toISOString()
+    });
+  });
 
   it('passes user auth context to owner delete mutations for content detail screens', async () => {
     await renderComponent(

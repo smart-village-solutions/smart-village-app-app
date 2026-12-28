@@ -64,7 +64,14 @@ const formatTimeLabel = (time) => {
   return normalizedTime ? `${normalizedTime} Uhr` : undefined;
 };
 
-const formatInlineDateTime = ({ dateFrom, datePrefix, dateTo, timeFrom, timeTo, useYear }) => {
+export const formatInlineDateTime = ({
+  dateFrom,
+  datePrefix,
+  dateTo,
+  timeFrom,
+  timeTo,
+  useYear
+}) => {
   const returnFormatDate = useYear ? 'DD.MM.YYYY' : 'DD.MM.';
   const formattedDateFrom = dateFrom ? momentFormat(dateFrom, returnFormatDate) : undefined;
   const formattedDateTo = dateTo ? momentFormat(dateTo, returnFormatDate) : undefined;

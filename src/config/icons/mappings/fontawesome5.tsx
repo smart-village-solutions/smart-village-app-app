@@ -25,6 +25,7 @@ export const fontawesome5IconMapping: Record<string, string> = {
   albums: 'images',
   camera: 'camera',
   document: 'file-alt',
+  download: 'download',
   'add-image': 'plus',
 
   // Communication

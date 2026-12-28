@@ -24,6 +24,7 @@ export const tablerIconMapping: Record<string, string> = {
   albums: 'album',
   camera: 'camera',
   document: 'file-description',
+  download: 'download',
   'add-image': 'photo-plus',
 
   // Communication

@@ -24,6 +24,7 @@ export const fontawesomeIconMapping: Record<string, string> = {
   albums: 'picture-o',
   camera: 'camera',
   document: 'file-text',
+  download: 'download',
   'add-image': 'picture-o',
 
   // Communication

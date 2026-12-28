@@ -25,6 +25,7 @@ export const simplelineiconsIconMapping: Record<string, string> = {
   albums: 'picture',
   camera: 'camera',
   document: 'doc',
+  download: 'cloud-download',
   'add-image': 'picture',
 
   // Communication
