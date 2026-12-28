@@ -15,6 +15,7 @@ import { ConfiguredBookmarkIcon } from './BookmarkIcon';
 
 type Props = {
   buttonStyle?: StyleProp<ViewStyle>;
+  iconSize?: number;
   label?: string;
   route: RouteProp<Record<string, BookmarkRouteParams | undefined>, string>;
   style?: StyleProp<ViewStyle>;
@@ -33,11 +34,14 @@ const a11yLabel = consts.a11yLabel;
 const BookmarkLabel = ({ label }: { label?: string }) =>
   label ? <RegularText primary>{label}</RegularText> : null;
 
-const getIconColor = (label: string | undefined, colors: ReturnType<typeof useTheme>['colors']) =>
-  label ? colors.primary : colors.darkText;
+const getIconAppearance = (
+  label: string | undefined,
+  colors: ReturnType<typeof useTheme>['colors']
+) => (label ? { color: colors.primary } : { color: colors.darkText, strokeWidth: 1 });
 
 export const BookmarkHeader = ({
   buttonStyle,
+  iconSize = HEADER_RIGHT_ICON_SIZE,
   label,
   route,
   style,
@@ -68,8 +72,6 @@ export const BookmarkHeader = ({
     return null;
   }
 
-  const iconColor = getIconColor(label, colors);
-
   return (
     <HeaderIconButton
       accessibilityLabel={label || a11yLabel.bookmarkList}
@@ -79,10 +81,9 @@ export const BookmarkHeader = ({
       style={buttonStyle}
     >
       <ConfiguredBookmarkIcon
-        color={iconColor}
+        {...getIconAppearance(label, colors)}
         selected={isBookmarked}
-        strokeWidth={1}
-        size={HEADER_RIGHT_ICON_SIZE}
+        size={iconSize}
         style={style}
       />
       <BookmarkLabel label={label} />

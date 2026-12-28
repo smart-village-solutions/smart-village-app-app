@@ -15,6 +15,7 @@ import { DateFilter } from './DateFilter';
 import { DropdownFilter } from './DropdownFilter';
 import { SliderFilter } from './SliderFilter';
 import { StatusFilter } from './Sue';
+import { isVisibleFilter } from './visibleFilters';
 
 const { FILTER_TYPES } = consts;
 
@@ -38,12 +39,8 @@ export const FilterComponent = ({
   return (
     <>
       {filterTypes
-        ?.filter(
-          (item) =>
-            !!item.data?.length ||
-            item.type === FILTER_TYPES.CHECKBOX ||
-            item.type === FILTER_TYPES.TEXT
-        )
+        // Use the same visible controls as the badge, including text fields without options.
+        ?.filter(isVisibleFilter)
         ?.map((item) => (
           <WrapperVertical key={item.name} style={styles.noPaddingBottom}>
             {item.type === FILTER_TYPES.DATE && (

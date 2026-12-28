@@ -1,6 +1,11 @@
 import _isEqual from 'lodash/isEqual';
+import _omit from 'lodash/omit';
 
 import { ResourceFiltersActions } from '../reducers';
+
+// Older versions saved global news preferences alongside local list filters.
+export const getListFilters = (variables?: Record<string, unknown>) =>
+  _omit(variables, ['excludeDataProviderIds', 'excludeMowasRegionalKeys']);
 
 export const updateResourceFiltersStateHelper = ({
   query,
@@ -28,7 +33,7 @@ export const updateResourceFiltersStateHelper = ({
       type: ResourceFiltersActions.AddResourceFilter,
       payload: {
         key: query,
-        value: { ...resourceFiltersState?.[query], ...variables }
+        value: { ...getListFilters(resourceFiltersState?.[query]), ...variables }
       }
     });
   }

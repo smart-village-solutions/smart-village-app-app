@@ -81,6 +81,13 @@ describe('DetailActions', () => {
     expect(tree.root.findAll((node) => node.props.accessibilityRole === 'switch')).toHaveLength(0);
     expect(tree.root.findByType('mock-bookmark-action').props.label).toBe('Nachricht merken');
     expect(tree.root.findByType('mock-share-action').props.label).toBe('Nachricht teilen');
+    for (const action of ['mock-bookmark-action', 'mock-share-action']) {
+      expect(tree.root.findByType(action).props.style).toMatchObject({
+        alignItems: 'center',
+        width: 26,
+        marginRight: 12
+      });
+    }
     expect(tree.root.findByType('mock-bookmark-action').props.buttonStyle).toMatchObject({
       flexDirection: 'row',
       paddingVertical: 16,

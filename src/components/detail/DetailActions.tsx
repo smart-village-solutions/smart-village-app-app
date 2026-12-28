@@ -17,6 +17,8 @@ import { BookmarkHeader } from '../bookmarks';
 import { ShareHeader } from '../ShareHeader';
 import { WrapperHorizontal } from '../Wrapper';
 
+import { useDetailIconStyle } from './DetailRow';
+
 type DetailRouteParams = {
   bookmarkable?: boolean;
   query?: string;
@@ -76,6 +78,7 @@ const resolveDetailTitle = (
 export const DetailActions = ({ additionalAction, data, route, shareContent, suffix }: Props) => {
   const { globalSettings } = useContext(SettingsContext);
   const { colors } = useTheme();
+  const iconStyle = useDetailIconStyle();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const query = route.params?.query;
@@ -104,9 +107,10 @@ export const DetailActions = ({ additionalAction, data, route, shareContent, suf
       {showBookmark && (
         <BookmarkHeader
           buttonStyle={styles.actionButton}
+          iconSize={iconStyle.width}
           label={bookmarkLabel}
           route={route}
-          style={styles.actionIcon}
+          style={iconStyle}
           suffix={suffix}
         />
       )}
@@ -116,9 +120,10 @@ export const DetailActions = ({ additionalAction, data, route, shareContent, suf
       {showShare && (
         <ShareHeader
           buttonStyle={styles.actionButton}
+          iconSize={iconStyle.width}
           label={shareLabel}
           shareContent={resolvedShareContent}
-          style={styles.actionIcon}
+          style={iconStyle}
         />
       )}
 
@@ -137,10 +142,6 @@ const createStyles = (colors: Record<string, string>): Record<string, ViewStyle>
     minHeight: 48,
     paddingVertical: normalize(16),
     width: '100%'
-  },
-  actionIcon: {
-    marginRight: normalize(12),
-    paddingHorizontal: 0
   },
   container: {
     alignItems: 'flex-start',

@@ -17,6 +17,7 @@ import { Button } from './../Button';
 import { BoldText, RegularText } from './../Text';
 import { Wrapper, WrapperRow, WrapperVertical } from './../Wrapper';
 import { FilterComponent } from './FilterComponent';
+import { countVisibleFilters } from './visibleFilters';
 
 const { a11yLabel } = consts;
 
@@ -27,6 +28,7 @@ type Props = {
   isOverlay?: boolean;
   queryVariables: FilterProps;
   setQueryVariables: React.Dispatch<FilterProps>;
+  settingsLink?: { label: string; onPress: () => void };
   withSearch?: boolean;
 };
 
@@ -55,6 +57,10 @@ const deleteInitialStartDateFromQueryVariables = (queryVariables: FilterProps): 
   return queryVariables;
 };
 
+const hasNoInlineFilters = (filters: FilterProps, queryVariables: FilterProps) =>
+  filters.start_date === INITIAL_START_DATE &&
+  !Object.keys(_omit(filters, Object.keys(queryVariables))).length;
+
 const areFiltersReset = (
   filters: FilterProps,
   initialQueryVariables: FilterProps | undefined,
@@ -79,6 +85,7 @@ export const Filter = ({
   isOverlay = false,
   queryVariables,
   setQueryVariables,
+  settingsLink,
   withSearch = false
 }: Props) => {
   const { colors: colors } = useTheme();
@@ -87,7 +94,6 @@ export const Filter = ({
   const updatedQueryVariables = deleteInitialStartDateFromQueryVariables(queryVariables);
   const [filters, setFilters] = useState<FilterProps>(updatedQueryVariables);
   const [isCollapsed, setIsCollapsed] = useState(true);
-  const [filterCount, setFilterCount] = useState(0);
   const [filterResetKey, setFilterResetKey] = useState(0);
 
   useEffect(() => {
@@ -152,40 +158,19 @@ export const Filter = ({
     }
   }, [filters, queryVariables, isCollapsed, updatedQueryVariables]);
 
-  useEffect(() => {
-    if (isOverlay) {
-      const ignoredInitialFilters = Object.keys(initialQueryVariables || {}).filter(
-        (name) => name !== countInitialFilter
-      );
-      const activeFilters = _omit(filters, [...ignoredInitialFilters, 'start_date', 'end_date']);
-
-      const filteredActiveFilters = Object.keys(activeFilters).reduce((acc, key) => {
-        if (key !== 'saveable' && key !== 'search' && activeFilters[key] !== false) {
-          acc[key] = activeFilters[key];
-        }
-
-        return acc;
-      }, {} as FilterProps);
-
-      const changedInitialFilters =
-        filterTypes?.filter(
-          ({ name }) =>
-            name !== countInitialFilter &&
-            Object.prototype.hasOwnProperty.call(initialQueryVariables || {}, name) &&
-            !_isEqual(filters[name], initialQueryVariables?.[name])
-        ).length || 0;
-
-      setFilterCount(Object.keys(filteredActiveFilters).length + changedInitialFilters);
-    }
-  }, [countInitialFilter, filters, filterTypes, initialQueryVariables, isCollapsed]);
-
   if (!filterTypes?.length) {
     return null;
   }
 
-  const isNoFilterSet =
-    filters.start_date === INITIAL_START_DATE &&
-    !Object.keys(_omit(filters, Object.keys(queryVariables))).length;
+  const filterCount = isOverlay
+    ? countVisibleFilters(
+        filterTypes,
+        updatedQueryVariables,
+        initialQueryVariables,
+        countInitialFilter
+      )
+    : 0;
+  const isNoFilterSet = hasNoInlineFilters(filters, queryVariables);
   const isApplyDisabled = _isEqual(filters, updatedQueryVariables);
   const isResetDisabled = areFiltersReset(filters, initialQueryVariables, isOverlay, isNoFilterSet);
 
@@ -251,6 +236,19 @@ export const Filter = ({
               <SafeAreaView edges={['left', 'right']} style={styles.overlayBody}>
                 <ScrollView style={styles.overlayScrollView}>
                   <Wrapper noPaddingTop noPaddingBottom>
+                    {settingsLink && (
+                      <TouchableOpacity
+                        accessibilityLabel={settingsLink.label}
+                        accessibilityRole="button"
+                        onPress={() => {
+                          setIsCollapsed(true);
+                          settingsLink.onPress();
+                        }}
+                        style={styles.settingsLink}
+                      >
+                        <RegularText primary>{settingsLink.label}</RegularText>
+                      </TouchableOpacity>
+                    )}
                     <FilterComponent
                       key={filterResetKey}
                       filters={filters}
@@ -388,6 +386,11 @@ const createStyles = (colors) => ({
 
   overlayDivider: {
     backgroundColor: colors.border
+  },
+
+  settingsLink: {
+    minHeight: 48,
+    justifyContent: 'center'
   },
 
   overlayScrollView: {

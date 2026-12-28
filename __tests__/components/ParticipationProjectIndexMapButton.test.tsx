@@ -70,6 +70,7 @@ jest.mock('../../src/SettingsProvider', () => {
 });
 
 jest.mock('../../src/helpers/updateResourceFiltersStateHelper', () => ({
+  ...jest.requireActual('../../src/helpers/updateResourceFiltersStateHelper'),
   updateResourceFiltersStateHelper: jest.fn()
 }));
 
