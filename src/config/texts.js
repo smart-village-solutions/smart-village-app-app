@@ -570,6 +570,7 @@ export const texts = {
   eventRecord: {
     appointments: 'Termine',
     appointmentsShowMoreButton: 'Mehr anzeigen',
+    calendarExport: 'Termin speichern',
     description: 'Beschreibung',
     details: 'Details',
     filterByDailyEvents: 'Nur tagesaktuelle anzeigen',

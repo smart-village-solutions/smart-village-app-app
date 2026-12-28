@@ -1,9 +1,10 @@
 /* eslint-disable react/prop-types */
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
-import { DeviceEventEmitter } from 'react-native';
+import { DeviceEventEmitter, TouchableOpacity } from 'react-native';
 
 import { SettingsContext } from '../../../src/SettingsProvider';
+import { createCalendarEvent } from '../../../src/helpers/createCalendarEvent';
 import { useOpenWebScreen } from '../../../src/hooks';
 import { DETAIL_REFRESH_EVENT } from '../../../src/hooks/DetailRefresh';
 import { AUTH_MODE_USER, getApolloAuthContext } from '../../../src/graphqlAuth';
@@ -73,6 +74,7 @@ jest.mock('../../../src/helpers', () => ({
   isValidGeoLocation: jest.fn((location) => location?.latitude === 51.86),
   matomoTrackingString: jest.fn(() => 'tracking'),
   mergeWebUrls: jest.fn(() => []),
+  momentFormat: (value) => value,
   momentFormatUtcToLocal: jest.fn(() => ''),
   openLink: jest.fn(),
   parseListItemsFromQuery: jest.fn(() => []),
@@ -95,6 +97,7 @@ jest.mock('../../../src/config', () => ({
   },
   Icon: {
     Mail: () => null,
+    NamedIcon: () => null,
     Pencil: () => null,
     Trash: () => null
   },
@@ -130,6 +133,7 @@ jest.mock('../../../src/config', () => ({
     },
     eventRecord: {
       appointments: 'Appointments',
+      calendarExport: 'Termin speichern',
       description: 'Description',
       details: 'Details',
       operatingCompany: 'Operating company',
@@ -333,14 +337,9 @@ jest.mock('../../../src/components/screens/AvailableVehicles', () => {
   };
 });
 
-jest.mock('../../../src/components/screens/OpeningTimesCard', () => {
-  const React = require('react');
-  const { View } = require('react-native');
-
-  return {
-    OpeningTimesCard: () => <View />
-  };
-});
+jest.mock('../../../src/helpers/createCalendarEvent', () => ({
+  createCalendarEvent: jest.fn()
+}));
 
 jest.mock('../../../src/components/screens/OperatingCompany', () => {
   const React = require('react');
@@ -446,6 +445,45 @@ describe('content detail screen actions', () => {
         'NewsItems',
         showShare === false ? undefined : shareContent
       );
+    }
+  );
+
+  it.each([undefined, false, 'true', true])(
+    'exports only the selected recurring appointment when showCalendarExport is enabled (%s)',
+    async (showCalendarExport) => {
+      const settings = { eventDetail: { showCalendarExport } };
+      const data = {
+        id: 'event-1',
+        title: 'Workshop',
+        recurring: true,
+        description: '<p>Art &amp; music</p><p>Free</p>',
+        addresses: [{ street: 'Park 1', city: 'Berlin' }],
+        dates: [
+          { dateFrom: '2030-05-01', dateTo: '2030-05-31' },
+          { dateFrom: '2030-05-02' },
+          { dateFrom: 'invalid' },
+          { dateFrom: '2030-05-09', timeFrom: '11:00', timeTo: '12:30' }
+        ]
+      };
+      const view = await renderComponent(
+        <SettingsContext.Provider value={{ globalSettings: { settings } }}>
+          <EventRecord data={data} navigation={navigation} route={route} />
+        </SettingsContext.Provider>
+      );
+      const actions = view.root.findAllByType(TouchableOpacity);
+      expect(actions).toHaveLength(showCalendarExport === true ? 2 : 0);
+      if (showCalendarExport !== true) return;
+
+      expect(actions[1].props.accessibilityLabel).toBe('Termin speichern 2030-05-09 11:00');
+      actions[1].props.onPress();
+      expect(createCalendarEvent).toHaveBeenCalledWith({
+        title: 'Workshop',
+        description: 'Art & music Free',
+        location: 'Park 1, Berlin',
+        allDay: false,
+        startDatetime: new Date(2030, 4, 9, 11).toISOString(),
+        endDatetime: new Date(2030, 4, 9, 12, 30).toISOString()
+      });
     }
   );
 

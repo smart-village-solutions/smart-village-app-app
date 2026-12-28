@@ -301,6 +301,7 @@ export const OpeningTimesCard = ({
   leftAligned = false,
   MAX_INITIAL_NUM_TO_RENDER = 15,
   openingHours,
+  renderAppointmentAction,
   groupRecurringWeekdays = false
 }) => {
   const styles = useThemeStyles(createStyles);
@@ -355,6 +356,7 @@ export const OpeningTimesCard = ({
                 styles={styles}
               />
             ))}
+            {renderAppointmentAction?.(group.openingHours[0])}
           </WrapperVertical>
         );
       })}
@@ -410,6 +412,7 @@ OpeningTimesCard.propTypes = {
   inlineDateTime: PropTypes.bool,
   leftAligned: PropTypes.bool,
   MAX_INITIAL_NUM_TO_RENDER: PropTypes.number,
+  renderAppointmentAction: PropTypes.func,
   openingHours: PropTypes.arrayOf(
     PropTypes.shape({
       dateFrom: PropTypes.string,

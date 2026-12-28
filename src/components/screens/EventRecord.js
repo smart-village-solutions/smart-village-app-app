@@ -2,14 +2,25 @@ import _filter from 'lodash/filter';
 import PropTypes from 'prop-types';
 import React, { useContext } from 'react';
 import { useMutation } from 'react-apollo';
-import { ActivityIndicator, Alert, DeviceEventEmitter, View } from 'react-native';
+import { ActivityIndicator, Alert, DeviceEventEmitter, TouchableOpacity, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
 import { useProfileContext } from '../../ProfileProvider';
 import { SettingsContext } from '../../SettingsProvider';
 import { Icon, consts, normalize, texts } from '../../config';
 import { AUTH_MODE_USER, getApolloAuthContext } from '../../graphqlAuth';
-import { isTodayOrLater, matomoTrackingString, openLink, trimNewLines } from '../../helpers';
+import {
+  isTodayOrLater,
+  matomoTrackingString,
+  momentFormat,
+  openLink,
+  trimNewLines
+} from '../../helpers';
+import { createCalendarEvent } from '../../helpers/createCalendarEvent';
+import {
+  getEventRecordCalendarDates,
+  getEventRecordCalendarDetails
+} from '../../helpers/eventRecordCalendar';
 import { useDetailRefresh, useMatomoTrackScreenView, useOpenWebScreen } from '../../hooks';
 import { QUERY_TYPES } from '../../queries';
 import { DELETE_EVENT_RECORD } from '../../queries/eventRecords';
@@ -21,7 +32,7 @@ import { HtmlView } from '../HtmlView';
 import { ImageSection } from '../ImageSection';
 import { LoadingContainer } from '../LoadingContainer';
 import { SectionHeader } from '../SectionHeader';
-import { HeadlineText } from '../Text';
+import { HeadlineText, RegularText } from '../Text';
 import { Wrapper, WrapperHorizontal, WrapperRow, WrapperVertical } from '../Wrapper';
 import { InfoCard } from '../infoCard';
 import { useThemeStyles } from '../../hooks/useThemeStyles';
@@ -147,6 +158,39 @@ export const EventRecord = ({ data, navigation, readAloudControls, refetch, rout
     eventDates.shift();
   }
 
+  const renderCalendarExport = (appointment) => {
+    const calendarDates = getEventRecordCalendarDates(appointment);
+    if (!calendarDates) return null;
+
+    const label = [
+      texts.eventRecord.calendarExport,
+      momentFormat(appointment.dateFrom),
+      appointment.timeFrom
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    return (
+      <TouchableOpacity
+        accessibilityLabel={label}
+        accessibilityRole="button"
+        style={styles.calendarExport}
+        onPress={() =>
+          createCalendarEvent({
+            title,
+            ...calendarDates,
+            ...getEventRecordCalendarDetails(data)
+          })
+        }
+      >
+        <WrapperRow>
+          <Icon.NamedIcon name="download" style={styles.calendarIcon} />
+          <RegularText primary>{texts.eventRecord.calendarExport}</RegularText>
+        </WrapperRow>
+      </TouchableOpacity>
+    );
+  };
+
   return (
     <View>
       {isCurrentUser && (
@@ -225,6 +269,11 @@ export const EventRecord = ({ data, navigation, readAloudControls, refetch, rout
             openingHours={eventDates}
             MAX_INITIAL_NUM_TO_RENDER={MAX_INITIAL_NUM_TO_RENDER}
             appointmentsShowMoreButton={appointmentsShowMoreButton}
+            renderAppointmentAction={
+              eventDetail.showCalendarExport === true && title?.trim()
+                ? renderCalendarExport
+                : undefined
+            }
           />
         </WrapperVertical>
       )}
@@ -275,6 +324,13 @@ export const EventRecord = ({ data, navigation, readAloudControls, refetch, rout
 /* eslint-enable complexity */
 
 const createStyles = () => ({
+  calendarExport: {
+    justifyContent: 'center',
+    minHeight: normalize(48)
+  },
+  calendarIcon: {
+    marginRight: normalize(8)
+  },
   iframeWebView: {
     height: normalize(210),
     width: '100%'
