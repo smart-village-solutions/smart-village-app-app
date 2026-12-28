@@ -2,6 +2,7 @@
 import { createBottomTabNavigator } from 'expo-router/js-tabs';
 import React, { useContext, useEffect, useMemo, useState } from 'react';
 
+import appJson from '../../app.json';
 import { LoadingSpinner } from '../components';
 import { consts } from '../config';
 import {
@@ -32,11 +33,15 @@ export const useTabRoutes = () => {
     refreshInterval: REFRESH_INTERVALS.ONCE_PER_MINUTE,
     type: 'json'
   });
+  const bundledTabNavigation = (appJson.expo.extra as Record<string, unknown>)?.tabNavigation as
+    | TabNavigationStaticContent
+    | undefined;
+  const navigationConfig = tabRoutesData ?? bundledTabNavigation;
 
   const freshTabRoutes = useMemo(() => {
-    const { tabConfigs } = tabRoutesData || defaultTabRoutes;
-    const tabBarColors = resolveTabBarColors(defaultTabRoutes, tabRoutesData, mode);
-    const defaultIconFillOnFocus = tabRoutesData?.tabBarIconFillOnFocus ?? false;
+    const { tabConfigs } = navigationConfig ?? defaultTabRoutes;
+    const tabBarColors = resolveTabBarColors(defaultTabRoutes, navigationConfig, mode);
+    const defaultIconFillOnFocus = navigationConfig?.tabBarIconFillOnFocus ?? false;
     const configuredDefaultTabRoutes = createDefaultTabNavigatorConfig(
       colors,
       defaultIconFillOnFocus
@@ -72,7 +77,7 @@ export const useTabRoutes = () => {
       ...tabBarColors,
       tabConfigs: dynamicTabs.filter(isTabConfig)
     };
-  }, [colors, defaultTabRoutes, mode, tabRoutesData]);
+  }, [colors, defaultTabRoutes, mode, navigationConfig]);
 
   useEffect(() => {
     // Keep the navigator mounted when a background tab configuration request starts.

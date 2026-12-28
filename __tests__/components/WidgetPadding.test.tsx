@@ -2,8 +2,10 @@ import React from 'react';
 import { fireEvent, render } from '@testing-library/react-native';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 
+import { WebWidget } from '../../src/components/widgets/WebWidget';
 import { WidgetContainer } from '../../src/components/widgets/WidgetContainer';
 import { WidgetContent } from '../../src/components/widgets/WidgetContent';
+import { WidgetLayoutContext } from '../../src/components/widgets/WidgetLayoutContext';
 import { Widgets } from '../../src/components/widgets/Widgets';
 import { WrapperRow } from '../../src/components/Wrapper';
 import { resolveAppDesignSystem } from '../../src/helpers/appDesignSystemHelper';
@@ -187,4 +189,15 @@ it('keeps themed municipality padding when the measured width changes the layout
       minHeight: 48
     });
   });
+});
+
+it('keeps an icon-only compact web widget at least 48 points wide and tall', () => {
+  const tree = render(
+    <WidgetLayoutContext.Provider value={{ mode: 'compact' }}>
+      <WebWidget widgetStyle={{ widgetStyle: { minWidth: 12, minHeight: 12 } }} />
+    </WidgetLayoutContext.Provider>
+  );
+
+  const button = tree.UNSAFE_getByType(TouchableOpacity);
+  expect(StyleSheet.flatten(button.props.style)).toMatchObject({ minWidth: 48, minHeight: 48 });
 });

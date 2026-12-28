@@ -92,3 +92,8 @@ light icon color:
 
 `#FFFFFF` matches the light palette's `onPrimary` color and `#141414` matches its dark-mode
 equivalent.
+
+## Widget image tint
+
+Set a widget’s `additionalProps.image.tintColor` to tint a monochrome raster icon while preserving
+its transparent areas. Omit the property to display the original image colors.
