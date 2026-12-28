@@ -12,6 +12,7 @@ import {
   SectionHeader,
   WrapperVertical
 } from '../components';
+import type { ListItemTitleOptions } from '../components/ListItemTitle';
 import { normalize } from '../config';
 import { useStaticContent } from '../hooks';
 import { useRenderItem } from '../hooks/listHooks';
@@ -24,12 +25,14 @@ import { useTheme } from '../hooks/useTheme';
 type NestedInfo = {
   content?: string;
   title: string;
-  children: Array<{
-    title: string;
-    routeName: string;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    params?: any;
-  }>;
+  children: Array<
+    ListItemTitleOptions & {
+      title: string;
+      routeName: string;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      params?: any;
+    }
+  >;
   subQuery?: SubQuery;
 };
 
@@ -42,7 +45,7 @@ export const ListHeaderComponent = ({
 }: {
   html?: string;
   loading: boolean;
-  navigation: StackNavigationProp<any>;
+  navigation: StackNavigationProp<Record<string, object | undefined>>;
   navigationTitle?: string;
   subQuery?: SubQuery;
 }) => {

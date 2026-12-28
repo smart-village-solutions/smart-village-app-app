@@ -10,6 +10,7 @@ import { isOpen, navigateToRoute, trimNewLines } from '../helpers';
 import { useTheme } from '../hooks/useTheme';
 
 import { Image } from './Image';
+import { ListItemTitle, ListItemTitleOptions } from './ListItemTitle';
 import { ParticipationProjectStatusIndicator } from './ParticipationProjectStatusIndicator';
 import { BoldText, HeadlineText, RegularText } from './Text';
 import { Touchable } from './Touchable';
@@ -17,7 +18,7 @@ import { WrapperRow } from './Wrapper';
 
 type ListNavigation = StackNavigationProp<Record<string, object | undefined>>;
 
-export type ItemData = {
+export type ItemData = ListItemTitleOptions & {
   id: string;
   accessibilityLabel?: string;
   badge?: {
@@ -127,18 +128,17 @@ export const TextListItem: NamedExoticComponent<Props> & {
         targetTabIndex,
         usePush: true
       });
-    let titleText = isHeadlineTitle ? (
-      <HeadlineText small numberOfLines={titleNumberOfLines}>
-        {trimNewLines(title)}
-      </HeadlineText>
-    ) : withCard ? (
-      <BoldText style={styles.topMargin} numberOfLines={titleNumberOfLines}>
-        {trimNewLines(title)}
-      </BoldText>
-    ) : (
-      <BoldText small numberOfLines={titleNumberOfLines}>
-        {trimNewLines(title)}
-      </BoldText>
+    const titleLabel = trimNewLines(title);
+    let titleText = (
+      <ListItemTitle
+        headline={isHeadlineTitle}
+        item={item}
+        numberOfLines={titleNumberOfLines}
+        small={isHeadlineTitle || !withCard}
+        style={!isHeadlineTitle && withCard && styles.topMargin}
+      >
+        {titleLabel}
+      </ListItemTitle>
     );
 
     let status = '';
@@ -147,8 +147,8 @@ export const TextListItem: NamedExoticComponent<Props> & {
     }
 
     const defaultAccessibilityLabel = overtitle
-      ? `${trimNewLines(overtitle)} (${trimNewLines(title)}) ${consts.a11yLabel.button}`
-      : `(${trimNewLines(title)}) ${consts.a11yLabel.button}`;
+      ? `${trimNewLines(overtitle)} (${titleLabel}) ${consts.a11yLabel.button}`
+      : `(${titleLabel}) ${consts.a11yLabel.button}`;
 
     if (teaserTitle) {
       titleText = (

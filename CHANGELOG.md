@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- added optional prefix colors, title colors and leading images for NestedInfo menu entries
+
 ### Fixed
 
 - remove outdated local waste reminders when verifying or replacing the current schedule

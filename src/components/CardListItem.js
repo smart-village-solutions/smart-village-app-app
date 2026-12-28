@@ -8,6 +8,7 @@ import { imageHeight, imageWidth, momentFormat, navigateToRoute, trimNewLines } 
 import { useTheme } from '../hooks/useTheme';
 
 import { Image } from './Image';
+import { ListItemTitle } from './ListItemTitle';
 import { SueCategory, SueStatus } from './SUE';
 import { HeadlineText, RegularText } from './Text';
 import { Touchable } from './Touchable';
@@ -43,13 +44,14 @@ const renderCardContent = (bigTitle, horizontal, index, isSue, item, noOvertitle
   const cardContent = [];
 
   const titleComponent = (
-    <HeadlineText
+    <ListItemTitle
+      item={item}
       key={keyExtractor(title, index)}
       small={!bigTitle}
       style={[generalStyle, titleStyle]}
     >
       {horizontal ? (title.length > 60 ? title.substring(0, 60) + '...' : title) : title}
-    </HeadlineText>
+    </ListItemTitle>
   );
 
   const sequenceMap = {
