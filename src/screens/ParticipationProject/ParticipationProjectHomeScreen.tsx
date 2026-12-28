@@ -21,9 +21,12 @@ import {
   getParticipationProjectStatusColor,
   getParticipationProjectStatusLabel,
   getParticipationProjectPreviewDate,
+  getParticipationProjectStatus,
   isParticipationProjectActive,
+  normalizeParticipationProjectStatus,
   normalizeParticipationProjectStatusPosition,
   PARTICIPATION_PROJECT_DEFAULT_STATUSES,
+  PARTICIPATION_PROJECT_STATUS,
   PARTICIPATION_PROJECT_STATUS_FILTER,
   PARTICIPATION_PROJECT_STATUS_POSITION,
   PARTICIPATION_PROJECT_STATUS_POSITION_PARAM,
@@ -49,6 +52,7 @@ type CategoryOrderEntry = string | number | { id: string | number; title?: strin
 type ParticipationProjectHomeConfig = {
   allButtonTitle: string;
   carouselPublicJsonFile: string;
+  categoryDefaultStatuses: Record<string, string[]>;
   categoryOrder: CategoryOrderEntry[];
   categoryTitle: string;
   fallbackCategoryTitle: string;
@@ -89,6 +93,7 @@ type ParticipationProjectPayload = {
 const DEFAULT_HOME_CONFIG: ParticipationProjectHomeConfig = {
   allButtonTitle: texts.participationProject.showAll,
   carouselPublicJsonFile: 'participationProjectHomeCarousel',
+  categoryDefaultStatuses: {},
   categoryOrder: [],
   categoryTitle: texts.participationProject.categories,
   fallbackCategoryTitle: texts.participationProject.participationProjects,
@@ -113,13 +118,32 @@ const DEFAULT_HOME_CONFIG: ParticipationProjectHomeConfig = {
 
 type CategoryGroup = {
   categoryId?: string;
-  activeCount: number;
+  count: number;
+  defaultStatuses: string[];
   id: string;
   itemIds: string[];
   title: string;
 };
 
 const FALLBACK_CATEGORY_ID = 'uncategorized';
+
+const knownStatuses = new Set<string>(Object.values(PARTICIPATION_PROJECT_STATUS));
+
+const getCategoryDefaultStatuses = (
+  config: ParticipationProjectHomeConfig,
+  categoryId?: string
+) => {
+  const configuredStatuses = categoryId && config.categoryDefaultStatuses?.[categoryId];
+
+  if (!Array.isArray(configuredStatuses)) return PARTICIPATION_PROJECT_DEFAULT_STATUSES;
+
+  const statuses = configuredStatuses
+    .filter((status) => typeof status === 'string' && status.trim())
+    .map(normalizeParticipationProjectStatus)
+    .filter((status) => knownStatuses.has(status));
+
+  return statuses.length ? [...new Set(statuses)] : PARTICIPATION_PROJECT_DEFAULT_STATUSES;
+};
 
 const getCategoryOrderEntry = (
   entry: string | number | { id: string | number; title?: string }
@@ -230,6 +254,7 @@ const buildCategoryItems = ({
 
   items.forEach((item) => {
     const categories = getItemCategories(item, config.fallbackCategoryTitle);
+    const status = getParticipationProjectStatus(item as ParticipationProject);
 
     categories.forEach((category) => {
       const categoryId = category.id ? `${category.id}` : undefined;
@@ -239,14 +264,15 @@ const buildCategoryItems = ({
 
       const currentGroup = groups.get(id) || {
         categoryId,
-        activeCount: 0,
+        count: 0,
+        defaultStatuses: getCategoryDefaultStatuses(config, categoryId),
         id,
         itemIds: [],
         title: category.name || config.fallbackCategoryTitle
       };
 
-      if (isParticipationProjectActive(item as ParticipationProject)) {
-        currentGroup.activeCount += 1;
+      if (currentGroup.defaultStatuses.includes(status)) {
+        currentGroup.count += 1;
       }
 
       currentGroup.itemIds.push(item.id);
@@ -266,7 +292,8 @@ const buildCategoryItems = ({
     } else if (config.showEmptyCategories && !hiddenCategoryIds.has(id)) {
       orderedGroups.push({
         categoryId: id,
-        activeCount: 0,
+        count: 0,
+        defaultStatuses: getCategoryDefaultStatuses(config, id),
         id,
         itemIds: [],
         title: title || id
@@ -345,34 +372,25 @@ export const ParticipationProjectHomeScreen = ({
     const categoryGroups = buildCategoryItems({ config: homeConfig, items: genericItems });
 
     return categoryGroups
-      .filter((category) => category.activeCount > 0)
+      .filter((category) => category.count > 0)
       .map((category) => {
-        const activeCountText = texts.participationProject.categoryCount(category.activeCount);
-        const categoryQueryVariables = category.categoryId
-          ? {
-              categoryId: category.categoryId,
-              genericType: GenericType.ParticipationProject,
-              limit: homeConfig.indexLimit,
-              participationOrder: homeConfig.indexOrder,
-              [PARTICIPATION_PROJECT_STATUS_POSITION_PARAM]: homeConfig.statusPosition,
-              [PARTICIPATION_PROJECT_STATUS_FILTER]: [...PARTICIPATION_PROJECT_DEFAULT_STATUSES],
-              subtitleNumberOfLines: homeConfig.subtitleNumberOfLines,
-              titleNumberOfLines: homeConfig.titleNumberOfLines
-            }
-          : {
-              genericType: GenericType.ParticipationProject,
-              ids: category.itemIds,
-              limit: homeConfig.indexLimit,
-              participationOrder: homeConfig.indexOrder,
-              [PARTICIPATION_PROJECT_STATUS_POSITION_PARAM]: homeConfig.statusPosition,
-              [PARTICIPATION_PROJECT_STATUS_FILTER]: [...PARTICIPATION_PROJECT_DEFAULT_STATUSES],
-              subtitleNumberOfLines: homeConfig.subtitleNumberOfLines,
-              titleNumberOfLines: homeConfig.titleNumberOfLines
-            };
+        const countText = texts.participationProject.categoryCount(category.count);
+        const categoryQueryVariables = {
+          ...(category.categoryId
+            ? { categoryId: category.categoryId }
+            : { ids: category.itemIds }),
+          genericType: GenericType.ParticipationProject,
+          limit: homeConfig.indexLimit,
+          participationOrder: homeConfig.indexOrder,
+          [PARTICIPATION_PROJECT_STATUS_POSITION_PARAM]: homeConfig.statusPosition,
+          [PARTICIPATION_PROJECT_STATUS_FILTER]: [...category.defaultStatuses],
+          subtitleNumberOfLines: homeConfig.subtitleNumberOfLines,
+          titleNumberOfLines: homeConfig.titleNumberOfLines
+        };
 
         return {
-          accessibilityLabel: `(${category.title}) ${activeCountText} ${consts.a11yLabel.button}`,
-          count: category.activeCount,
+          accessibilityLabel: `(${category.title}) ${countText} ${consts.a11yLabel.button}`,
+          count: category.count,
           id: category.id,
           params: {
             title: category.title,

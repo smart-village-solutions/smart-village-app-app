@@ -121,6 +121,7 @@ jest.mock('../../src/helpers/participationProjectHelper', () => ({
   isParticipationProjectActive: jest.fn(
     (item) => item.payload?.status?.trim().toLowerCase() === 'active'
   ),
+  normalizeParticipationProjectStatus: jest.fn((value) => value.trim().toLowerCase()),
   normalizeParticipationProjectStatusPosition: jest.fn((value) =>
     value === 'replaceTeaser' ? 'replaceTeaser' : 'belowTeaser'
   )
@@ -409,6 +410,79 @@ describe('ParticipationProjectHomeScreen', () => {
       })
     );
   });
+
+  it.each([
+    {
+      configuredStatuses: ['active', ' Announced ', 'announced'],
+      eventStatuses: ['active', 'announced', 'completed'],
+      expectedCount: 2,
+      expectedStatuses: ['active', 'announced']
+    },
+    {
+      configuredStatuses: ['active', 'announced'],
+      eventStatuses: ['announced', 'completed'],
+      expectedCount: 1,
+      expectedStatuses: ['active', 'announced']
+    },
+    {
+      configuredStatuses: ['', 'invalid'],
+      eventStatuses: ['active', 'announced', 'completed'],
+      expectedCount: 1,
+      expectedStatuses: ['active']
+    }
+  ])(
+    'uses $configuredStatuses consistently for the category count and list',
+    ({ configuredStatuses, eventStatuses, expectedCount, expectedStatuses }) => {
+      useStaticContent.mockImplementation(({ type }) => ({
+        data: type === 'json' ? { categoryDefaultStatuses: { '347': configuredStatuses } } : '',
+        loading: false,
+        refetch: jest.fn()
+      }));
+      useQuery.mockReturnValue({
+        data: {
+          genericItems: [
+            ...eventStatuses.map((status) => ({
+              id: `event-${status}`,
+              categories: [{ id: '347', name: 'Veranstaltung' }],
+              payload: { status, type: 'Veranstaltung' }
+            })),
+            ...['active', 'announced'].map((status) => ({
+              id: `dialog-${status}`,
+              categories: [{ id: 'dialog', name: 'Dialog' }],
+              payload: { status, type: 'Dialog' }
+            }))
+          ]
+        },
+        isLoading: false,
+        refetch: jest.fn()
+      });
+
+      const navigation = { navigate: jest.fn() };
+      const screen = render(<ParticipationProjectHomeScreen navigation={navigation as never} />);
+
+      fireEvent.press(screen.getByText(`Veranstaltung|${expectedCount}`));
+      expect(navigation.navigate).toHaveBeenLastCalledWith(
+        'Index',
+        expect.objectContaining({
+          queryVariables: expect.objectContaining({
+            categoryId: '347',
+            participationStatus: expectedStatuses
+          })
+        })
+      );
+
+      fireEvent.press(screen.getByText('Dialog|1'));
+      expect(navigation.navigate).toHaveBeenLastCalledWith(
+        'Index',
+        expect.objectContaining({
+          queryVariables: expect.objectContaining({
+            categoryId: 'dialog',
+            participationStatus: ['active']
+          })
+        })
+      );
+    }
+  );
 
   it('forwards the teaser replacement design from static configuration', () => {
     useStaticContent.mockReset();

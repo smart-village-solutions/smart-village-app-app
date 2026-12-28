@@ -161,6 +161,7 @@ Default values:
 {
   "allButtonTitle": "Alle Beteiligungen ansehen",
   "carouselPublicJsonFile": "participationProjectHomeCarousel",
+  "categoryDefaultStatuses": {},
   "categoryOrder": [],
   "categoryTitle": "Kategorien",
   "fallbackCategoryTitle": "Beteiligungsprojekte",
@@ -227,6 +228,7 @@ Example configuration for testing:
 | -------------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `allButtonTitle`           | `string`  | Text for the row that opens all Participation Project records without a category filter.                                                                 |
 | `carouselPublicJsonFile`   | `string`  | Static JSON content name used by `ConnectedImagesCarousel`.                                                                                              |
+| `categoryDefaultStatuses`  | `object`  | Maps category IDs to status arrays used for the home count and the category list's initial selection.                                                    |
 | `categoryTitle`            | `string`  | Section title above the category list.                                                                                                                   |
 | `fallbackCategoryTitle`    | `string`  | Category title used when an item has no category.                                                                                                        |
 | `featuredLimit`            | `number`  | Number of records shown in the `Besonders interessant` section.                                                                                          |
@@ -261,6 +263,21 @@ or objects with display title overrides:
   }
 ]
 ```
+
+Use the ID from `categories[].id` as the key in `categoryDefaultStatuses`. For
+example, if the event category has ID `347`, this configuration includes active
+and announced events in its count and preselects both statuses in its list:
+
+```json
+{
+  "categoryDefaultStatuses": {
+    "347": ["active", "announced"]
+  }
+}
+```
+
+Categories without a valid override use `["active"]`. Duplicate and
+unrecognized statuses are ignored.
 
 ## Static Content: Home Carousel JSON
 
@@ -435,14 +452,14 @@ calculated from the complete matching data set rather than the first page.
 Each category row contains:
 
 - category title
-- active item count; announced, completed and other statuses do not contribute to this number
+- count of items matching the category's default statuses
 - an accessibility label containing the title, count and button hint
 
 Selecting a category navigates to `IndexScreen`.
 
 ### Index Screen
 
-For normal categories, `IndexScreen` receives:
+For a category without a status override, `IndexScreen` receives:
 
 ```json
 {
@@ -580,9 +597,9 @@ The implementation includes:
 
 ### Participation Status and Search
 
-The client treats only `active` as the default visible status. Announced, terminal
-and unknown statuses are excluded from the default list and map. They remain
-available through the checkbox-based multi-select status filter. Filter counts are
+The default selection for the list and map is `["active"]`. A category can
+override its default selection through `categoryDefaultStatuses`. Other statuses
+remain available through the checkbox-based multi-select filter. Filter counts are
 calculated from all items matching the list context before the status selection is
 applied, so selecting multiple statuses does not reduce the counts displayed beside
 the other status options. The global search includes
