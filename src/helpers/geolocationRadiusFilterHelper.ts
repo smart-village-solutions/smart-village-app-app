@@ -53,6 +53,29 @@ type GeoLocationListItemProps = {
   setIsLocationAlertShow: any;
 };
 
+export const filterListItemsByRadius = ({
+  currentPosition,
+  listItem,
+  locationSettings,
+  queryVariables
+}: Pick<
+  GeoLocationListItemProps,
+  'currentPosition' | 'listItem' | 'locationSettings' | 'queryVariables'
+>) => {
+  const { alternativePosition } = locationSettings;
+  const latitude = currentPosition?.coords.latitude || alternativePosition?.coords.latitude;
+  const longitude = currentPosition?.coords.longitude || alternativePosition?.coords.longitude;
+
+  if (queryVariables.radiusSearch.currentPosition && !latitude && !longitude) return listItem;
+
+  return filterLocationsWithinRadius(
+    listItem,
+    latitude,
+    longitude,
+    queryVariables.radiusSearch.distance
+  );
+};
+
 export const geoLocationFilteredListItem = ({
   currentPosition,
   isLocationAlertShow,
@@ -63,31 +86,21 @@ export const geoLocationFilteredListItem = ({
   setIsLocationAlertShow
 }: GeoLocationListItemProps) => {
   const { locationService: locationServiceEnabled } = locationSettings;
-  const { alternativePosition } = locationSettings;
-  const latitude = currentPosition?.coords.latitude || alternativePosition?.coords.latitude;
-  const longitude = currentPosition?.coords.longitude || alternativePosition?.coords.longitude;
 
-  if (queryVariables.radiusSearch.currentPosition) {
-    if (!locationServiceEnabled && !isLocationAlertShow) {
-      locationServiceEnabledAlert({
-        currentPosition,
-        locationServiceEnabled,
-        navigation
-      });
-      setIsLocationAlertShow(true);
+  if (
+    queryVariables.radiusSearch.currentPosition &&
+    !locationServiceEnabled &&
+    !isLocationAlertShow
+  ) {
+    locationServiceEnabledAlert({
+      currentPosition,
+      locationServiceEnabled,
+      navigation
+    });
+    setIsLocationAlertShow(true);
 
-      return listItem;
-    }
-
-    if (!latitude && !longitude) {
-      return listItem;
-    }
+    return listItem;
   }
 
-  return filterLocationsWithinRadius(
-    listItem,
-    latitude,
-    longitude,
-    queryVariables.radiusSearch.distance
-  );
+  return filterListItemsByRadius({ currentPosition, listItem, locationSettings, queryVariables });
 };

@@ -12,12 +12,17 @@ import { consts, normalize, texts } from '../../config';
 import { ConfigurationsContext } from '../../ConfigurationsProvider';
 import { AUTH_MODE_PUBLIC } from '../../graphqlAuth';
 import {
+  filterListItemsByRadius,
   filterTypesHelper,
   geoLocationFilteredListItem,
   openLink,
   parseListItemsFromQuery,
   volunteerEventOverlapsDate
 } from '../../helpers';
+import {
+  fetchVisibleContentPage,
+  getNextContentPageOffset
+} from '../../helpers/contentInfinitePagination';
 import { visibleAdditionalEventData } from '../../helpers/eventListHelper';
 import { updateResourceFiltersStateHelper } from '../../helpers/updateResourceFiltersStateHelper';
 import {
@@ -108,27 +113,41 @@ export const EventRecords = ({ navigation, route }) => {
   const { data, isLoading, refetch, isRefetching, fetchNextPage, hasNextPage, isFetchingNextPage } =
     useInfiniteQuery(
       [QUERY_TYPES.EVENT_RECORDS, queryVariables],
-      async ({ pageParam = 0 }) => {
+      async ({ pageParam = 0, signal }) => {
         const client = await ReactQueryClient();
+        return fetchVisibleContentPage({
+          fetchPage: (offset) =>
+            client.request(
+              getQuery(QUERY_TYPES.EVENT_RECORDS),
+              { ...queryVariables, offset },
+              { authMode }
+            ),
+          query: QUERY_TYPES.EVENT_RECORDS,
+          offset: pageParam,
+          pageSize: queryVariables.limit,
+          getVisibleItems: (rows) => {
+            const items = hideInvisible ? rows.filter((row) => row?.visible !== false) : rows;
+            if (!queryVariables?.radiusSearch?.distance) return items;
 
-        return await client.request(
-          getQuery(QUERY_TYPES.EVENT_RECORDS),
-          {
-            ...queryVariables,
-            offset: pageParam
+            return filterListItemsByRadius({
+              currentPosition,
+              listItem: items,
+              locationSettings,
+              queryVariables
+            });
           },
-          { authMode }
-        );
+          signal
+        });
       },
       {
         enabled: !showCalendar,
-        getNextPageParam: (lastPage, allPages) => {
-          if (lastPage?.[QUERY_TYPES.EVENT_RECORDS]?.length < queryVariables.limit) {
-            return undefined;
-          }
-
-          return allPages.length * queryVariables.limit;
-        }
+        getNextPageParam: (lastPage, allPages) =>
+          getNextContentPageOffset(
+            lastPage,
+            allPages,
+            QUERY_TYPES.EVENT_RECORDS,
+            queryVariables.limit
+          )
       }
     );
 
