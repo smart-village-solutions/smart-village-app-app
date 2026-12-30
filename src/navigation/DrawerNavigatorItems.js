@@ -4,6 +4,7 @@ import { ScrollView, StyleSheet } from 'react-native';
 
 import { BoldText, Wrapper, WrapperHorizontal } from '../components';
 import { normalize, texts } from '../config';
+import { useVisibility } from '../hooks/useVisibility';
 
 import { DrawerNavigatorItem } from './DrawerNavigatorItem';
 
@@ -34,22 +35,21 @@ const DrawerNavigatorItems = ({ drawerRoutes, navigation, state }) => {
    * but we want to navigate always inside our single app stack
    */
   const activeRoute = getActiveRoute(state);
+  const routes = Object.values(drawerRoutes);
+  const isVisible = useVisibility(routes.map((route) => route.params));
+  const visibleRoutes = routes.filter((route) => isVisible(route.params));
 
   return (
     <ScrollView bounces={false}>
-      {Object.keys(drawerRoutes).map((route, index) => {
-        const itemInfo = drawerRoutes[route];
-
-        return (
-          <DrawerNavigatorItem
-            activeRoute={activeRoute}
-            itemInfo={itemInfo}
-            navigation={navigation}
-            topDivider={index === 0}
-            key={itemInfo.params.title}
-          />
-        );
-      })}
+      {visibleRoutes.map((itemInfo, index) => (
+        <DrawerNavigatorItem
+          activeRoute={activeRoute}
+          itemInfo={itemInfo}
+          navigation={navigation}
+          topDivider={index === 0}
+          key={itemInfo.params.title}
+        />
+      ))}
       <Wrapper />
       <WrapperHorizontal style={styles.sectionTitleContainer}>
         <BoldText lightest small>

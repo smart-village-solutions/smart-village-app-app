@@ -175,6 +175,18 @@ describe('FloatingButton', () => {
     expect(mockGetCurrentRoute).not.toHaveBeenCalled();
   });
 
+  it('requires both screen and visibility rules to match', () => {
+    mockUseStaticContent.mockReturnValue({
+      data: [
+        { routeName: 'Web', visibleScreens: ['Home'], visibility: { enabled: false } },
+        { routeName: 'Web', visibleScreens: ['Index'], visibility: { enabled: true } }
+      ],
+      loading: false,
+      refetch: jest.fn()
+    });
+    expect(renderFloatingButton({ bottomOffset: 0 }).toJSON()).toBeNull();
+  });
+
   it('filters items by active route and keeps global items', () => {
     mockUseStaticContent.mockReturnValue({
       data: [

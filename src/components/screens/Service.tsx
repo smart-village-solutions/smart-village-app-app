@@ -23,6 +23,7 @@ import { LoadingSpinner } from '../LoadingSpinner';
 import { RegularText } from '../Text';
 import { WrapperWrap } from '../Wrapper';
 import { useThemeStyles } from '../../hooks/useThemeStyles';
+import { useVisibleItems } from '../../hooks/useVisibility';
 import { useTheme } from '../../hooks/useTheme';
 
 import { DraggableGrid } from './DraggableGrid';
@@ -174,7 +175,7 @@ export const Service = ({
     </View>
   );
 
-  const visibleTiles = useMemo(() => {
+  const eligibleTiles = useMemo(() => {
     if (isEditMode) {
       return tiles;
     }
@@ -185,6 +186,8 @@ export const Service = ({
 
     return tiles;
   }, [tiles, route.name, isEditMode, roles]);
+
+  const visibleTiles = useVisibleItems(eligibleTiles);
 
   if (isLoading && isEditMode) return <LoadingSpinner loading />;
 
@@ -205,7 +208,7 @@ export const Service = ({
       style={styles.diagonalGradient}
     >
       <DraggableGrid columns={itemsPerRow} onDragEnd={onDragEnd}>
-        {tiles?.map((item, index) => renderItem(configureTile(item), index))}
+        {(visibleTiles ?? []).map((item, index) => renderItem(configureTile(item), index))}
       </DraggableGrid>
       {toggler}
     </DiagonalGradient>

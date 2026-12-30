@@ -12,7 +12,9 @@ import {
 } from '../helpers';
 import { useHomeRefresh, useStaticContent } from '../hooks';
 import { useThemeStyles } from '../hooks/useThemeStyles';
+import { useVisibleItems } from '../hooks/useVisibility';
 import { useTheme } from '../hooks/useTheme';
+import type { Visibility } from '../types/Visibility';
 
 import { Button } from './Button';
 import { ImagesCarousel } from './ImagesCarousel';
@@ -38,6 +40,7 @@ interface DisturberPicture {
 }
 
 interface DataItem {
+  visibility?: Visibility;
   dark?: Partial<DataItem>;
   aspectRatio?: { HEIGHT: number; WIDTH: number };
   autoplayInterval?: number;
@@ -64,7 +67,7 @@ export const Disturber = ({ navigation, publicJsonFile }: Props) => {
   const { colors, mode } = useTheme();
 
   const styles = useThemeStyles(createStyles);
-  const [isVisible, setIsVisible] = useState(false);
+  const [visibleKey, setVisibleKey] = useState<string>();
 
   const { data, refetch } = useStaticContent<DataItem[]>({
     refreshTimeKey: `publicJsonFile-${publicJsonFile}`,
@@ -74,37 +77,45 @@ export const Disturber = ({ navigation, publicJsonFile }: Props) => {
 
   useHomeRefresh(refetch);
 
+  const visibleItems = useVisibleItems(data);
+
   // find the closest item to the current date/time
   const closestItem: DataItem | null = findClosestItem(
-    data?.filter((item) => item && isActive(item)) || []
+    visibleItems?.filter((item) => item && isActive(item)) || []
   );
 
   const themedItem = useMemo(() => resolveThemeOverrides(closestItem, mode), [closestItem, mode]);
 
+  const key = closestItem?.id ? publicJsonFile + ':' + closestItem.id : undefined;
+
   const setDisturberComplete = () => {
-    setIsVisible(false);
+    setVisibleKey(undefined);
     !!closestItem && addToStore(publicJsonFile, closestItem.id.toString());
   };
 
   useEffect(() => {
+    let active = true;
     const disturberStatus = async () => {
       try {
         const disturberComplete = await readFromStore(publicJsonFile);
 
-        if (closestItem?.id && closestItem.id.toString() !== disturberComplete) {
-          setIsVisible(true);
+        if (active) {
+          setVisibleKey(closestItem?.id.toString() === disturberComplete ? undefined : key);
         }
       } catch (e) {
-        setIsVisible(false);
+        if (active) setVisibleKey(undefined);
 
         console.error(e);
       }
     };
 
     disturberStatus();
-  }, [closestItem]);
+    return () => {
+      active = false;
+    };
+  }, [closestItem, key, publicJsonFile]);
 
-  if (!isVisible || !themedItem) return null;
+  if (!key || visibleKey !== key || !themedItem) return null;
 
   const {
     aspectRatio,

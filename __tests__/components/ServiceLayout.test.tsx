@@ -89,6 +89,14 @@ describe('Service layout changes', () => {
     mockTilesLoading = false;
   });
 
+  it('filters remote visibility before laying out service and profile tiles', () => {
+    const data = [{ title: 'Intern', visibility: { enabled: false } }, { title: 'Rathaus' }];
+    const tree = renderMeasured(<Service data={data} staticJsonName="services" />);
+    expect(tree.UNSAFE_getAllByType(ServiceTile).map((tile) => tile.props.item.title)).toEqual([
+      'Rathaus'
+    ]);
+  });
+
   it('renders the editable grid when personalized tiles finish loading', () => {
     const service = <Service data={tiles} isEditMode staticJsonName="services" />;
     mockTilesLoading = true;

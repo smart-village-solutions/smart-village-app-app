@@ -121,6 +121,16 @@ const getItemViewsByWidth = (views: ReturnType<typeof render>, width: string) =>
     .filter((view) => StyleSheet.flatten(view.props.style)?.width === width);
 
 describe('Widgets responsive layout', () => {
+  it('filters individual widget objects while preserving string entries', () => {
+    const tree = render(
+      <Widgets
+        widgetConfigs={['custom', { widgetName: 'survey', visibility: { enabled: false } }]}
+      />
+    );
+    expect(tree.queryByTestId('survey-label')).toBeNull();
+    expect(tree.getByTestId('custom-label')).toBeTruthy();
+  });
+
   it('reduces columns when a measured title needs more room and adapts to container resizing', () => {
     const tree = render(configuredWidgets(true, 3));
     expect(getItemViewsByWidth(tree, `${100 / 3}%`)).toHaveLength(3);

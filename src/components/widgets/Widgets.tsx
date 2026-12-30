@@ -6,7 +6,9 @@ import { AccessibilityContext } from '../../AccessibilityProvider';
 import { SettingsContext } from '../../SettingsProvider';
 import { normalize } from '../../config';
 import { resolveEffectiveTextScale, resolveWidgetLayout } from '../../helpers';
+import { useVisibleItems } from '../../hooks/useVisibility';
 import { ScreenName, WidgetProps } from '../../types';
+import type { Visibility } from '../../types/Visibility';
 
 import { ConstructionSiteNewsWidget } from './ConstructionSiteNewsWidget';
 import { ConstructionSiteWidget } from './ConstructionSiteWidget';
@@ -28,6 +30,7 @@ const WIDGET_ROW_GAP = 8;
 type WidgetConfig =
   | ({
       widgetName: string;
+      visibility?: Visibility;
     } & WidgetProps)
   | string;
 
@@ -147,7 +150,8 @@ export const Widgets = ({ widgetConfigs, widgetStyle }: Props) => {
     hasMeasured: false,
     windowWidth: width
   });
-  const widgetComponents = getWidgetComponents(widgetConfigs, widgetStyle);
+  const visibleWidgets = useVisibleItems(widgetConfigs);
+  const widgetComponents = getWidgetComponents(visibleWidgets, widgetStyle);
   const horizontalPadding = normalize(WIDGET_CONTAINER_PADDING);
   const columnPadding = normalize(WIDGET_COLUMN_PADDING);
   const rowGap = normalize(WIDGET_ROW_GAP);

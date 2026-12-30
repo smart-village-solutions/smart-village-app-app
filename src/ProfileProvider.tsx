@@ -1,22 +1,15 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useQuery } from 'react-query';
 
 import { profileAuthToken, profileUserData, storeProfileUserData, storeTokens } from './helpers';
 import { useHomeRefresh } from './hooks';
 import { NetworkContext } from './NetworkProvider';
+import { ProfileContext } from './ProfileContext';
 import { QUERY_TYPES } from './queries';
 import { member } from './queries/profile';
 import { ProfileMember } from './types';
 
-const defaultProfile = {
-  currentUserData: null as ProfileMember | null,
-  isError: false,
-  isLoading: true,
-  isLoggedIn: false,
-  refresh: async () => {}
-};
-
-export const ProfileContext = createContext(defaultProfile);
+export { ProfileContext };
 
 export const ProfileProvider = ({ children }: { children?: React.ReactNode }) => {
   const { isConnected } = useContext(NetworkContext);

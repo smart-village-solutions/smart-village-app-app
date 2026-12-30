@@ -19,8 +19,10 @@ import { ServiceBox } from '../ServiceBox';
 import { BoldText } from '../Text';
 import { useThemeStyles } from '../../hooks/useThemeStyles';
 import { useTheme } from '../../hooks/useTheme';
+import type { Visibility } from '../../types/Visibility';
 
 export type TServiceTile = {
+  visibility?: Visibility;
   accessibilityLabel: string;
   icon: string;
   iconName?: ComponentProps<typeof IconSet>['name'];

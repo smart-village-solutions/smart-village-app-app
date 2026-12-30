@@ -43,6 +43,33 @@ const Probe = () => {
 };
 
 describe('useTabRoutes', () => {
+  it('preserves stack positions and falls back to Home if all tabs are hidden', async () => {
+    const hidden = { stackConfig: { initialRouteName: 'Profile' }, visibility: { enabled: false } };
+    mockUseStaticContent.mockReturnValue({
+      loading: false,
+      data: { tabConfigs: [hidden, 'Home'] }
+    });
+    let tree!: renderer.ReactTestRenderer;
+    await act(async () => {
+      tree = renderer.create(<Probe />);
+    });
+    expect(latestRoutes.tabRoutes?.initialRouteName).toBe('Stack1');
+    expect(latestRoutes.tabRoutes?.tabConfigs).toMatchObject([
+      {
+        stackConfig: { initialRouteName: 'Home' },
+        tabOptions: { tabBarItemStyle: { display: 'none' } }
+      },
+      { stackConfig: { initialRouteName: 'Home' } }
+    ]);
+
+    mockUseStaticContent.mockReturnValue({ loading: false, data: { tabConfigs: [hidden] } });
+    await act(async () => {
+      tree.update(<Probe />);
+    });
+    expect(latestRoutes.tabRoutes?.tabConfigs).toEqual(mockDefaultTabs);
+    await act(async () => tree.unmount());
+  });
+
   it('keeps the resolved tabs while their static content is refetched', async () => {
     mockUseStaticContent.mockReturnValue({ loading: false, data: undefined });
     let tree: renderer.ReactTestRenderer;
