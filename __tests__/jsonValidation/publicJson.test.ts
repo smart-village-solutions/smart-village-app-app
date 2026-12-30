@@ -72,6 +72,45 @@ it.each(Object.entries(examples))('checks %s before rendering', (key, [valid, in
   if (coldStart !== undefined) expect(rule?.(coldStart)).toBe(true);
 });
 
+it.each(['homeService', 'profileCreateContentServiceTop', 'profileCreateContentServiceBottom'])(
+  'keeps fractional tile columns in %s, including themed overrides',
+  (key) => {
+    const rule = contentRule(key)!;
+    const data = [
+      {
+        ...item,
+        numberOfTiles: { portrait: 2.7, landscape: 4.5 },
+        dark: { numberOfTiles: { portrait: 1 } }
+      }
+    ];
+    expect(rule(data)).toBe(true);
+    expect(recover(rule, data, undefined, key)).toEqual(data);
+    expect(inspect(rule, data, key)).toEqual([]);
+  }
+);
+
+it.each([0, -1, 0.99, Number.NaN, Number.POSITIVE_INFINITY, '2.7'])(
+  'recovers only the invalid tile column count %s',
+  (landscape) => {
+    const rule = contentRule('homeService')!;
+    const incoming = [{ ...item, numberOfTiles: { portrait: 2.7, landscape } }];
+    const previous = [{ ...item, numberOfTiles: { portrait: 3, landscape: 4.5 } }];
+    expect(rule(incoming)).toBe(false);
+    expect(inspect(rule, incoming, 'homeService')).toEqual([
+      expect.objectContaining({
+        path: 'homeService[0].numberOfTiles.landscape',
+        expected: 'number ≥ 1'
+      })
+    ]);
+    expect(recover(rule, incoming, previous, 'homeService')).toEqual([
+      { ...item, numberOfTiles: { portrait: 2.7, landscape: 4.5 } }
+    ]);
+    expect(recover(rule, incoming, undefined, 'homeService')).toEqual([
+      { ...item, numberOfTiles: { portrait: 2.7 } }
+    ]);
+  }
+);
+
 it('checks map labels and zoom values without rejecting layer expressions', () => {
   const valid = contentRule('mapSettings');
   expect(

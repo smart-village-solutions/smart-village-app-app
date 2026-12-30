@@ -1,3 +1,5 @@
+import { isServiceTileColumnCount } from '../../helpers/serviceTileLayout';
+
 import { style } from './design';
 import { params, queryVariables } from './home';
 import {
@@ -6,7 +8,6 @@ import {
   count,
   either,
   iconSet,
-  limit,
   list,
   name,
   object,
@@ -51,7 +52,10 @@ export const tiles = list(
     ...route,
     image: text,
     isVisible: bool,
-    numberOfTiles: shape({ landscape: limit, portrait: limit }),
+    numberOfTiles: shape({
+      landscape: isServiceTileColumnCount,
+      portrait: isServiceTileColumnCount
+    }),
     style: themed({ fontStyle: style, iconStyle: style, numberOfLines: count, tileStyle: style }),
     svg: text,
     tile: text,

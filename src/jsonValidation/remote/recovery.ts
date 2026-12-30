@@ -1,3 +1,5 @@
+import { isServiceTileColumnCount } from '../../helpers/serviceTileLayout';
+
 import type { ConfigurationIssue } from './diagnostics';
 import {
   bool,
@@ -23,6 +25,7 @@ const labels = new Map<Rule, string>([
   [id, 'ID'],
   [finite, 'number'],
   [positive, 'positive number'],
+  [isServiceTileColumnCount, 'number ≥ 1'],
   [color, 'color'],
   [endpoint, 'HTTP(S) URL'],
   [ratio, 'aspect ratio'],
