@@ -33,7 +33,7 @@ const isTokenValid = async () => {
 /**
  * Requests the server to authenticate the mobile app with the main server.
  *
- * @param {requestCallback} callback the callback that needs authentication
+ * @param {() => unknown} [callback] optional callback to run with valid credentials
  * @param {boolean} forceNewToken trigger to force request for new token, default `false`
  */
 export const auth = async (callback, forceNewToken = false) => {
