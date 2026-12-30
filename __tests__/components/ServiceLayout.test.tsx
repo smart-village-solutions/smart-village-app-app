@@ -98,13 +98,11 @@ describe('Service layout changes', () => {
   });
 
   it('rebuilds drag positions when the visible tile IDs change during editing', () => {
-    const editor = (enabled: boolean) => (
-      <Service
-        data={[{ title: 'Markt', visibility: { enabled } }, { title: 'Rathaus' }]}
-        isEditMode
-        staticJsonName="services"
-      />
-    );
+    const editor = (enabled: boolean, reverse = false) => {
+      const data = [{ title: 'Markt', visibility: { enabled } }, { title: 'Rathaus' }];
+      if (reverse) data.reverse();
+      return <Service data={data} isEditMode staticJsonName="services" />;
+    };
     const tree = render(editor(false));
     const grid = () => tree.UNSAFE_getByType(DraggableGrid);
     const initial = grid();
@@ -114,6 +112,8 @@ describe('Service layout changes', () => {
     const expanded = grid();
     expect(expanded).not.toBe(initial);
     expect(expanded.props.children).toHaveLength(2);
+    tree.rerender(editor(true, true));
+    expect(grid()).toBe(expanded);
     tree.rerender(editor(false));
     expect(grid()).not.toBe(expanded);
     expect(grid().props.children).toHaveLength(1);
