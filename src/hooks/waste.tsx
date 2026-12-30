@@ -11,6 +11,8 @@ import { createWasteSuggestionStyles } from '../components/waste/wasteInputStyle
 import { device, namespace, secrets, staticRestSuffix } from '../config';
 import { graphqlFetchPolicy, openLink } from '../helpers';
 import type { WasteAddress } from '../helpers/wasteAddressHelper';
+import { refreshPolicy } from '../jsonValidation/globalSettings';
+import { wasteTypes } from '../jsonValidation/remote/waste';
 import { NetworkContext } from '../NetworkProvider';
 import { getQuery, QUERY_TYPES } from '../queries';
 import { getLocationData } from '../screens';
@@ -88,6 +90,8 @@ export const useWasteTypes = () => {
 };
 
 export const useWasteCollectionRefresh = () => {
+  const { globalSettings } = useContext(SettingsContext);
+  const validate = !!refreshPolicy(globalSettings);
   const client = useApolloClient();
 
   return useCallback(
@@ -113,6 +117,7 @@ export const useWasteCollectionRefresh = () => {
 
       const content = typesResult.value.data?.publicJsonFile?.content;
       if (
+        (validate && !wasteTypes(content)) ||
         !_isPlainObject(content) ||
         !Object.keys(content).length ||
         !Object.values(content).every(_isPlainObject)
@@ -130,7 +135,7 @@ export const useWasteCollectionRefresh = () => {
         cache.writeQuery({ ...types, data: typesResult.value.data });
       });
     },
-    [client]
+    [client, validate]
   );
 };
 

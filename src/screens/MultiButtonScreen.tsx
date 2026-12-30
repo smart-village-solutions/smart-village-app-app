@@ -26,6 +26,7 @@ export const MultiButtonScreen = ({ navigation, route }: StackScreenProps<any>) 
   const { data, error, loading, refetch } = useStaticContent<EntryData[]>({
     name,
     skip: !name,
+    configKind: 'homeButtons',
     type: 'json'
   });
   const RefreshControl = usePullToRefetch(refetch);

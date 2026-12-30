@@ -91,6 +91,7 @@ export const SueHomeScreen = ({ navigation }: HomeScreenProps) => {
   const { data } = useStaticContent({
     refreshTimeKey: `publicJsonFile-${staticContentName}`,
     name: staticContentName,
+    configKind: 'staticContentList',
     type: 'json',
     skip: !showStaticContentList
   });

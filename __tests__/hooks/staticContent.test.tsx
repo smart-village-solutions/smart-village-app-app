@@ -24,6 +24,7 @@ import { useQuery } from 'react-apollo';
 
 import { graphqlFetchPolicy } from '../../src/helpers';
 import { NetworkContext } from '../../src/NetworkProvider';
+import { initialContext, SettingsContext } from '../../src/SettingsProvider';
 import { getQuery } from '../../src/queries';
 import { useRefreshTime } from '../../src/hooks/TimeHooks';
 import { useStaticContent } from '../../src/hooks/staticContent';
@@ -72,6 +73,38 @@ describe('useStaticContent', () => {
 
   afterEach(() => {
     jest.clearAllMocks();
+  });
+
+  it.each([false, true])('only validates cached JSON for managed instances (%s)', (managed) => {
+    const content = [{ visibility: { weekdays: [8] } }];
+    mockedUseQuery.mockReturnValue({
+      data: { publicJsonFile: { content } },
+      loading: false,
+      refetch: jest.fn()
+    } as unknown as ReturnType<typeof useQuery>);
+    const settings = managed ? { remoteConfiguration: { refreshOnHomeRefresh: true } } : {};
+    const value = {
+      ...initialContext,
+      globalSettings: { ...initialContext.globalSettings, settings }
+    };
+    act(() => {
+      renderer.create(
+        <SettingsContext.Provider value={value}>
+          <Probe
+            name="homeService"
+            type="json"
+            parseFromJson={parseFromJson}
+            onResult={(result) => {
+              latestResult = result;
+            }}
+          />
+        </SettingsContext.Provider>
+      );
+    });
+    expect(latestResult?.error).toBe(managed);
+    expect(latestResult?.data).toEqual(managed ? undefined : content);
+    const context = mockedUseQuery.mock.calls[0][1]?.context;
+    expect(!!context?.validatePublicJson).toBe(managed);
   });
 
   it('recomputes parse errors when loading changes without changing data identity', () => {

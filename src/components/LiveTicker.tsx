@@ -30,6 +30,7 @@ export const LiveTicker = ({ publicJsonFile }: Props) => {
   const { data, refetch } = useStaticContent<DataItem>({
     refreshTimeKey: `publicJsonFile-${publicJsonFile}`,
     name: publicJsonFile,
+    configKind: 'homeLiveTicker',
     type: 'json'
   });
 

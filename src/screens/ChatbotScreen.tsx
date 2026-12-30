@@ -34,6 +34,7 @@ export const ChatbotScreen = () => {
     name: `${chatbotType}-chatbotSettings`,
     refreshTimeKey: `${chatbotType}-publicJsonFile`,
     skip: !chatbotType,
+    configKind: 'chatbot',
     type: 'json'
   });
 

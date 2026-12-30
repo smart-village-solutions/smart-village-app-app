@@ -6,12 +6,16 @@ import { useQuery } from 'react-apollo';
 import appJson from '../../app.json';
 import { graphqlFetchPolicy } from '../helpers';
 import { NetworkContext } from '../NetworkProvider';
+import { SettingsContext } from '../SettingsProvider';
+import { refreshPolicy } from '../jsonValidation/globalSettings';
+import { ContentKind, contentRule } from '../jsonValidation/remote/publicJson';
 import { getQuery, QUERY_TYPES } from '../queries';
 
 import { useRefreshTime } from './TimeHooks';
 
 type StaticContentArgs<T = unknown> = {
   name: string;
+  configKind?: ContentKind;
   refreshTimeKey?: string;
   refreshInterval?: string;
   fetchPolicy?: 'cache-first' | 'cache-only' | 'network-only';
@@ -27,12 +31,18 @@ type StaticContentArgs<T = unknown> = {
     }
 );
 
+const useContentRule = (type: string, name: string, kind?: ContentKind) => {
+  const { globalSettings } = useContext(SettingsContext);
+  return type === 'json' && refreshPolicy(globalSettings) ? contentRule(kind ?? name) : undefined;
+};
+
 /**
  * Gets static content by type and name. Automatically generates refresh interval, refresh time key and fetch policy if not provided.
  * @param options Options for the query.
  * @returns result error: if there is an error for the query or the parsing; loading: if the query is initializing or loading
  */
 export const useStaticContent = <T>({
+  configKind,
   fetchPolicy: overrideFetchPolicy,
   name,
   parseFromJson,
@@ -48,6 +58,7 @@ export const useStaticContent = <T>({
 } => {
   const { isConnected, isMainserverUp } = useContext(NetworkContext);
 
+  const validate = useContentRule(type, name, configKind);
   const refreshTime = useRefreshTime(refreshTimeKey ?? name, refreshInterval);
 
   const fetchPolicy =
@@ -67,6 +78,7 @@ export const useStaticContent = <T>({
     getQuery(type === 'json' ? QUERY_TYPES.PUBLIC_JSON_FILE : QUERY_TYPES.PUBLIC_HTML_FILE),
     {
       variables: { name, version: appJson.expo.version },
+      ...(validate && { context: { validatePublicJson: validate } }),
       fetchPolicy,
       skip: !refreshTime || skip
     }
@@ -89,6 +101,10 @@ export const useStaticContent = <T>({
     try {
       const json = data?.publicJsonFile?.content;
 
+      // Cache hits bypass Apollo links. Apply the same checks before rendering them.
+      if (validate && json !== undefined && !validate(json)) {
+        return { data: undefined, parseError: true };
+      }
       if (!_isEmpty(json) && _isObjectLike(json)) {
         return {
           data: parseFromJson ? parseFromJson(json) : json,
@@ -105,7 +121,7 @@ export const useStaticContent = <T>({
       data: undefined,
       parseError: nextParseError
     };
-  }, [type, data, parseFromJson, loading]);
+  }, [type, data, parseFromJson, loading, validate]);
 
   return {
     data: publicFileData,

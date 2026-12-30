@@ -111,6 +111,7 @@ export const FloorPlanScreen = ({ navigation, route }: Props) => {
     loading
   } = useStaticContent<FloorPlanConfig>({
     name: staticJsonName,
+    configKind: 'floorPlan',
     parseFromJson: parseStaticFloorPlanConfig,
     refreshTimeKey: `publicJsonFile-${staticJsonName}`,
     skip: !!route.params?.floorPlanConfig,

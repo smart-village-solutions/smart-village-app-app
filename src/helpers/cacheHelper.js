@@ -20,7 +20,7 @@ const HOURS_TO_MILLISECONDS = 60 * 60 * 1000;
 export const millisecondsUntilEndOfDay = () =>
   Math.max(moment().endOf('day').diff(moment(), 'milliseconds'), 0);
 
-const normalizeMomentEndOfUnit = (value) => {
+export const normalizeMomentEndOfUnit = (value) => {
   const normalizedValue = value.replace(/[\s_-]/g, '').toLowerCase();
   const endOfMatch = normalizedValue.match(/^endof['"]?\(?['"]?([a-z]+)['"]?\)?$/);
   const endMatch = normalizedValue.match(/^end([a-z]+)$/);

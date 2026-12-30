@@ -35,6 +35,7 @@ export const CitySelectionScreen = () => {
   const { data: citiesData, loading: citiesLoading } = useStaticContent<Array<string>>({
     refreshTimeKey: `publicJsonFile-${citySelection.cityListName}`,
     name: `${citySelection.cityListName}`,
+    configKind: 'cities',
     type: 'json'
   });
 

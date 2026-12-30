@@ -183,6 +183,18 @@ Add the following fields to the existing `settings` object in the versioned `glo
 - `refreshIntervalMinutes` accepts an integer from 1 through 1440. Omit it to disable periodic requests. The timer restarts when the app becomes active.
 - Each option works independently. An active policy also checks once when connectivity returns. Simultaneous triggers share one request. Send `"remoteConfiguration": {}` to disable all three options during a session.
 
-The app requests only `globalSettings` for the installed version, bypassing the Apollo cache. It checks the response structure, refresh options, home sections, widgets, visibility rules and selected shared settings. Module-specific extensions can still supply extra fields. A failed request, invalid response or failed runtime write leaves the current settings in use.
+The runtime refresh requests only `globalSettings` for the installed version and bypasses the Apollo cache. The app validates the response before applying any part of it. A failed request, invalid response or failed runtime write leaves the current settings in use.
 
 A runtime update replaces supplied values for `homeScreenConfig`, `sections`, `widgets`, `appDesignSystem`, `filter`, `hdvt`, `showImageRights` and `whistleblow`. Each supplied key inside `settings` replaces that module's configuration. Omitted keys keep their current values. For example, send `"homeScreenConfig": []` to restore the built-in layout. The next online startup loads `navigation`, `imageAspectRatio` and `settings.locationService` through the existing initialization flow. The user's local `waste` selections are preserved.
+
+### Validation of remote configuration
+
+The existing refresh policy enables validation without another switch. Municipalities without a policy retain the legacy startup merge and static content behavior. The validation rules do not schedule additional requests.
+
+- [Global settings](../src/jsonValidation/globalSettings.ts) checks the document, navigation, image ratios, emergency warnings, reporting, local waste fields and module groups. [Module rules](../src/jsonValidation/remote/settings.ts) cover the fields inside `settings`. [Home rules](../src/jsonValidation/remote/home.ts) cover sections, widget properties, query variables and visibility.
+- The app checks supplied fields and allows partial overrides. An invalid known value rejects the entire incoming document. For example, `"showShare": "false"` in `settings.news` would also prevent a new widget list in the same response from replacing the current one. Use the boolean `false`.
+- [Public JSON rules](../src/jsonValidation/remote/publicJson.ts) run independently when the app loads a file such as `wasteTypes`, `tabNavigation` or `mapSettings`. The client checks network responses before caching and checks cached content before rendering. If a response fails validation, only valid data for the same file name and app version can be reused. Otherwise the consumer receives an error. Waste refresh checks both the address result and the waste type configuration before writing either.
+- Use `configKind` when a component accepts a custom JSON file name. For example, a municipality's `startseiteKacheln` file loaded by HomeService uses the same rules as `homeService`. HTML files and unknown JSON files keep their existing parsers.
+- Custom extension keys remain allowed. Validation covers recognized values and structures. It does not verify endpoint availability, route registration, external assets or the behavior of arbitrary third-party options.
+
+For new settings, extend `settingsFields` and add valid and invalid examples in [remoteSettings.test.ts](../__tests__/jsonValidation/remoteSettings.test.ts). For new public file formats, extend the rule registry and [publicJson.test.ts](../__tests__/jsonValidation/publicJson.test.ts).

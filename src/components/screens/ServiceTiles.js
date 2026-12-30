@@ -34,6 +34,7 @@ export const ServiceTiles = ({
   const { data, loading, refetch, error } = useStaticContent({
     refreshTimeKey: `publicJsonFile-${staticJsonName}`,
     name: staticJsonName,
+    configKind: 'homeService',
     type: 'json'
   });
 
@@ -44,6 +45,7 @@ export const ServiceTiles = ({
   } = useStaticContent({
     refreshTimeKey: `publicJsonFile-${staticJsonName}Content`,
     name: `${staticJsonName}Content`,
+    configKind: 'serviceContent',
     type: 'json'
   });
 

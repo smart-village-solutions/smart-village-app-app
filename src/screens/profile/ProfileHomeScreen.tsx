@@ -41,6 +41,7 @@ export const ProfileHomeScreen = ({ navigation, route }: StackScreenProps<any, s
 
   const { data, loading, refetch } = useStaticContent({
     name: queryVariables.name,
+    configKind: 'profileHome',
     type: 'json',
     refreshTimeKey: `${query}-${queryVariables.name}`
   });

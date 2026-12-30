@@ -17,6 +17,7 @@ export const HomeService = ({ publicJsonFile, showGradient = true, title }) => {
   const { data, loading, refetch } = useStaticContent({
     refreshTimeKey: `publicJsonFile-${publicJsonFile}`,
     name: publicJsonFile,
+    configKind: 'homeService',
     type: 'json'
   });
 
