@@ -77,7 +77,7 @@ export const createSettingsWriter = (
     saveWasteSettings: (patch: Fields) =>
       commit((previous) => ({ ...previous, waste: { ...previous.waste, ...patch } })),
     applyRemoteSettings: (content: unknown, isCurrent: () => boolean) => {
-      if (!validGlobalSettings(content)) throw Error('Invalid globalSettings');
+      if (!validGlobalSettings(content)) throw new Error('Invalid globalSettings');
       return commit((previous) => (isCurrent() ? mergeLiveSettings(previous, content) : previous));
     }
   };

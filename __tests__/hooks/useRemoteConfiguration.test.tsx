@@ -10,6 +10,8 @@ import { HOME_MANUAL_REFRESH_EVENT, HOME_REFRESH_EVENT } from '../../src/hooks/H
 import { useRemoteConfiguration } from '../../src/hooks/useRemoteConfiguration';
 import { RefreshPolicy, refreshPolicy } from '../../src/jsonValidation/globalSettings';
 
+const mockAuth = jest.fn();
+jest.mock('../../src/auth', () => ({ auth: () => mockAuth() }));
 const mockClient = { query: jest.fn() };
 jest.mock('react-apollo', () => ({ useApolloClient: () => mockClient }));
 jest.mock('../../src/queries', () => ({ QUERY_TYPES: {} }));
@@ -36,6 +38,7 @@ describe('useRemoteConfiguration', () => {
     jest.spyOn(AppState, 'addEventListener').mockClear().mockReturnValue({ remove: jest.fn() });
     jest.useFakeTimers();
     jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    mockAuth.mockReset().mockResolvedValue(undefined);
     mockClient.query.mockReset().mockResolvedValue(payload({ widgets: ['survey'] }));
   });
   afterEach(() => {
@@ -49,6 +52,9 @@ describe('useRemoteConfiguration', () => {
     const interval = jest.spyOn(global, 'setInterval');
     const tree = setup();
     manual();
+    tree.rerender({ policy: undefined, online: false });
+    tree.rerender({ policy: undefined, online: true });
+    expect(mockAuth).not.toHaveBeenCalled();
     expect(listen).not.toHaveBeenCalled();
     expect(interval).not.toHaveBeenCalled();
     expect(mockClient.query).not.toHaveBeenCalled();
@@ -136,6 +142,55 @@ describe('useRemoteConfiguration', () => {
     jest.advanceTimersByTime(120000);
     manual();
     expect(mockClient.query).toHaveBeenCalledTimes(3);
+    tree.unmount();
+  });
+
+  it('waits for reconnect authentication and ignores it if the connection drops again', async () => {
+    let finish!: () => void;
+    mockAuth.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      })
+    );
+    const tree = setup(all, false);
+    tree.rerender({ policy: all, online: true });
+    manual();
+    expect(mockAuth).toHaveBeenCalledTimes(1);
+    expect(mockClient.query).not.toHaveBeenCalled();
+    tree.rerender({ policy: all, online: false });
+    await act(async () => finish());
+    expect(mockClient.query).not.toHaveBeenCalled();
+    await act(async () => {
+      tree.rerender({ policy: all, online: true });
+    });
+    expect(mockAuth).toHaveBeenCalledTimes(2);
+    expect(mockClient.query).toHaveBeenCalledTimes(1);
+    tree.unmount();
+  });
+
+  it('retries failed authentication before refreshing and keeps the last settings', async () => {
+    mockAuth.mockRejectedValueOnce(new Error('offline'));
+    const tree = setup(all, false);
+    await act(async () => {
+      tree.rerender({ policy: all, online: true });
+    });
+    expect(mockClient.query).not.toHaveBeenCalled();
+    expect(tree.persist).not.toHaveBeenCalled();
+    await act(async () => manual());
+    expect(mockAuth).toHaveBeenCalledTimes(2);
+    expect(tree.publish).toHaveBeenCalledWith({ widgets: ['survey'] });
+    tree.unmount();
+  });
+
+  it('keeps reconnect authentication after runtime refresh is switched off', async () => {
+    const tree = setup(all);
+    tree.rerender({ policy: undefined, online: true });
+    tree.rerender({ policy: undefined, online: false });
+    await act(async () => {
+      tree.rerender({ policy: undefined, online: true });
+    });
+    expect(mockAuth).toHaveBeenCalledTimes(1);
+    expect(mockClient.query).not.toHaveBeenCalled();
     tree.unmount();
   });
 

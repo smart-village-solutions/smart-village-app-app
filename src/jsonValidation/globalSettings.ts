@@ -41,14 +41,14 @@ export const refreshPolicy = (settings: unknown): RefreshPolicy | undefined => {
 const visibility = (value: unknown) => isObject(value) && validVisibility(value);
 
 const sectionTypes = Object.values(DEFAULT_HOME_SCREEN_SECTIONS);
-const sectionQueries = [
+const sectionQueries = new Set<string>([
   QUERY_TYPES.NEWS_ITEMS,
   QUERY_TYPES.EVENT_RECORDS,
   QUERY_TYPES.POINTS_OF_INTEREST_AND_TOURS
-];
+]);
 const knownSection = ({ type, query }: JsonObject) =>
   type === undefined
-    ? typeof query === 'string' && sectionQueries.includes(query)
+    ? typeof query === 'string' && sectionQueries.has(query)
     : typeof type === 'string' && sectionTypes.includes(type);
 
 const validWidgets = (value: unknown) =>
