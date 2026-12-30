@@ -161,3 +161,28 @@ Apollo persisted GraphQL cache expires after 6 hours. Home screen data sections 
 - Use supported `endOf` strings for calendar-bound expiration.
 - Add a scope-specific value only when that app area needs different behavior from `general`.
 - Test with no cache settings to verify the built-in end-of-day fallback.
+
+## Optional runtime refresh of globalSettings
+
+Add the following fields to the existing `settings` object in the versioned `globalSettings` public JSON file. The first activation happens on a successful startup fetch. Without an active option, startup and reconnect follow the existing flow and the app schedules no additional requests.
+
+```json
+{
+  "settings": {
+    "remoteConfiguration": {
+      "refreshOnAppForeground": true,
+      "refreshOnHomeRefresh": true,
+      "refreshIntervalMinutes": 30
+    }
+  }
+}
+```
+
+- `refreshOnAppForeground` refreshes on a transition back to the active state.
+- `refreshOnHomeRefresh` refreshes when the user pulls down on Home. Mounting or focusing Home does not trigger this request.
+- `refreshIntervalMinutes` accepts an integer from 1 through 1440. Omit it to disable periodic requests. The timer restarts when the app becomes active.
+- Each option works independently. When connectivity returns, the app checks the access token and renews it if needed before requesting settings. If authentication fails, the next refresh retries it. Simultaneous triggers share one request. Send `"remoteConfiguration": {}` to disable all three options during a session.
+
+The app requests only `globalSettings` for the installed version, bypassing the Apollo cache. It checks the response structure, refresh options, home sections, widgets, visibility rules and selected shared settings. Module-specific extensions can still supply extra fields. A failed request, invalid response or failed runtime write leaves the current settings in use.
+
+A runtime update replaces supplied values for `homeScreenConfig`, `sections`, `widgets`, `appDesignSystem`, `filter`, `hdvt`, `showImageRights` and `whistleblow`. Each supplied key inside `settings` replaces that module's configuration. Omitted keys keep their current values. For example, send `"homeScreenConfig": []` to restore the built-in layout. The next online startup loads `navigation`, `imageAspectRatio` and `settings.locationService` through the existing initialization flow. The user's local `waste` selections are preserved.

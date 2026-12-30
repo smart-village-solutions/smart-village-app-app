@@ -1,6 +1,6 @@
-import { render } from '@testing-library/react-native';
+import { act, render } from '@testing-library/react-native';
 import React from 'react';
-import { FlatList } from 'react-native';
+import { DeviceEventEmitter, FlatList } from 'react-native';
 
 import { SettingsContext } from '../../src/SettingsProvider';
 import { About, Widgets } from '../../src/components';
@@ -9,6 +9,7 @@ import { SectionHeader } from '../../src/components/SectionHeader';
 import { VersionNumber } from '../../src/components/VersionNumber';
 import { Service } from '../../src/components/screens/Service';
 import { useStaticContent } from '../../src/hooks';
+import { HOME_MANUAL_REFRESH_EVENT } from '../../src/hooks/HomeRefresh';
 import { HomeScreen } from '../../src/screens/HomeScreen';
 
 const mockRenderItem = jest.fn(() => null);
@@ -96,6 +97,17 @@ describe('homeScreenConfig', () => {
   });
 
   afterEach(() => jest.useRealTimers());
+
+  it('only emits the manual event on pull-to-refresh', () => {
+    const listener = jest.fn();
+    const subscription = DeviceEventEmitter.addListener(HOME_MANUAL_REFRESH_EVENT, listener);
+    const home = renderHome();
+    act(() => jest.advanceTimersByTime(500));
+    expect(listener).not.toHaveBeenCalled();
+    act(() => home.UNSAFE_getByType(FlatList).props.refreshControl.props.onRefresh());
+    expect(listener).toHaveBeenCalledTimes(1);
+    subscription.remove();
+  });
 
   it.each([[undefined], [null], [[]]])('preserves the built-in layout for %j', (config) => {
     const home = renderHome(config, true);

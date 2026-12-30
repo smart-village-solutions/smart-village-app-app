@@ -1,3 +1,4 @@
+import { createSettingsWriter } from '../../src/helpers/globalSettings';
 import { saveWasteReminderSettings } from '../../src/helpers/wasteReminderSaveHelper';
 
 const baseParams = {
@@ -7,17 +8,15 @@ const baseParams = {
     waste: { streetId: 1, streetName: 'Old Street', selectedTypeKeys: ['paper'] }
   },
   notificationSettings: { paper: true },
-  persistGlobalSettings: jest.fn(async () => undefined),
+  saveWasteSettings: jest.fn(async () => undefined),
   scheduleLocalReminderSettings: jest.fn(async () => ({
     localCoverageUntil: new Date('2026-06-09T07:00:00.000Z'),
     reminderSyncRegistrations: []
   })),
   selectedStreetId: 2,
   selectedTypeKeys: ['paper'],
-  setGlobalSettings: jest.fn(),
   streetName: 'New Street',
-  updateSettings: jest.fn(async () => undefined),
-  waste: { streetId: 1, streetName: 'Old Street', selectedTypeKeys: ['paper'] }
+  updateSettings: jest.fn(async () => undefined)
 };
 
 describe('saveWasteReminderSettings', () => {
@@ -38,8 +37,7 @@ describe('saveWasteReminderSettings', () => {
       })
     ).rejects.toThrow('schedule failed');
 
-    expect(baseParams.persistGlobalSettings).not.toHaveBeenCalled();
-    expect(baseParams.setGlobalSettings).not.toHaveBeenCalled();
+    expect(baseParams.saveWasteSettings).not.toHaveBeenCalled();
     expect(baseParams.updateSettings).not.toHaveBeenCalled();
   });
 
@@ -64,7 +62,7 @@ describe('saveWasteReminderSettings', () => {
 
     await saveWasteReminderSettings({
       ...baseParams,
-      persistGlobalSettings,
+      ...createSettingsWriter(baseParams.globalSettings, persistGlobalSettings, jest.fn()),
       scheduleLocalReminderSettings,
       updateSettings
     });

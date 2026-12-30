@@ -3,6 +3,7 @@ import { DeviceEventEmitter } from 'react-native';
 
 import { QUERY_TYPES } from '../queries';
 
+export const HOME_MANUAL_REFRESH_EVENT = 'SVA_HOME_MANUAL_REFRESH';
 export const HOME_REFRESH_EVENT = 'SVA_HOME_REFRESH';
 export const HOME_FORCE_REFRESH_POINTS_OF_INTEREST_AND_TOURS_EVENT =
   'SVA_HOME_FORCE_REFRESH_POINTS_OF_INTEREST_AND_TOURS';

@@ -1,6 +1,13 @@
 import PropTypes from 'prop-types';
 import React, { createContext, useState } from 'react';
 
+import { createSettingsWriter } from './helpers/globalSettings';
+import { storageHelper } from './helpers/storageHelper';
+
+const missingProvider = async () => {
+  throw new Error('Missing SettingsProvider');
+};
+
 export const initialContext = {
   globalSettings: {
     filter: {},
@@ -12,6 +19,10 @@ export const initialContext = {
     whistleblow: {},
     widgets: []
   },
+  /** @type {ReturnType<typeof createSettingsWriter>['saveWasteSettings']} */
+  saveWasteSettings: missingProvider,
+  /** @type {ReturnType<typeof createSettingsWriter>['applyRemoteSettings']} */
+  applyRemoteSettings: missingProvider,
   listTypesSettings: {},
   locationSettings: {},
   conversationSettings: {}
@@ -27,6 +38,9 @@ export const SettingsProvider = ({
   children
 }) => {
   const [globalSettings, setGlobalSettings] = useState(initialGlobalSettings);
+  const [writer] = useState(() =>
+    createSettingsWriter(initialGlobalSettings, storageHelper.setGlobalSettings, setGlobalSettings)
+  );
   const [listTypesSettings, setListTypesSettings] = useState(initialListTypesSettings);
   const [locationSettings, setLocationSettings] = useState(initialLocationSettings);
   const [conversationSettings, setConversationSettings] = useState(initialConversationSettings);
@@ -35,7 +49,7 @@ export const SettingsProvider = ({
     <SettingsContext.Provider
       value={{
         globalSettings,
-        setGlobalSettings,
+        ...writer,
         listTypesSettings,
         setListTypesSettings,
         locationSettings,
