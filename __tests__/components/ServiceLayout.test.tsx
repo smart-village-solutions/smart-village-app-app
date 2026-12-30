@@ -97,6 +97,28 @@ describe('Service layout changes', () => {
     ]);
   });
 
+  it('rebuilds drag positions when the visible tile IDs change during editing', () => {
+    const editor = (enabled: boolean) => (
+      <Service
+        data={[{ title: 'Markt', visibility: { enabled } }, { title: 'Rathaus' }]}
+        isEditMode
+        staticJsonName="services"
+      />
+    );
+    const tree = render(editor(false));
+    const grid = () => tree.UNSAFE_getByType(DraggableGrid);
+    const initial = grid();
+    tree.rerender(editor(false));
+    expect(grid()).toBe(initial);
+    tree.rerender(editor(true));
+    const expanded = grid();
+    expect(expanded).not.toBe(initial);
+    expect(expanded.props.children).toHaveLength(2);
+    tree.rerender(editor(false));
+    expect(grid()).not.toBe(expanded);
+    expect(grid().props.children).toHaveLength(1);
+  });
+
   it('renders the editable grid when personalized tiles finish loading', () => {
     const service = <Service data={tiles} isEditMode staticJsonName="services" />;
     mockTilesLoading = true;

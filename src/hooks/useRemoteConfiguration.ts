@@ -3,6 +3,7 @@ import { useApolloClient } from 'react-apollo';
 import { AppState, DeviceEventEmitter } from 'react-native';
 
 import appJson from '../../app.json';
+import { auth } from '../auth';
 import type { RefreshPolicy } from '../jsonValidation/globalSettings';
 import { GET_PUBLIC_JSON_FILE } from '../queries/publicJsonFiles';
 
@@ -16,38 +17,53 @@ export const useRemoteConfiguration = (
   apply: Apply
 ) => {
   const client = useApolloClient();
-  const wasOffline = useRef(false);
+  const connection = useRef<'legacy' | 'online' | 'offline'>('legacy');
   const { refreshOnAppForeground, refreshOnHomeRefresh, refreshIntervalMinutes } = policy ?? {};
 
+  const enabled = !!(refreshOnAppForeground || refreshOnHomeRefresh || refreshIntervalMinutes);
+
   useEffect(() => {
-    if (!refreshOnAppForeground && !refreshOnHomeRefresh && !refreshIntervalMinutes) return;
+    // Legacy instances still authenticate in prepare(). Once managed, the session owns
+    // reconnect authentication even if a live update later disables settings refresh.
+    if (!enabled && connection.current === 'legacy') return;
     if (!online) {
-      wasOffline.current = true;
+      connection.current = 'offline';
       return;
     }
+    if (connection.current === 'legacy') connection.current = 'online';
+    if (!enabled && connection.current === 'online') return;
 
     let active = (AppState.currentState ?? 'active') === 'active';
     let disposed = false;
     let request: AbortController | undefined;
     let timer: ReturnType<typeof setInterval> | undefined;
 
+    const fetchSettings = async (signal: AbortSignal, isCurrent: () => boolean) => {
+      if (!enabled) return;
+      // Never let an unvalidated response replace the persisted Apollo cache.
+      const result = await client.query({
+        query: GET_PUBLIC_JSON_FILE,
+        variables: { name: 'globalSettings', version: appJson.expo.version },
+        fetchPolicy: 'no-cache',
+        context: { fetchOptions: { signal } }
+      });
+      if (isCurrent() && !result.errors?.length) {
+        await apply(result.data?.publicJsonFile?.content, isCurrent);
+      }
+    };
+
     const refresh = async () => {
       if (!active || disposed || request) return;
-      wasOffline.current = false;
       const controller = new AbortController();
       request = controller;
       const isCurrent = () => !disposed && !controller.signal.aborted;
       try {
-        // Never let an unvalidated response replace the persisted Apollo cache.
-        const result = await client.query({
-          query: GET_PUBLIC_JSON_FILE,
-          variables: { name: 'globalSettings', version: appJson.expo.version },
-          fetchPolicy: 'no-cache',
-          context: { fetchOptions: { signal: controller.signal } }
-        });
-        if (isCurrent() && !result.errors?.length) {
-          await apply(result.data?.publicJsonFile?.content, isCurrent);
+        if (connection.current === 'offline') {
+          await auth();
+          if (!isCurrent()) return;
+          connection.current = 'online';
         }
+        await fetchSettings(controller.signal, isCurrent);
       } catch {
         if (isCurrent())
           console.warn('Could not refresh globalSettings. Keeping previous settings.');
@@ -63,7 +79,8 @@ export const useRemoteConfiguration = (
     };
     const resume = (foreground: boolean) => {
       if (refreshIntervalMinutes) timer = setInterval(refresh, refreshIntervalMinutes * 60000);
-      if (wasOffline.current || (foreground && refreshOnAppForeground)) void refresh();
+      if (connection.current === 'offline' || (foreground && refreshOnAppForeground))
+        void refresh();
     };
 
     const state = AppState.addEventListener('change', (nextState) => {
@@ -84,5 +101,13 @@ export const useRemoteConfiguration = (
       state.remove();
       home?.remove();
     };
-  }, [apply, client, online, refreshIntervalMinutes, refreshOnAppForeground, refreshOnHomeRefresh]);
+  }, [
+    apply,
+    client,
+    enabled,
+    online,
+    refreshIntervalMinutes,
+    refreshOnAppForeground,
+    refreshOnHomeRefresh
+  ]);
 };

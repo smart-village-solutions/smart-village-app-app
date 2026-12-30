@@ -181,7 +181,7 @@ Add the following fields to the existing `settings` object in the versioned `glo
 - `refreshOnAppForeground` refreshes on a transition back to the active state.
 - `refreshOnHomeRefresh` refreshes when the user pulls down on Home. Mounting or focusing Home does not trigger this request.
 - `refreshIntervalMinutes` accepts an integer from 1 through 1440. Omit it to disable periodic requests. The timer restarts when the app becomes active.
-- Each option works independently. An active policy also checks once when connectivity returns. Simultaneous triggers share one request. Send `"remoteConfiguration": {}` to disable all three options during a session.
+- Each option works independently. When connectivity returns, the app checks the access token and renews it if needed before requesting settings. If authentication fails, the next refresh retries it. Simultaneous triggers share one request. Send `"remoteConfiguration": {}` to disable all three options during a session.
 
 The runtime refresh requests only `globalSettings` for the installed version and bypasses the Apollo cache. The app validates and repairs the response before writing it. A failed request, an entirely unusable response or a failed runtime write leaves the current settings in use.
 
