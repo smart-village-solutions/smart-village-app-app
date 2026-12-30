@@ -10,7 +10,7 @@ import { DiagonalGradient } from './DiagonalGradient';
 import { Service } from './screens/Service';
 import { SectionHeader } from './SectionHeader';
 
-export const HomeService = ({ publicJsonFile }) => {
+export const HomeService = ({ publicJsonFile, showGradient = true, title }) => {
   const { globalSettings } = useContext(SettingsContext);
 
   const { data, loading, refetch } = useStaticContent({
@@ -25,13 +25,18 @@ export const HomeService = ({ publicJsonFile }) => {
 
   const { sections = {} } = globalSettings;
   const { headlineService = texts.homeTitles.service } = sections;
+  const Container = showGradient ? DiagonalGradient : View;
 
   return (
     <View>
-      <SectionHeader title={headlineService} />
-      <DiagonalGradient style={styles.padding}>
-        <Service data={data} staticJsonName={publicJsonFile} hasDiagonalGradientBackground />
-      </DiagonalGradient>
+      <SectionHeader title={title ?? headlineService} />
+      <Container style={styles.padding}>
+        <Service
+          data={data}
+          staticJsonName={publicJsonFile}
+          hasDiagonalGradientBackground={showGradient}
+        />
+      </Container>
     </View>
   );
 };
@@ -43,5 +48,7 @@ const styles = StyleSheet.create({
 });
 
 HomeService.propTypes = {
-  publicJsonFile: PropTypes.string.isRequired
+  publicJsonFile: PropTypes.string.isRequired,
+  showGradient: PropTypes.bool,
+  title: PropTypes.string
 };

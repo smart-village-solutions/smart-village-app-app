@@ -20,7 +20,7 @@ This document explains the integration and configuration of the HomeScreen in th
    - `query`: One of `newsItems`, `pointsOfInterestAndTours`, or `eventRecords` (for data-driven sections).
 3. **Visibility**: Use `show: true/false` on every entry to toggle visibility. Omitting `show` defaults to `true` for `type`-based entries.
 4. **Order**: The order of entries in `homeScreenConfig` determines the render order on screen.
-5. **Drawer-only components**: `homeService` and `about` are only rendered when the screen is opened as a drawer (`isDrawer`). The `show` flag alone is not sufficient; the drawer context must match.
+5. **Navigation**: `homeService` and `about` default to drawer navigation. Use `navigationTypes` on individual entries to enable them in tabs.
 6. **Default Fallback**: If `homeScreenConfig` is empty or not provided, HomeScreen uses a built-in default that mirrors the previous hardcoded layout.
 7. **Refresh Logic**: Pull-to-refresh and event-based refresh are handled via `DeviceEventEmitter` and the `HOME_REFRESH_EVENT` constant.
 
@@ -30,13 +30,48 @@ This document explains the integration and configuration of the HomeScreen in th
 | ------------- | --------------------------- | ------------------------------------------------------------------ |
 | `liveTicker`  | `<LiveTicker>`              | Defaults to `publicJsonFile: "homeLiveTicker"`                     |
 | `carousel`    | `<ConnectedImagesCarousel>` | Defaults to `publicJsonFile: "homeCarousel"`                       |
-| `widgets`     | `<Widgets>`                 | Uses `widgetConfigs` and `widgetStyle` from `appDesignSystem`      |
+| `widgets`     | `<Widgets>`                 | Uses the entry's `widgets` array or `globalSettings.widgets`         |
 | `disturber`   | `<Disturber>`               | Defaults to `publicJsonFile: "homeDisturber"`                      |
-| `homeService` | `<HomeService>`             | Only rendered in drawer context                                    |
+| `homeService` | `<HomeService>`             | Defaults to `publicJsonFile: "homeService"`                        |
 | `homeButtons` | `<HomeButtons>`             | Defaults to `publicJsonFile: "homeButtons"`                        |
-| `about`       | `<About>`                   | Only rendered in drawer context; always includes `withHomeRefresh` |
+| `about`       | `<About>`                   | Defaults to `publicJsonFile: "homeAbout"` and uses home refresh     |
 
-All `type`-based entries support an optional `publicJsonFile` field to override the default JSON file name.
+### Per-section overrides
+
+Each block can be repeated. Use distinct `publicJsonFile` names for independent content and
+personalized service tile preferences. Widget groups use inline arrays and share the existing
+`appDesignSystem.widgets` styles.
+
+| Section | Optional field | Behavior |
+| --- | --- | --- |
+| `widgets` | `widgets` | Accepts the same names and objects as the global array. Omit to inherit it. An empty array hides this group. |
+| `homeService`, `about` | `navigationTypes` | Use `["tab"]`, `["drawer"]` or both. An empty array hides the block. Missing or invalid restrictions retain the drawer default. `show: false` always hides the block. |
+| `homeService`, `about` | `title` | Overrides `sections.headlineService` or `sections.headlineAbout`. An empty string hides the heading. |
+| `homeService` | `showGradient` | Defaults to `true`. Set to `false` for a plain background, including tile editing. |
+| `about` | `showVersionNumber` | Defaults to `true`. Set to `false` to hide the version even when the JSON is empty. The standalone About screen is unaffected. |
+
+For example, insert these entries into `homeScreenConfig` to separate two widget groups with a service block.
+
+```json
+[
+  { "type": "widgets", "widgets": ["weather", "lunch"] },
+  {
+    "type": "homeService",
+    "publicJsonFile": "homeQuickAccess",
+    "navigationTypes": ["tab", "drawer"],
+    "title": "Schnellzugriff",
+    "showGradient": false
+  },
+  { "type": "widgets", "widgets": ["event", "survey"] },
+  {
+    "type": "about",
+    "publicJsonFile": "homeContact",
+    "navigationTypes": ["tab", "drawer"],
+    "title": "Kontakt und Öffnungszeiten",
+    "showVersionNumber": false
+  }
+]
+```
 
 ### Widget padding
 

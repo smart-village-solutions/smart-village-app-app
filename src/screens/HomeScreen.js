@@ -49,6 +49,18 @@ const DEFAULT_HOME_SCREEN_SECTIONS = {
   ABOUT: 'about'
 };
 
+const matchesHomeNavigation = (navigationTypes, isDrawer) => {
+  // Service and About were drawer-only before per-section overrides.
+  if (!Array.isArray(navigationTypes)) return isDrawer;
+  if (!navigationTypes.length) return false;
+  if (!navigationTypes.includes('drawer') && !navigationTypes.includes('tab')) return isDrawer;
+
+  return navigationTypes.includes(isDrawer ? 'drawer' : 'tab');
+};
+
+const isWidgetConfig = (widget) =>
+  typeof widget === 'string' || typeof widget?.widgetName === 'string';
+
 /* eslint-disable complexity */
 const renderItem = ({ item }) => {
   const {
@@ -86,23 +98,38 @@ const renderItem = ({ item }) => {
             publicJsonFile={publicJsonFile || 'homeCarousel'}
           />
         );
-      case DEFAULT_HOME_SCREEN_SECTIONS.WIDGETS:
-        return <Widgets widgetConfigs={widgetConfigs} widgetStyle={widgetStyle} />;
+      case DEFAULT_HOME_SCREEN_SECTIONS.WIDGETS: {
+        const widgets = Array.isArray(item.widgets)
+          ? item.widgets.filter(isWidgetConfig)
+          : widgetConfigs;
+
+        return widgets?.length ? (
+          <Widgets widgetConfigs={widgets} widgetStyle={widgetStyle} />
+        ) : null;
+      }
       case DEFAULT_HOME_SCREEN_SECTIONS.DISTURBER:
         return (
           <Disturber navigation={navigation} publicJsonFile={publicJsonFile || 'homeDisturber'} />
         );
       case DEFAULT_HOME_SCREEN_SECTIONS.HOME_SERVICE:
-        if (!isDrawer) return null;
-        return <HomeService publicJsonFile={publicJsonFile || 'homeService'} />;
+        if (!matchesHomeNavigation(item.navigationTypes, isDrawer)) return null;
+        return (
+          <HomeService
+            publicJsonFile={publicJsonFile || 'homeService'}
+            showGradient={item.showGradient !== false}
+            title={typeof title === 'string' ? title : undefined}
+          />
+        );
       case DEFAULT_HOME_SCREEN_SECTIONS.HOME_BUTTONS:
         return <HomeButtons publicJsonFile={publicJsonFile || 'homeButtons'} />;
       case DEFAULT_HOME_SCREEN_SECTIONS.ABOUT:
-        if (!isDrawer) return null;
+        if (!matchesHomeNavigation(item.navigationTypes, isDrawer)) return null;
         return (
           <About
             navigation={navigation}
             publicJsonFile={publicJsonFile || 'homeAbout'}
+            showVersionNumber={item.showVersionNumber !== false}
+            title={typeof title === 'string' ? title : undefined}
             withHomeRefresh
           />
         );
@@ -346,9 +373,12 @@ export const HomeScreen = ({ navigation, route }) => {
     { type: DEFAULT_HOME_SCREEN_SECTIONS.ABOUT, show: true, isDrawer, navigation }
   ];
 
-  const configuredData = homeScreenConfig?.length
+  const hasHomeScreenConfig = Array.isArray(homeScreenConfig) && homeScreenConfig.length > 0;
+  const configuredData = hasHomeScreenConfig
     ? homeScreenConfig
         .map((section) => {
+          if (!section) return null;
+
           // Handle static component type entries (liveTicker, carousel, widgets, etc.)
           if (section.type) {
             return {

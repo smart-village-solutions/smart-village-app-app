@@ -13,7 +13,14 @@ import { VersionNumber } from '../VersionNumber';
 import { useThemeStyles } from '../../hooks/useThemeStyles';
 import { useTheme } from '../../hooks/useTheme';
 
-export const About = ({ navigation, publicJsonFile = 'about', withHomeRefresh, withSettings }) => {
+export const About = ({
+  navigation,
+  publicJsonFile = 'about',
+  showVersionNumber = true,
+  title,
+  withHomeRefresh,
+  withSettings
+}) => {
   const { colors: colors } = useTheme();
 
   const styles = useThemeStyles(createStyles);
@@ -47,15 +54,16 @@ export const About = ({ navigation, publicJsonFile = 'about', withHomeRefresh, w
       </LoadingContainer>
     );
 
-  if (!data?.length) return <VersionNumber />;
-
-  data.forEach((item) => (item.isHeadlineTitle = false));
+  const versionNumber = showVersionNumber ? <VersionNumber /> : null;
+  if (!data?.length) return versionNumber;
 
   const { sections = {} } = globalSettings;
   const { headlineAbout = texts.homeTitles.about } = sections;
 
-  if (withSettings && !data.find((item) => item.routeName === 'Settings')) {
-    data.push({
+  // A home section and the standalone About screen can share the same cached JSON.
+  const items = data.map((item) => ({ ...item, isHeadlineTitle: false }));
+  if (withSettings && !items.some((item) => item.routeName === 'Settings')) {
+    items.push({
       bottomDivider: true,
       isHeadlineTitle: false,
       routeName: 'Settings',
@@ -65,8 +73,8 @@ export const About = ({ navigation, publicJsonFile = 'about', withHomeRefresh, w
 
   const sectionData = [
     {
-      title: headlineAbout,
-      data
+      title: title ?? headlineAbout,
+      data: items
     }
   ];
 
@@ -87,7 +95,7 @@ export const About = ({ navigation, publicJsonFile = 'about', withHomeRefresh, w
       }
       renderItem={renderItem}
       keyExtractor={(item) => item.title}
-      ListFooterComponent={<VersionNumber />}
+      ListFooterComponent={versionNumber}
       style={styles.container}
     />
   );
@@ -108,6 +116,8 @@ About.propTypes = {
   navigation: PropTypes.object.isRequired,
   sectionData: PropTypes.array,
   publicJsonFile: PropTypes.string,
+  showVersionNumber: PropTypes.bool,
+  title: PropTypes.string,
   withHomeRefresh: PropTypes.bool,
   withSettings: PropTypes.bool
 };
