@@ -43,7 +43,7 @@ import {
   WrapperVertical
 } from '../components';
 import { consts, device, Icon, normalize, texts } from '../config';
-import { formatTime, saveWasteReminderSettings, storageHelper } from '../helpers';
+import { formatTime, saveWasteReminderSettings } from '../helpers';
 import {
   buildDefaultReminderSettingsByType,
   buildReminderServerSyncRegistrations
@@ -228,7 +228,7 @@ export const WasteCollectionSettingsScreen = () => {
   const styles = useThemeStyles(createStyles);
   const navigation = useNavigation();
   const routeParams = useRoute().params;
-  const { globalSettings, setGlobalSettings } = useContext(SettingsContext);
+  const { globalSettings, saveWasteSettings } = useContext(SettingsContext);
   const { navigation: navigationType, settings = {}, waste = {} } = globalSettings;
   const { wasteAddresses = {} } = settings;
   const { streetInputInfoText, texts: wasteAddressesTexts = {} } = wasteAddresses;
@@ -680,16 +680,13 @@ export const WasteCollectionSettingsScreen = () => {
             type: WasteSettingsActions.setActiveType,
             payload: { key: typeKey, value }
           }),
-        globalSettings,
         notificationSettings: pushReminderNotificationSettings,
-        persistGlobalSettings: storageHelper.setGlobalSettings,
         scheduleLocalReminderSettings,
         selectedStreetId,
         selectedTypeKeys,
-        setGlobalSettings,
+        saveWasteSettings,
         streetName,
-        updateSettings,
-        waste
+        updateSettings
       });
 
       navigation.goBack();
@@ -700,14 +697,12 @@ export const WasteCollectionSettingsScreen = () => {
       setIsSavingSettings(false);
     }
   }, [
-    globalSettings,
-    waste,
     streetName,
     selectedStreetId,
     selectedTypeKeys,
     pushReminderNotificationSettings,
     scheduleLocalReminderSettings,
-    setGlobalSettings,
+    saveWasteSettings,
     updateSettings,
     navigation,
     disruptionNotificationSettings
@@ -719,10 +714,6 @@ export const WasteCollectionSettingsScreen = () => {
     }
 
     setIsSavingSettings(true);
-    const nextGlobalSettings = {
-      ...globalSettings,
-      waste: { ...waste, disruptionNotificationSettings }
-    };
     const payload: WasteReminderServerSyncPayload = {
       activeTypes: {},
       disruptionRegistrations: disruptionRegistrationsForSync,
@@ -732,8 +723,7 @@ export const WasteCollectionSettingsScreen = () => {
     };
 
     try {
-      await storageHelper.setGlobalSettings(nextGlobalSettings);
-      setGlobalSettings(nextGlobalSettings);
+      await saveWasteSettings({ disruptionNotificationSettings });
       await storeWasteReminderSettingsWithoutScheduling(payload);
       if (isInAppPushEnabled) {
         const ownerKey = (await readWasteReminderLocalState())?.ownerKey;
@@ -767,13 +757,11 @@ export const WasteCollectionSettingsScreen = () => {
   }, [
     disruptionNotificationSettings,
     disruptionRegistrationsForSync,
-    globalSettings,
     isInAppPushEnabled,
     loadedStoredSettingsInitially,
     loadingStoredSettings,
     navigation,
-    setGlobalSettings,
-    waste
+    saveWasteSettings
   ]);
 
   // Set initial waste types used in the selected street

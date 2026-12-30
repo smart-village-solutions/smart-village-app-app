@@ -5,8 +5,7 @@ import { ApolloClient } from 'apollo-client';
 import { ApolloLink } from 'apollo-link';
 import { setContext } from 'apollo-link-context';
 import { createHttpLink } from 'apollo-link-http';
-import _isEmpty from 'lodash/isEmpty';
-import React, { useContext, useEffect, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import { ApolloProvider } from 'react-apollo';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -25,6 +24,9 @@ import {
   storageHelper
 } from './helpers';
 import { AUTH_MODE_PUBLIC, getGraphqlAuthHeaders } from './graphqlAuth';
+import { mergeStartupSettings } from './helpers/globalSettings';
+import { useRemoteConfiguration } from './hooks/useRemoteConfiguration';
+import { refreshPolicy } from './jsonValidation/globalSettings';
 import { IconProvider } from './IconProvider';
 import { Navigator } from './navigation/Navigator';
 import { NetworkContext, NetworkProvider } from './NetworkProvider';
@@ -48,8 +50,26 @@ const applyImageAspectRatio = (imageAspectRatio) => {
   }
 };
 
+const resolveStartupSettings = async (current, data) => {
+  const next = mergeStartupSettings(current, data?.publicJsonFile?.content);
+  if (next === current) return current;
+
+  const write = storageHelper.setGlobalSettings(next).catch(() => {
+    console.warn('Could not cache globalSettings.');
+  });
+  // Complete the initial write before enabling the runtime writer.
+  if (refreshPolicy(next)) await write;
+  return next;
+};
+
 const MainAppWithSettings = () => {
-  const { globalSettings } = useContext(SettingsContext);
+  const { globalSettings, applyRemoteSettings } = useContext(SettingsContext);
+  const { isConnected, isMainserverUp } = useContext(NetworkContext);
+  useRemoteConfiguration(
+    refreshPolicy(globalSettings),
+    !!isConnected && !!isMainserverUp,
+    applyRemoteSettings
+  );
 
   return (
     <IconProvider>
@@ -84,6 +104,7 @@ const MainAppWithApolloProvider = () => {
   const [initialLocationSettings, setInitialLocationSettings] = useState({});
   const [initialConversationSettings, setInitialConversationSettings] = useState({});
   const [authRetried, setAuthRetried] = useState(false);
+  const managedReconnect = useRef(false);
 
   const setupApolloClient = async () => {
     // https://www.apollographql.com/docs/react/recipes/authentication/#header
@@ -186,15 +207,7 @@ const MainAppWithApolloProvider = () => {
       }
     }
 
-    const globalSettingsPublicJsonFileContent = globalSettingsData?.publicJsonFile?.content;
-
-    if (!_isEmpty(globalSettingsPublicJsonFileContent)) {
-      globalSettings = {
-        ...globalSettings,
-        ...globalSettingsPublicJsonFileContent
-      };
-      storageHelper.setGlobalSettings(globalSettings);
-    }
+    globalSettings = await resolveStartupSettings(globalSettings, globalSettingsData);
 
     // if there are no locationSettings yet, set the defaults as fallback
     const locationSettings = !globalSettings?.settings?.locationService
@@ -217,6 +230,7 @@ const MainAppWithApolloProvider = () => {
     setInitialConversationSettings((await storageHelper.conversationSettings()) || {});
 
     // this is currently the last point where something was done, so the app startup is done
+    managedReconnect.current = !!refreshPolicy(globalSettings);
     setLoading(false);
   };
 
@@ -234,6 +248,8 @@ const MainAppWithApolloProvider = () => {
       }
     }
 
+    // Once mounted, managed instances reconnect through the same validated writer.
+    if (managedReconnect.current) return;
     !!isMainserverUp && prepare();
   }, [isMainserverUp]);
 

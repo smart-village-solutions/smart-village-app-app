@@ -19,6 +19,23 @@ export const visibilityOf = (item: unknown): Visibility | undefined => {
 const versionParts = (value: unknown) =>
   typeof value === 'string' && /^\d+(\.\d+){0,2}$/.test(value) ? value.split('.').map(Number) : [];
 
+export const validVisibility = (rule: Visibility) =>
+  (rule.enabled === undefined || typeof rule.enabled === 'boolean') &&
+  (rule.authentication === undefined ||
+    ['all', 'loggedIn', 'loggedOut'].includes(rule.authentication)) &&
+  (rule.minAppVersion === undefined || versionParts(rule.minAppVersion).length > 0) &&
+  validSchedule(rule) &&
+  (rule.platforms === undefined ||
+    (Array.isArray(rule.platforms) &&
+      rule.platforms.every((value) => value === 'ios' || value === 'android')));
+
+const validSchedule = (rule: Visibility) =>
+  [rule.dateStart, rule.dateEnd].every((date) => date === undefined || validDate(date)) &&
+  [rule.timeStart, rule.timeEnd].every((time) => time === undefined || validTime(time)) &&
+  (rule.weekdays === undefined ||
+    (Array.isArray(rule.weekdays) &&
+      rule.weekdays.every((value) => Number.isInteger(value) && value >= 1 && value <= 7)));
+
 const meetsMinimum = (version: string, minimum?: string) => {
   const required = versionParts(minimum);
   if (!required.length) return true;

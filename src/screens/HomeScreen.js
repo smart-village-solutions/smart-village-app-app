@@ -19,6 +19,7 @@ import {
   Widgets
 } from '../components';
 import { consts, texts } from '../config';
+import { DEFAULT_HOME_SCREEN_SECTIONS } from '../config/homeScreen';
 import { graphqlFetchPolicy } from '../helpers';
 import { homeSectionKeyExtractor } from '../helpers/homeSectionKeyExtractor';
 import {
@@ -29,6 +30,7 @@ import {
 } from '../hooks';
 import {
   HOME_FORCE_REFRESH_POINTS_OF_INTEREST_AND_TOURS_EVENT,
+  HOME_MANUAL_REFRESH_EVENT,
   HOME_REFRESH_EVENT
 } from '../hooks/HomeRefresh';
 import { useVisibility } from '../hooks/useVisibility';
@@ -37,18 +39,6 @@ import { QUERY_TYPES } from '../queries';
 import { ScreenName } from '../types';
 
 const { MATOMO_TRACKING, ROOT_ROUTE_NAMES } = consts;
-
-const DEFAULT_HOME_SCREEN_SECTIONS = {
-  LIVE_TICKER: 'liveTicker',
-  CAROUSEL: 'carousel',
-  WIDGETS: 'widgets',
-  DISTURBER: 'disturber',
-  POINTS_OF_INTEREST_AND_TOURS: 'pointsOfInterestAndTours',
-  EVENTS: 'events',
-  HOME_SERVICE: 'homeService',
-  HOME_BUTTONS: 'homeButtons',
-  ABOUT: 'about'
-};
 
 const matchesHomeNavigation = (navigationTypes, isDrawer) => {
   // Service and About were drawer-only before per-section overrides.
@@ -303,6 +293,7 @@ export const HomeScreen = ({ navigation, route }) => {
     // components.
     DeviceEventEmitter.emit(HOME_REFRESH_EVENT);
     DeviceEventEmitter.emit(HOME_FORCE_REFRESH_POINTS_OF_INTEREST_AND_TOURS_EVENT);
+    DeviceEventEmitter.emit(HOME_MANUAL_REFRESH_EVENT);
 
     // we simulate state change of `refreshing` with setting it to `true` first and after
     // a timeout to `false` again, which will result in a re-rendering of the screen.
