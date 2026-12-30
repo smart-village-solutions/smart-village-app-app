@@ -112,6 +112,9 @@ presentation only. Keep authorization checks on the server.
 | `authentication` | `all`, `loggedIn` or `loggedOut` for the app profile. Session-specific items wait for profile initialization. |
 | `minAppVersion` | Compare numeric version components against the installed Expo app version. |
 
+In the Service editor, scheduled tiles keep their saved positions while hidden. Dragging
+reorders the visible tiles, and visibility preferences survive schedule changes during editing.
+
 Unrecognized values and empty weekday or platform lists impose no restriction. Scheduled
 items update at minute boundaries and on return to the foreground. Hidden tabs keep their
 stack numbers reserved for existing links. A hidden slot opens Home instead of its configured

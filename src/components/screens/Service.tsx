@@ -209,9 +209,11 @@ export const Service = ({
       colors={!hasDiagonalGradientBackground ? [colors.surface, colors.surface] : undefined}
       style={styles.diagonalGradient}
     >
-      {/* The grid initializes its positions once, including when a scheduled tile appears. */}
+      {/* Rebuild positions only when membership changes. Dragging already updates the grid. */}
       <DraggableGrid
-        key={JSON.stringify((visibleTiles ?? []).map(draggableId))}
+        key={JSON.stringify(
+          (visibleTiles ?? []).map(draggableId).sort((a, b) => a.localeCompare(b))
+        )}
         columns={itemsPerRow}
         onDragEnd={onDragEnd}
       >
