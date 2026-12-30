@@ -27,6 +27,7 @@ export const About = ({
   const styles = useThemeStyles(createStyles);
   const { data, loading, refetch } = useStaticContent({
     name: publicJsonFile,
+    configKind: 'homeAbout',
     type: 'json',
     refreshTimeKey: `publicJsonFile-${publicJsonFile}`
   });

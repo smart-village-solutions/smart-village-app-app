@@ -15,7 +15,7 @@ type Props = {
 
 type DataItem = {
   dark?: Partial<DataItem>;
-  liveTickerSettings: {
+  liveTickerSettings?: {
     direction?: 'horizontal' | 'vertical';
     reverse?: boolean;
     spacing?: number;
@@ -30,6 +30,7 @@ export const LiveTicker = ({ publicJsonFile }: Props) => {
   const { data, refetch } = useStaticContent<DataItem>({
     refreshTimeKey: `publicJsonFile-${publicJsonFile}`,
     name: publicJsonFile,
+    configKind: 'homeLiveTicker',
     type: 'json'
   });
 
@@ -39,10 +40,14 @@ export const LiveTicker = ({ publicJsonFile }: Props) => {
 
   if (!themedData?.text?.length) return null;
 
+  const { text, liveTickerSettings } = themedData;
   const {
-    liveTickerSettings: { direction = '', reverse = false, spacing = 20, speed = 1, style },
-    text
-  } = themedData;
+    direction = '',
+    reverse = false,
+    spacing = 20,
+    speed = 1,
+    style
+  } = liveTickerSettings ?? {};
 
   return (
     <Marquee

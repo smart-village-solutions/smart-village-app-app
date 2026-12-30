@@ -6,6 +6,8 @@ import renderer from 'react-test-renderer';
 import { LiveTicker } from '../../src/components/LiveTicker';
 import { themePalettes } from '../../src/config/colors';
 import { getContrastRatio } from '../../src/helpers/themeHelper';
+import { contentRule } from '../../src/jsonValidation/remote/publicJson';
+import { recover } from '../../src/jsonValidation/remote/recovery';
 import { ThemeContext } from '../../src/ThemeContext';
 
 jest.mock('@animatereactnative/marquee', () => {
@@ -28,7 +30,7 @@ jest.mock('../../src/config', () => ({ device: { width: 400 } }));
 
 jest.mock('../../src/hooks', () => ({
   useHomeRefresh: jest.fn(),
-  useStaticContent: () => ({ data: mockData, refetch: jest.fn() })
+  useStaticContent: () => ({ data: mockContent(), refetch: jest.fn() })
 }));
 
 const mockData = {
@@ -44,6 +46,8 @@ const mockData = {
   }
 };
 
+const mockContent = jest.fn<unknown, []>(() => mockData);
+
 const renderTicker = (mode: 'light' | 'dark') => (
   <ThemeContext.Provider value={{ mode, isDark: mode === 'dark', colors: themePalettes[mode] }}>
     <LiveTicker publicJsonFile="homeLiveTicker" />
@@ -51,6 +55,29 @@ const renderTicker = (mode: 'light' | 'dark') => (
 );
 
 describe('LiveTicker theme overrides', () => {
+  it('shows the supplied text with defaults when recovery removes the last invalid setting', async () => {
+    const recovered = recover(
+      contentRule('homeLiveTicker')!,
+      { text: 'Hinweis', liveTickerSettings: { reverse: 'false' } },
+      undefined,
+      'homeLiveTicker'
+    );
+    expect(recovered).toEqual({ text: 'Hinweis' });
+    mockContent.mockReturnValueOnce(recovered);
+    let tree!: renderer.ReactTestRenderer;
+    await renderer.act(async () => {
+      tree = renderer.create(renderTicker('light'));
+    });
+    expect(tree.root.findByType('mock-marquee' as never).props).toMatchObject({
+      direction: '',
+      reverse: false,
+      spacing: 20,
+      speed: 1
+    });
+    expect(tree.root.findByType('mock-html-view' as never).props.html).toContain('Hinweis');
+    await renderer.act(async () => tree.unmount());
+  });
+
   it('keeps the existing light style and applies the dark background without changing the text', async () => {
     let tree: renderer.ReactTestRenderer;
 

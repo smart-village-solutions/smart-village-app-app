@@ -72,6 +72,7 @@ export const Disturber = ({ navigation, publicJsonFile }: Props) => {
   const { data, refetch } = useStaticContent<DataItem[]>({
     refreshTimeKey: `publicJsonFile-${publicJsonFile}`,
     name: publicJsonFile,
+    configKind: 'homeDisturber',
     type: 'json'
   });
 

@@ -17,6 +17,7 @@ export const ConnectedImagesCarousel = ({ isImageFullWidth, navigation, publicJs
   const { data, loading, refetch } = useStaticContent({
     refreshTimeKey: `publicJsonFile-${publicJsonFile}`,
     name: publicJsonFile,
+    configKind: 'homeCarousel',
     type: 'json'
   });
   const { globalSettings } = useContext(SettingsContext);

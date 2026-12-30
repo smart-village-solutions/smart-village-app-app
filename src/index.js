@@ -26,6 +26,7 @@ import {
 import { AUTH_MODE_PUBLIC, getGraphqlAuthHeaders } from './graphqlAuth';
 import { mergeStartupSettings } from './helpers/globalSettings';
 import { useRemoteConfiguration } from './hooks/useRemoteConfiguration';
+import { createContentLink } from './jsonValidation/remote/contentLink';
 import { refreshPolicy } from './jsonValidation/globalSettings';
 import { IconProvider } from './IconProvider';
 import { Navigator } from './navigation/Navigator';
@@ -41,6 +42,7 @@ import { AppThemeProvider } from './ThemeProvider';
 import { UnreadMessagesProvider } from './UnreadMessagesProvider';
 import { WasteReminderRuntime } from './WasteReminderRuntime';
 import { OtaUpdateManager, VolunteerReportProvider } from './components';
+import { ConfigurationDiagnostics } from './components/ConfigurationDiagnostics';
 
 const { LIST_TYPES } = consts;
 
@@ -126,8 +128,8 @@ const MainAppWithApolloProvider = () => {
     //       state & context links should happen before (to the left of) restLink.
     //       https://www.apollographql.com/docs/link/links/rest/#link-order
     // const link = ApolloLink.from([authLink, restLink, errorLink, retryLink, httpLink]);
-    const link = ApolloLink.from([authLink, httpLink]);
     const cache = new InMemoryCache();
+    const link = ApolloLink.from([authLink, createContentLink(cache), httpLink]);
     const storage = createEndOfDayExpiringStorage(AsyncStorage, {
       getGlobalSettings: storageHelper.globalSettings
     });
@@ -279,6 +281,7 @@ export const MainApp = () => (
           <ReactQueryProvider>
             <SafeAreaProvider>
               <MainAppWithApolloProvider />
+              {__DEV__ && <ConfigurationDiagnostics />}
             </SafeAreaProvider>
           </ReactQueryProvider>
         </PermanentFilterProvider>

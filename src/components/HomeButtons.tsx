@@ -26,6 +26,7 @@ export const HomeButtons = ({ publicJsonFile }: { publicJsonFile: string }) => {
   const { data, loading, refetch } = useStaticContent<TButton[]>({
     refreshTimeKey: `publicJsonFile-${publicJsonFile}`,
     name: publicJsonFile,
+    configKind: 'homeButtons',
     type: 'json'
   });
 

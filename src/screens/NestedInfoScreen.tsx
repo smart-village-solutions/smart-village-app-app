@@ -77,7 +77,11 @@ export const NestedInfoScreen = ({ navigation, route }: StackScreenProps<any>) =
   const subQuery = route.params?.subQuery ?? undefined;
   const listContentContainerStyle = useReadAloudScrollContentContainerStyle();
 
-  const { data, loading, refetch } = useStaticContent<NestedInfo>({ name, type: 'json' });
+  const { data, loading, refetch } = useStaticContent<NestedInfo>({
+    name,
+    configKind: 'nestedInfo',
+    type: 'json'
+  });
   const {
     data: dataHtml,
     loading: loadingHtml,

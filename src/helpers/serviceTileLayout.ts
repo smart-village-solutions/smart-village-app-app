@@ -39,15 +39,16 @@ export const resolveTileGridLayout = (
 
 export type ServiceTileColumns = Partial<Record<TileGridOrientation, number>>;
 
+export const isServiceTileColumnCount = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 1;
+
 export const resolveServiceTileColumns = (
   configured: ServiceTileColumns | undefined,
   orientation: TileGridOrientation,
   fallback: number
 ) => {
   const columns = configured?.[orientation];
-  return typeof columns === 'number' && Number.isFinite(columns) && columns >= 1
-    ? columns
-    : fallback;
+  return isServiceTileColumnCount(columns) ? columns : fallback;
 };
 
 // Ratio-only configurations use the same column widths and padding as unstyled tiles.

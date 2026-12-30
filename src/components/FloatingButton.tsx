@@ -68,6 +68,7 @@ export const FloatingButton = ({
   const { data, loading, refetch } = useStaticContent<TButton[]>({
     refreshTimeKey: `publicJsonFile-${publicJsonFile}`,
     name: publicJsonFile,
+    configKind: 'floatingButton',
     type: 'json'
   });
 

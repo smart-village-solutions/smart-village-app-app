@@ -19,6 +19,7 @@ import { Divider } from 'react-native-elements';
 import { useMutation, useQuery } from 'react-query';
 
 import { ConfigurationsContext } from '../../ConfigurationsProvider';
+import { useSueScreenDiagnostics } from '../../hooks/useModuleDiagnostics';
 import {
   BoldText,
   Button,
@@ -272,6 +273,7 @@ export const SueReportScreen = ({
     refetch: configRefetch,
     sueConfig = {}
   } = useContext(ConfigurationsContext);
+  useSueScreenDiagnostics(true);
   const {
     geoMap = {},
     limitation = {},

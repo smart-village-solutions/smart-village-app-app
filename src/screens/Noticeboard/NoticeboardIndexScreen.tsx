@@ -22,6 +22,7 @@ import {
 } from '../../components';
 import { Icon, texts } from '../../config';
 import { ConfigurationsContext } from '../../ConfigurationsProvider';
+import { useFilterDiagnostics } from '../../hooks/useModuleDiagnostics';
 import { getApolloAuthContext } from '../../graphqlAuth';
 import {
   filterTypesHelper,
@@ -77,6 +78,7 @@ export const NoticeboardIndexScreen = ({ navigation, route }: StackScreenProps<a
 
   const { resourceFiltersState = {}, resourceFiltersDispatch } = useContext(PermanentFilterContext);
   const { resourceFilters } = useContext(ConfigurationsContext);
+  useFilterDiagnostics(resourceFilters, GenericType.Noticeboard);
   const persistedQueryVariables =
     resourceFiltersState[GenericType.Noticeboard] ?? EMPTY_QUERY_VARIABLES;
   const buildQueryVariables = useCallback(

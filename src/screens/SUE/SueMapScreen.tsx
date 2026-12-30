@@ -8,6 +8,7 @@ import { ListItem } from 'react-native-elements';
 import { useQuery } from 'react-query';
 
 import { ConfigurationsContext } from '../../ConfigurationsProvider';
+import { useSueScreenDiagnostics } from '../../hooks/useModuleDiagnostics';
 import { SettingsContext } from '../../SettingsProvider';
 import {
   BoldText,
@@ -88,6 +89,7 @@ export const SueMapScreen = ({ navigation, route, viewType, setViewType }: Props
   const { locationSettings = {} } = useLocationSettings();
   const { locationService: locationServiceEnabled } = locationSettings;
   const { appDesignSystem = {}, sueConfig = {} } = useContext(ConfigurationsContext);
+  useSueScreenDiagnostics();
   const { globalSettings } = useContext(SettingsContext);
   const { navigation: navigationType, settings = {} } = globalSettings;
   const { locationService } = settings;

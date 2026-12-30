@@ -48,6 +48,7 @@ export const LoginModal = ({ navigation, publicJsonFile }: TLoginModal) => {
   const { data: contentData, loading: contentLoading } = useStaticContent<DataItem>({
     refreshTimeKey: `publicJsonFile-${publicJsonFile}`,
     name: publicJsonFile,
+    configKind: 'loginModal',
     type: 'json'
   });
 
