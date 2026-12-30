@@ -72,10 +72,10 @@ const matchesDay = (rule: Visibility, local: moment.Moment) => {
 };
 
 const matchesPlatform = (rule: Visibility, platform: string) => {
-  const platforms = Array.isArray(rule.platforms)
+  const platforms: string[] = Array.isArray(rule.platforms)
     ? rule.platforms.filter((value) => value === 'ios' || value === 'android')
     : [];
-  return !platforms.length || platforms.some((value) => value === platform);
+  return !platforms.length || platforms.includes(platform);
 };
 
 export const matchesVisibility = (rule: Visibility | undefined, env: Environment) => {

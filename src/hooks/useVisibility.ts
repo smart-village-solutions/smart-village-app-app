@@ -70,6 +70,6 @@ export const useVisibleItems = <T>(items?: T[]) => {
 
   return useMemo(() => {
     if (!Array.isArray(items) || !items.some(visibilityOf)) return items;
-    return items.filter(isVisible);
+    return items.filter((item) => isVisible(item));
   }, [items, isVisible]);
 };

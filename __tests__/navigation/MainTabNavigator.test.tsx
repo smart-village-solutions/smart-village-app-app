@@ -2,15 +2,19 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 
-import { useTabRoutes } from '../../src/navigation/MainTabNavigator';
+import { MainTabNavigator, useTabRoutes } from '../../src/navigation/MainTabNavigator';
 
 const mockUseStaticContent = jest.fn();
 const mockDefaultTabs = [{ stackConfig: { initialRouteName: 'Home' } }];
 const mockColors = {};
 
 jest.mock('expo-router/js-tabs', () => ({
-  createBottomTabNavigator: () => ({ Navigator: () => null, Screen: () => null })
+  createBottomTabNavigator: () => ({
+    Navigator: ({ children }: { children: React.ReactNode }) => children,
+    Screen: 'mock-tab-screen'
+  })
 }));
+jest.mock('../../src/config', () => ({ consts: { REFRESH_INTERVALS: {} } }));
 jest.mock('../../src/components', () => ({ LoadingSpinner: () => null }));
 jest.mock('../../src/navigation/AppStackNavigator', () => ({
   createStackNavigatorResolver: () => () => null
@@ -67,6 +71,36 @@ describe('useTabRoutes', () => {
       tree.update(<Probe />);
     });
     expect(latestRoutes.tabRoutes?.tabConfigs).toEqual(mockDefaultTabs);
+    await act(async () => tree.unmount());
+  });
+
+  it('resets Stack0 only when switching between fallback Home and the first configured tab', async () => {
+    const showProfile = (enabled: boolean) =>
+      mockUseStaticContent.mockReturnValue({
+        loading: false,
+        data: {
+          tabConfigs: [{ stackConfig: { initialRouteName: 'Profile' }, visibility: { enabled } }]
+        }
+      });
+    const currentScreen = () => tree.root.findByType('mock-tab-screen' as never).props;
+    showProfile(false);
+    let tree!: renderer.ReactTestRenderer;
+    await act(async () => {
+      tree = renderer.create(<MainTabNavigator />);
+    });
+    expect(currentScreen()).toMatchObject({ name: 'Stack0', navigationKey: 'fallback-home' });
+
+    showProfile(true);
+    await act(async () => {
+      tree.update(<MainTabNavigator />);
+    });
+    expect(currentScreen()).toMatchObject({ name: 'Stack0', navigationKey: undefined });
+
+    showProfile(false);
+    await act(async () => {
+      tree.update(<MainTabNavigator />);
+    });
+    expect(currentScreen()).toMatchObject({ name: 'Stack0', navigationKey: 'fallback-home' });
     await act(async () => tree.unmount());
   });
 

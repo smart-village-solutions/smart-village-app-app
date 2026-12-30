@@ -30,6 +30,8 @@ import { DraggableGrid } from './DraggableGrid';
 import { ServiceTile, TServiceTile } from './ServiceTile';
 
 const { MATOMO_TRACKING } = consts;
+const draggableId = (item: TServiceTile) =>
+  umlautSwitcher(item.title) || umlautSwitcher(item.accessibilityLabel);
 
 /* eslint-disable complexity */
 export const Service = ({
@@ -131,7 +133,7 @@ export const Service = ({
   const renderItem = useCallback(
     (item: TServiceTile, index: number) => (
       <ServiceTile
-        draggableId={umlautSwitcher(item.title) || umlautSwitcher(item.accessibilityLabel)}
+        draggableId={draggableId(item)}
         draggableKey={`item${item.title || item.accessibilityLabel}-index${index}`}
         hasDiagonalGradientBackground={hasDiagonalGradientBackground}
         isEditMode={isEditMode}
@@ -207,7 +209,12 @@ export const Service = ({
       colors={!hasDiagonalGradientBackground ? [colors.surface, colors.surface] : undefined}
       style={styles.diagonalGradient}
     >
-      <DraggableGrid columns={itemsPerRow} onDragEnd={onDragEnd}>
+      {/* The grid initializes its positions once, including when a scheduled tile appears. */}
+      <DraggableGrid
+        key={JSON.stringify((visibleTiles ?? []).map(draggableId))}
+        columns={itemsPerRow}
+        onDragEnd={onDragEnd}
+      >
         {(visibleTiles ?? []).map((item, index) => renderItem(configureTile(item), index))}
       </DraggableGrid>
       {toggler}

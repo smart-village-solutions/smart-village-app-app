@@ -26,6 +26,7 @@ const hiddenTabOptions = {
 type ResolvedTabRoutes = Omit<TabNavigatorConfig, 'tabConfigs'> & {
   tabConfigs: TabConfig[];
   initialRouteName?: string;
+  fallbackHome?: boolean;
 };
 
 const isTabConfig = (
@@ -69,7 +70,7 @@ export const useTabRoutes = () => {
       defaultIconFillOnFocus
     );
 
-    const visible = tabConfigs.map(isVisible);
+    const visible = tabConfigs.map((tab) => isVisible(tab));
     const count = visible.filter(Boolean).length;
     const home = configuredDefaultTabRoutes.tabConfigs.find(isTabConfig);
     if (!count && home) {
@@ -80,7 +81,8 @@ export const useTabRoutes = () => {
           fallback,
           ...tabConfigs.slice(1).map(() => ({ ...home, tabOptions: hiddenTabOptions }))
         ],
-        initialRouteName: 'Stack0'
+        initialRouteName: 'Stack0',
+        fallbackHome: true
       };
     }
 
@@ -166,11 +168,15 @@ export const MainTabNavigator = () => {
     >
       {tabConfigs?.map((tabConfig, index) => {
         const stackName = `Stack${index}`;
+        // A nested stack reads its initial route only on mount.
+        let navigationKey: string | undefined;
+        if (tabConfig.tabOptions === hiddenTabOptions) navigationKey = 'hidden';
+        else if (index === 0 && tabRoutes?.fallbackHome) navigationKey = 'fallback-home';
 
         return (
           <Tab.Screen
             key={stackName}
-            navigationKey={tabConfig.tabOptions === hiddenTabOptions ? 'hidden' : undefined}
+            navigationKey={navigationKey}
             name={stackName}
             component={resolveStackNavigator(stackName, tabConfig.stackConfig)}
             options={tabConfig.tabOptions}
