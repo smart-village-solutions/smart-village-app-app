@@ -79,7 +79,7 @@ export const themed = (fields: Fields): Rule => shape({ ...fields, dark: shape(f
 
 export const visibility: Rule = (value) => object(value) && validVisibility(value);
 export const endpoint: Rule = (value) =>
-  text(value) && (!value || /^https?:\/\/[^/?#\s]+[^\s]*$/i.test(value));
+  text(value) && (!value || /^https?:\/\/[^/?#\s]\S*$/i.test(value));
 export const ratio: Rule = (value) => text(value) && /^[1-9]\d*:[1-9]\d*$/.test(value);
 export const color: Rule = (value) => value === '' || (text(value) && processColor(value) != null);
 export const iconSet = oneOf(

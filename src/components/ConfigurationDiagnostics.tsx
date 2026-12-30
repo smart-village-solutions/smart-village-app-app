@@ -13,10 +13,14 @@ const resolution = {
 const ConfigurationPath = ({ path }: { path: string }) => {
   const parts = path.split('.');
   const field = parts.pop();
+  const segments = parts.map((part, index) => ({
+    part,
+    prefix: parts.slice(0, index + 1).join('.')
+  }));
   return (
     <View accessible accessibilityLabel={path} style={styles.path}>
-      {parts.map((part, index) => (
-        <Text key={index} style={styles.part}>
+      {segments.map(({ part, prefix }) => (
+        <Text key={prefix} style={styles.part}>
           {part} ›
         </Text>
       ))}

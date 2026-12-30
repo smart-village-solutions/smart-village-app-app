@@ -1,4 +1,4 @@
-import { FEDERAL_STATE_CODES } from '../../config/bus';
+import { FEDERAL_STATE_CODES, type FederalStateCode } from '../../config/bus';
 import { normalizeMomentEndOfUnit } from '../../helpers/cacheHelper';
 
 import { accessibility } from './design';
@@ -95,7 +95,7 @@ export const settingsFields = {
       initialFilter: strings,
       lifeSituationsRootSearchWord: text,
       federalState: (value: unknown) =>
-        text(value) && FEDERAL_STATE_CODES.some((code) => code === value.trim().toUpperCase())
+        text(value) && FEDERAL_STATE_CODES.includes(value.trim().toUpperCase() as FederalStateCode)
     },
     [],
     ['uri', 'apiKey', 'areaId']

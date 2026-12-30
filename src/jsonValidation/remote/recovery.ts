@@ -82,6 +82,11 @@ const structure = (rule: Rule, value: unknown): Rule | undefined => {
   );
 };
 
+const receivedType = (value: unknown) => {
+  if (value === null) return 'null';
+  return Array.isArray(value) ? 'array' : typeof value;
+};
+
 type Context = { path: string; issues?: ConfigurationIssue[] };
 const report = ({ path, issues }: Context, rule: Rule, input: unknown, prior: unknown) => {
   if (!__DEV__ || !issues) return;
@@ -96,7 +101,7 @@ const report = ({ path, issues }: Context, rule: Rule, input: unknown, prior: un
   issues.push({
     path,
     expected: expected(rule),
-    received: input === null ? 'null' : Array.isArray(input) ? 'array' : typeof input,
+    received: receivedType(input),
     fallback: prior === undefined ? 'default' : 'previous'
   });
 };

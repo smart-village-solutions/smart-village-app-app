@@ -86,6 +86,15 @@ const samples: Record<keyof typeof settingsFields, [unknown, unknown]> = {
 };
 
 describe('remote settings contracts', () => {
+  it('allows optional HTTP endpoints with paths and rejects missing hosts or whitespace', () => {
+    const valid = settingsFields.bbnavi;
+    expect(valid('')).toBe(true);
+    expect(valid('HTTPS://ort.de/karte?ort=1#ziel')).toBe(true);
+    expect(valid('https:///karte')).toBe(false);
+    expect(valid('https://?ort=1')).toBe(false);
+    expect(valid('https://' + 'a'.repeat(10000) + ' ende')).toBe(false);
+  });
+
   it('exercises every registered setting and accepts the built-in defaults', () => {
     expect(Object.keys(samples).sort()).toEqual(Object.keys(settingsFields).sort());
     expect(validGlobalSettings({ appDesignSystem: defaultAppDesignSystemConfig })).toBe(true);
