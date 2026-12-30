@@ -24,6 +24,7 @@ jest.mock('react-apollo', () => ({
 }));
 
 jest.mock('expo-router/react-navigation', () => ({
+  NavigationContext: jest.requireActual('react').createContext(undefined),
   useFocusEffect: jest.fn()
 }));
 

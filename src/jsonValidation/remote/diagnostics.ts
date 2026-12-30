@@ -1,35 +1,63 @@
-// Session-only development history. Never retain payloads, credentials or user-defined keys.
+// Session-only development diagnostics. Store metadata, never the configuration payload.
 export type ConfigurationIssue = {
   path: string;
   expected: string;
   received: string;
-  fallback: 'previous' | 'default';
+  fallback: 'previous' | 'default' | 'observed';
 };
 
-let issues: ConfigurationIssue[] = [];
-const listeners = new Set<() => void>();
+export const fileScope = (name: string, version: string, type = 'json') =>
+  JSON.stringify([type, name, version]);
 
-export const getIssues = () => issues;
+// Custom file names may be URLs. Never show query strings, URLs or credentials.
+export const fileLabel = (name: string, kind = 'publicJsonFile') =>
+  /^[a-zA-Z0-9äöüÄÖÜß_. -]{1,100}$/.test(name) ? name : kind;
+
+const globalScope = 'globalSettings';
+const consumers = new Map<string, number>();
+const listeners = new Set<() => void>();
+let history: { source: string; issue: ConfigurationIssue }[] = [];
+let visible: ConfigurationIssue[] = [];
+
+export const getIssues = () => visible;
 export const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
   };
 };
-const notify = () => listeners.forEach((listener) => listener());
 
-export const reportIssues = (batch: ConfigurationIssue[]) => {
-  if (!__DEV__ || !batch.length) return;
-  const latest = new Map(issues.map((issue) => [issue.path, issue]));
-  for (const issue of batch) {
-    latest.delete(issue.path);
-    latest.set(issue.path, issue);
-  }
-  issues = Array.from(latest.values()).slice(-50);
-  notify();
+const active = (source: string) => source === globalScope || consumers.has(source);
+const update = () => {
+  const next = history.filter(({ source }) => active(source)).map(({ issue }) => issue);
+  if (visible.length === next.length && next.every((item, index) => item === visible[index]))
+    return;
+  visible = next;
+  listeners.forEach((listener) => listener());
+};
+
+// Multiple focused components can depend on the same file.
+export const showSource = (source: string) => {
+  consumers.set(source, (consumers.get(source) ?? 0) + 1);
+  update();
+  return () => {
+    const count = consumers.get(source) ?? 0;
+    if (count > 1) consumers.set(source, count - 1);
+    else consumers.delete(source);
+    update();
+  };
+};
+
+export const reportIssues = (batch: ConfigurationIssue[], source = globalScope) => {
+  if (!__DEV__) return;
+  const latest = new Map(batch.map((issue) => [issue.path, issue]));
+  history = history.filter((entry) => entry.source !== source);
+  for (const issue of latest.values()) history.push({ source, issue });
+  history = history.slice(-50);
+  update();
 };
 
 export const clearIssues = () => {
-  issues = [];
-  notify();
+  history = history.filter(({ source }) => !active(source));
+  update();
 };

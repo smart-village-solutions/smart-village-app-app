@@ -6,6 +6,7 @@ import { Filter, RegularText, SafeAreaViewFlex, TextListItem, Wrapper } from '..
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { consts, normalize, texts } from '../config';
 import { ConfigurationsContext } from '../ConfigurationsProvider';
+import { useFilterDiagnostics } from '../hooks/useModuleDiagnostics';
 import { filterTypesHelper, momentFormat, updateResourceFiltersStateHelper } from '../helpers';
 import { useConstructionSites, useMatomoTrackScreenView } from '../hooks';
 import { PermanentFilterContext } from '../PermanentFilterProvider';
@@ -24,6 +25,7 @@ export const ConstructionSiteOverviewScreen = ({ navigation }) => {
   const initialQueryVariables = {};
   const { resourceFiltersState = {}, resourceFiltersDispatch } = useContext(PermanentFilterContext);
   const { resourceFilters } = useContext(ConfigurationsContext);
+  useFilterDiagnostics(resourceFilters, GenericType.ConstructionSite);
   const [queryVariables, setQueryVariables] = useState({
     ...initialQueryVariables,
     ...resourceFiltersState[GenericType.ConstructionSite]

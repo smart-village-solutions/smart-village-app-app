@@ -24,6 +24,7 @@ import {
   storageHelper
 } from './helpers';
 import { useHomeRefresh, useStaticContent } from './hooks';
+import { useSueDiagnostics } from './hooks/useModuleDiagnostics';
 import { useTheme } from './hooks/useTheme';
 import { QUERY_TYPES, getQuery } from './queries';
 import { GenericType } from './types';
@@ -92,9 +93,12 @@ export const ConfigurationsProvider = ({ children }: { children?: ReactNode }) =
     { enabled: hasSueSettings, retry: false }
   );
 
+  useSueDiagnostics(hasSueSettings ? sueConfigData : undefined);
+
   const { data: sueProgress, refetch: refetchSueProgress } = useStaticContent({
     refreshTimeKey: 'publicJsonFile-sueReportProgress',
     name: 'sueReportProgress',
+    deferDiagnostics: true,
     type: 'json',
     skip: !hasSueSettings
   });

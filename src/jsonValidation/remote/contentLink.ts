@@ -1,7 +1,7 @@
 import type { InMemoryCache } from 'apollo-cache-inmemory';
 import { ApolloLink, Operation } from 'apollo-link';
 
-import { ConfigurationIssue, reportIssues } from './diagnostics';
+import { ConfigurationIssue, fileLabel, fileScope, reportIssues } from './diagnostics';
 import { recover } from './recovery';
 import type { Rule } from './rules';
 
@@ -16,17 +16,21 @@ export const resolveFileData = (
   allowCachedFile = true
 ) => {
   const raw = data?.publicJsonFile?.content;
-  if (validate(raw)) return data;
+  const { name, version } = request.variables;
+  if (validate(raw)) {
+    if (__DEV__) reportIssues([], fileScope(name, version));
+    return data;
+  }
   let previous: FileData | null;
   try {
     previous = cache.readQuery<FileData>(request);
   } catch {
     previous = null;
   }
-  const issues: ConfigurationIssue[] | undefined = __DEV__ ? [] : undefined;
+  const issues: ConfigurationIssue[] | undefined = __DEV__ && raw != null ? [] : undefined;
   const before = previous?.publicJsonFile?.content;
-  const content = recover(validate, raw, before, request.variables.name, issues);
-  if (__DEV__ && issues) reportIssues(issues);
+  const content = recover(validate, raw, before, fileLabel(name), issues);
+  if (issues) reportIssues(issues, fileScope(name, version));
   if (content === undefined) throw new Error('Invalid public JSON configuration');
   if (content === before && previous) {
     if (!allowCachedFile) return;

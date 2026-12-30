@@ -2,7 +2,9 @@ import { InMemoryCache } from 'apollo-cache-inmemory';
 import { ApolloClient } from 'apollo-client';
 import { ApolloLink, Observable } from 'apollo-link';
 
+import { fileScope, getIssues, showSource } from '../../src/jsonValidation/remote/diagnostics';
 import { createContentLink } from '../../src/jsonValidation/remote/contentLink';
+import { inspect } from '../../src/jsonValidation/remote/inspect';
 import { ContentKind, contentRule } from '../../src/jsonValidation/remote/publicJson';
 import { recover } from '../../src/jsonValidation/remote/recovery';
 import { GET_PUBLIC_JSON_FILE } from '../../src/queries/publicJsonFiles';
@@ -60,6 +62,10 @@ const examples: Record<ContentKind, [unknown, unknown]> = {
 it.each(Object.entries(examples))('checks %s before rendering', (key, [valid, invalid]) => {
   const rule = contentRule(key);
   expect(rule?.(valid)).toBe(true);
+  expect(inspect(rule!, valid, key)).toEqual([]);
+  expect(inspect(rule!, invalid, key)).toContainEqual(
+    expect.objectContaining({ fallback: 'observed' })
+  );
   expect(rule?.(invalid)).toBe(false);
   expect(rule?.(recover(rule, invalid, valid, key))).toBe(true);
   const coldStart = recover(rule!, invalid, undefined, key);
@@ -113,6 +119,7 @@ it('protects cached content by file and app version only for managed requests', 
       context: enabled ? { validatePublicJson: contentRule('homeService') } : {}
     });
   const original = await fetch('1');
+  const show = () => showSource(fileScope('stadtMenü', '1'));
   content = [{ visibility: { enabled: 'false' } }];
   expect((await fetch('1')).data).toEqual(original.data);
   await expect(fetch('2')).rejects.toThrow();
@@ -128,7 +135,21 @@ it('protects cached content by file and app version only for managed requests', 
   expect(
     cache.readQuery({ query: GET_PUBLIC_JSON_FILE, variables: { name: 'stadtMenü', version: '1' } })
   ).toMatchObject({ publicJsonFile: { content: [{ ...item, isVisible: false }] } });
+  expect(getIssues()).toEqual([]);
+  const hide = show();
+  const hideSecond = show();
+  expect(getIssues()).toEqual([
+    expect.objectContaining({ path: 'stadtMenü[0].title', fallback: 'previous' })
+  ]);
+  hide();
+  expect(getIssues()).toHaveLength(1);
+  hideSecond();
+  expect(getIssues()).toEqual([]);
+  const leave = show();
+  expect(getIssues()).toHaveLength(1);
   content = [{ title: 'Kontakt' }];
   expect((await fetch('1')).data).toMatchObject({ publicJsonFile: { content } });
+  expect(getIssues()).toEqual([]);
+  leave();
   client.stop();
 });

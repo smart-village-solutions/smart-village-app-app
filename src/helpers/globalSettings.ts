@@ -4,6 +4,7 @@ import isPlainObject from 'lodash/isPlainObject';
 
 import {
   GlobalSettings,
+  inspectGlobalSettings,
   refreshPolicy,
   resolveGlobalSettings
 } from '../jsonValidation/globalSettings';
@@ -16,8 +17,10 @@ export const mergeStartupSettings = (current: GlobalSettings, content: unknown):
   if (content === undefined) return current;
   const candidate = content as GlobalSettings;
   const managed = refreshPolicy(current) || candidate?.settings?.remoteConfiguration !== undefined;
-  if (!managed)
+  if (!managed) {
+    if (__DEV__) inspectGlobalSettings(content);
     return isPlainObject(content) && !isEmpty(content) ? { ...current, ...candidate } : current;
+  }
   const resolved = resolveGlobalSettings(content, current);
   if (!resolved || resolved === current) return current;
   const next = { ...current, ...resolved, waste: current.waste ?? {} };

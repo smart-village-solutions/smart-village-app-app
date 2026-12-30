@@ -10,6 +10,7 @@ import { useInfiniteQuery } from 'react-query';
 
 import { consts, normalize, texts } from '../../config';
 import { ConfigurationsContext } from '../../ConfigurationsProvider';
+import { useFilterDiagnostics } from '../../hooks/useModuleDiagnostics';
 import { AUTH_MODE_PUBLIC } from '../../graphqlAuth';
 import {
   filterTypesHelper,
@@ -78,6 +79,7 @@ export const EventRecords = ({ navigation, route }) => {
   const genericItemEventSources = settings.eventCalendar?.genericItemEventSources || [];
   const { eventListIntro } = sections;
   const query = route.params?.query ?? '';
+  useFilterDiagnostics(resourceFilters, query);
   const authMode = route.params?.authMode ?? AUTH_MODE_PUBLIC;
   const hideInvisible = route.params?.hideInvisible ?? false;
   const hideVolunteerEvents = route.params?.hideVolunteerEvents ?? false;

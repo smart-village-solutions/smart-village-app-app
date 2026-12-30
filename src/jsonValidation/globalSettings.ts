@@ -1,5 +1,6 @@
 import { designSystem } from './remote/design';
 import { ConfigurationIssue, reportIssues } from './remote/diagnostics';
+import { inspect } from './remote/inspect';
 import { recover } from './remote/recovery';
 import { homeScreen, navigationMode, sectionFields, widgets } from './remote/home';
 import {
@@ -109,6 +110,11 @@ const carousel = either((value) => !object(value), shape({ imageAspectRatio: rat
 globalRule.entry = () => carousel;
 
 export const validGlobalSettings = (value: unknown): value is GlobalSettings => globalRule(value);
+
+export const inspectGlobalSettings = (value: unknown) => {
+  if (__DEV__ && object(value) && !Object.keys(value).length) return;
+  if (__DEV__) reportIssues(inspect(globalRule, value, 'globalSettings'));
+};
 
 export const resolveGlobalSettings = (value: unknown, previous: GlobalSettings) => {
   const issues: ConfigurationIssue[] | undefined = __DEV__ ? [] : undefined;

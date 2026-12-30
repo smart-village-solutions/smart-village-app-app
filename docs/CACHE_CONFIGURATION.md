@@ -203,6 +203,12 @@ For new settings, extend `settingsFields` and add valid and invalid examples in 
 
 ### Development diagnostics
 
-In a `__DEV__` build, a validation failure displays **DEV · Konfiguration** above the app. Tap it to inspect the field path, expected format, received type and fallback. `[*]` stands for a dynamic dictionary key. **Schließen** closes the panel. **Liste leeren** clears the history without changing settings or cached files.
+The [development panel](../src/components/ConfigurationDiagnostics.tsx) displays **DEV · 3 Fehler** near the lower left edge when three issues are visible. The count reflects the active screen and shared settings. Tap the badge to inspect the file, path segments, expected format, received type and fallback. The last segment highlights the affected field. The accessibility label contains the complete path. `[*]` represents a dynamic dictionary key.
 
-The [diagnostics panel](../src/components/ConfigurationDiagnostics.tsx) retains up to 50 distinct paths in memory for the session, including failures before the first screen opens. It never displays raw field values. Production builds skip collection and rendering. Diagnostics do not activate validation for municipalities without a refresh policy.
+- Startup and live `globalSettings` issues are app-wide. Content used by a navigation provider is visible while that provider is active.
+- A screen using `useStaticContent` automatically registers its versioned file while focused. Blurring or leaving the screen hides those issues, including when the tab stays mounted. Reopening the same file restores its pending diagnostics. A successful corrected response replaces the previous report. The network check keeps its report even when Apollo caches a repaired result.
+- For a custom file name supply `configKind` to choose a registered JSON rule. Use the actual file name to find the configuration. Unknown JSON files get a container and parser check. HTML files get a content type check. Missing optional files, skipped requests and network failures do not generate configuration warnings.
+- Resource filters are checked for the list query in use. The SUE map and report screens display preloaded SUE settings issues. The report screen also shows issues from `sueReportProgress`.
+- **Nur geprüft** means the check only reports problems. Without a refresh policy the legacy data stays unchanged. The panel triggers no additional requests. Production builds skip diagnostics and retain the existing refresh policy behavior.
+
+**Schließen** closes the panel. **Liste leeren** clears the visible reports without editing settings or the cache. The session holds at most 50 distinct source and path pairs in memory. Raw field values and parser error messages do not appear in the panel.

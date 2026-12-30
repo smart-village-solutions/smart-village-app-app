@@ -25,6 +25,7 @@ import { Divider } from 'react-native-elements';
 
 import { consts, Icon, normalize, texts } from '../../config';
 import { ConfigurationsContext } from '../../ConfigurationsProvider';
+import { useFilterDiagnostics } from '../../hooks/useModuleDiagnostics';
 import { getApolloAuthContext } from '../../graphqlAuth';
 import {
   filterTypesHelper,
@@ -273,6 +274,7 @@ export const Overviews = ({ navigation, route }) => {
       ? _camelCase(route.params?.title)
       : query;
   const skipResourceFilters = route.params?.skipResourceFilters ?? false;
+  useFilterDiagnostics(resourceFilters, skipResourceFilters ? undefined : resourceFiltersQuery);
   const hideInvisible = route.params?.hideInvisible ?? false;
   const [queryVariables, setQueryVariables] = useState(() => ({
     ...participationInitialQueryVariables,

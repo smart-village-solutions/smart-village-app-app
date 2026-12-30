@@ -35,6 +35,7 @@ jest.mock('../../src/NetworkProvider', () => {
 });
 
 jest.mock('expo-router/react-navigation', () => ({
+  NavigationContext: jest.requireActual('react').createContext(undefined),
   useFocusEffect: (callback: () => void) => {
     mockFocusEffect = callback;
   },
