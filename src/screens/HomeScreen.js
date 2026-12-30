@@ -52,6 +52,63 @@ const matchesHomeNavigation = (navigationTypes, isDrawer) => {
 const isWidgetConfig = (widget) =>
   typeof widget === 'string' || typeof widget?.widgetName === 'string';
 
+const renderStaticSection = (item) => {
+  const { type, navigation, publicJsonFile, widgetConfigs, widgetStyle } = item;
+  const title = typeof item.title === 'string' ? item.title : undefined;
+  if (!item.show) return null;
+
+  const dependsOnNavigation =
+    type === DEFAULT_HOME_SCREEN_SECTIONS.HOME_SERVICE ||
+    type === DEFAULT_HOME_SCREEN_SECTIONS.ABOUT;
+  if (dependsOnNavigation && !matchesHomeNavigation(item.navigationTypes, item.isDrawer))
+    return null;
+
+  switch (type) {
+    case DEFAULT_HOME_SCREEN_SECTIONS.LIVE_TICKER:
+      return <LiveTicker publicJsonFile={publicJsonFile || 'homeLiveTicker'} />;
+    case DEFAULT_HOME_SCREEN_SECTIONS.CAROUSEL:
+      return (
+        <ConnectedImagesCarousel
+          navigation={navigation}
+          publicJsonFile={publicJsonFile || 'homeCarousel'}
+        />
+      );
+    case DEFAULT_HOME_SCREEN_SECTIONS.WIDGETS: {
+      const widgets = Array.isArray(item.widgets)
+        ? item.widgets.filter(isWidgetConfig)
+        : widgetConfigs;
+
+      return widgets?.length ? <Widgets widgetConfigs={widgets} widgetStyle={widgetStyle} /> : null;
+    }
+    case DEFAULT_HOME_SCREEN_SECTIONS.DISTURBER:
+      return (
+        <Disturber navigation={navigation} publicJsonFile={publicJsonFile || 'homeDisturber'} />
+      );
+    case DEFAULT_HOME_SCREEN_SECTIONS.HOME_SERVICE:
+      return (
+        <HomeService
+          publicJsonFile={publicJsonFile || 'homeService'}
+          showGradient={item.showGradient !== false}
+          title={title}
+        />
+      );
+    case DEFAULT_HOME_SCREEN_SECTIONS.HOME_BUTTONS:
+      return <HomeButtons publicJsonFile={publicJsonFile || 'homeButtons'} />;
+    case DEFAULT_HOME_SCREEN_SECTIONS.ABOUT:
+      return (
+        <About
+          navigation={navigation}
+          publicJsonFile={publicJsonFile || 'homeAbout'}
+          showVersionNumber={item.showVersionNumber !== false}
+          title={title}
+          withHomeRefresh
+        />
+      );
+    default:
+      return null;
+  }
+};
+
 /* eslint-disable complexity */
 const renderItem = ({ item }) => {
   const {
@@ -59,75 +116,19 @@ const renderItem = ({ item }) => {
     categoriesNews,
     dateTimeFormat,
     fetchPolicy,
-    isDrawer,
     limit,
     navigate,
     navigation,
-    publicJsonFile,
     query,
     queryVariables,
     showData,
     showVolunteerEvents,
     skipLastDivider,
     title,
-    type,
-    widgetConfigs,
-    widgetStyle
+    type
   } = item;
 
-  // Static component types (LiveTicker, Carousel, Widgets, Disturber, HomeService, HomeButtons, About)
-  if (type) {
-    if (!item.show) return null;
-
-    switch (type) {
-      case DEFAULT_HOME_SCREEN_SECTIONS.LIVE_TICKER:
-        return <LiveTicker publicJsonFile={publicJsonFile || 'homeLiveTicker'} />;
-      case DEFAULT_HOME_SCREEN_SECTIONS.CAROUSEL:
-        return (
-          <ConnectedImagesCarousel
-            navigation={navigation}
-            publicJsonFile={publicJsonFile || 'homeCarousel'}
-          />
-        );
-      case DEFAULT_HOME_SCREEN_SECTIONS.WIDGETS: {
-        const widgets = Array.isArray(item.widgets)
-          ? item.widgets.filter(isWidgetConfig)
-          : widgetConfigs;
-
-        return widgets?.length ? (
-          <Widgets widgetConfigs={widgets} widgetStyle={widgetStyle} />
-        ) : null;
-      }
-      case DEFAULT_HOME_SCREEN_SECTIONS.DISTURBER:
-        return (
-          <Disturber navigation={navigation} publicJsonFile={publicJsonFile || 'homeDisturber'} />
-        );
-      case DEFAULT_HOME_SCREEN_SECTIONS.HOME_SERVICE:
-        if (!matchesHomeNavigation(item.navigationTypes, isDrawer)) return null;
-        return (
-          <HomeService
-            publicJsonFile={publicJsonFile || 'homeService'}
-            showGradient={item.showGradient !== false}
-            title={typeof title === 'string' ? title : undefined}
-          />
-        );
-      case DEFAULT_HOME_SCREEN_SECTIONS.HOME_BUTTONS:
-        return <HomeButtons publicJsonFile={publicJsonFile || 'homeButtons'} />;
-      case DEFAULT_HOME_SCREEN_SECTIONS.ABOUT:
-        if (!matchesHomeNavigation(item.navigationTypes, isDrawer)) return null;
-        return (
-          <About
-            navigation={navigation}
-            publicJsonFile={publicJsonFile || 'homeAbout'}
-            showVersionNumber={item.showVersionNumber !== false}
-            title={typeof title === 'string' ? title : undefined}
-            withHomeRefresh
-          />
-        );
-      default:
-        return null;
-    }
-  }
+  if (type) return renderStaticSection(item);
 
   const NAVIGATION = {
     CATEGORIES_INDEX: {
