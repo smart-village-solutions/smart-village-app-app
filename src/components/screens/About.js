@@ -11,6 +11,7 @@ import { LoadingContainer } from '../LoadingContainer';
 import { SectionHeader } from '../SectionHeader';
 import { VersionNumber } from '../VersionNumber';
 import { useThemeStyles } from '../../hooks/useThemeStyles';
+import { useVisibleItems } from '../../hooks/useVisibility';
 import { useTheme } from '../../hooks/useTheme';
 
 export const About = ({
@@ -47,6 +48,8 @@ export const About = ({
 
   const renderItem = useRenderItem(QUERY_TYPES.PUBLIC_JSON_FILE, navigation);
 
+  const visibleItems = useVisibleItems(data);
+
   if (loading)
     return withHomeRefresh ? null : (
       <LoadingContainer>
@@ -61,7 +64,7 @@ export const About = ({
   const { headlineAbout = texts.homeTitles.about } = sections;
 
   // A home section and the standalone About screen can share the same cached JSON.
-  const items = data.map((item) => ({ ...item, isHeadlineTitle: false }));
+  const items = visibleItems.map((item) => ({ ...item, isHeadlineTitle: false }));
   if (withSettings && !items.some((item) => item.routeName === 'Settings')) {
     items.push({
       bottomDivider: true,
@@ -70,6 +73,8 @@ export const About = ({
       title: texts.screenTitles.appSettings
     });
   }
+
+  if (!items.length) return versionNumber;
 
   const sectionData = [
     {

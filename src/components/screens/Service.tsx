@@ -23,12 +23,15 @@ import { LoadingSpinner } from '../LoadingSpinner';
 import { RegularText } from '../Text';
 import { WrapperWrap } from '../Wrapper';
 import { useThemeStyles } from '../../hooks/useThemeStyles';
+import { useVisibleItems } from '../../hooks/useVisibility';
 import { useTheme } from '../../hooks/useTheme';
 
 import { DraggableGrid } from './DraggableGrid';
 import { ServiceTile, TServiceTile } from './ServiceTile';
 
 const { MATOMO_TRACKING } = consts;
+const draggableId = (item: TServiceTile) =>
+  umlautSwitcher(item.title) || umlautSwitcher(item.accessibilityLabel);
 
 /* eslint-disable complexity */
 export const Service = ({
@@ -130,7 +133,7 @@ export const Service = ({
   const renderItem = useCallback(
     (item: TServiceTile, index: number) => (
       <ServiceTile
-        draggableId={umlautSwitcher(item.title) || umlautSwitcher(item.accessibilityLabel)}
+        draggableId={draggableId(item)}
         draggableKey={`item${item.title || item.accessibilityLabel}-index${index}`}
         hasDiagonalGradientBackground={hasDiagonalGradientBackground}
         isEditMode={isEditMode}
@@ -174,7 +177,7 @@ export const Service = ({
     </View>
   );
 
-  const visibleTiles = useMemo(() => {
+  const eligibleTiles = useMemo(() => {
     if (isEditMode) {
       return tiles;
     }
@@ -185,6 +188,8 @@ export const Service = ({
 
     return tiles;
   }, [tiles, route.name, isEditMode, roles]);
+
+  const visibleTiles = useVisibleItems(eligibleTiles);
 
   if (isLoading && isEditMode) return <LoadingSpinner loading />;
 
@@ -204,8 +209,15 @@ export const Service = ({
       colors={!hasDiagonalGradientBackground ? [colors.surface, colors.surface] : undefined}
       style={styles.diagonalGradient}
     >
-      <DraggableGrid columns={itemsPerRow} onDragEnd={onDragEnd}>
-        {tiles?.map((item, index) => renderItem(configureTile(item), index))}
+      {/* Rebuild positions only when membership changes. Dragging already updates the grid. */}
+      <DraggableGrid
+        key={JSON.stringify(
+          (visibleTiles ?? []).map(draggableId).sort((a, b) => a.localeCompare(b))
+        )}
+        columns={itemsPerRow}
+        onDragEnd={onDragEnd}
+      >
+        {(visibleTiles ?? []).map((item, index) => renderItem(configureTile(item), index))}
       </DraggableGrid>
       {toggler}
     </DiagonalGradient>

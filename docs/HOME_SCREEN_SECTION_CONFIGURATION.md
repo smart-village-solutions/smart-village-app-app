@@ -73,6 +73,53 @@ For example, insert these entries into `homeScreenConfig` to separate two widget
 ]
 ```
 
+### Optional visibility rules
+
+Omitting `visibility` keeps existing behavior. Add it to a `homeScreenConfig` entry (including
+query sections), a widget object, a Disturber item, a HomeButtons or FloatingButton item, a
+service tile (including `profileService`), an About row, a `navigation` entry or an object in
+`tabNavigation.tabConfigs`. String shortcuts keep their current behavior.
+
+```json
+{
+  "type": "disturber",
+  "publicJsonFile": "weihnachtsmarkt",
+  "visibility": {
+    "enabled": true,
+    "dateStart": "2027-12-01",
+    "dateEnd": "2027-12-26",
+    "weekdays": [5, 6, 7],
+    "timeStart": "10:00",
+    "timeEnd": "22:00",
+    "platforms": ["ios", "android"],
+    "authentication": "all",
+    "minAppVersion": "5.1.0"
+  }
+}
+```
+
+All configured checks must pass alongside existing checks such as `show`, `navigationTypes`,
+`visibleScreens`, notice dates, dismissals, roles and personal preferences. A rule controls
+presentation only. Keep authorization checks on the server.
+
+| Field | Behavior |
+| --- | --- |
+| `enabled` | Only the boolean `false` disables an item. |
+| `dateStart`, `dateEnd` | Inclusive local calendar dates in `YYYY-MM-DD`. Either bound may be omitted. |
+| `weekdays` | ISO weekday numbers, Monday 1 through Sunday 7. |
+| `timeStart`, `timeEnd` | Device time in `HH:mm`. Start inclusive, end exclusive. Friday 22:00–02:00 includes early Saturday, even if Friday is the last allowed date. |
+| `platforms` | Allowed platforms are `ios` and `android`. |
+| `authentication` | `all`, `loggedIn` or `loggedOut` for the app profile. Session-specific items wait for profile initialization. |
+| `minAppVersion` | Compare numeric version components against the installed Expo app version. |
+
+In the Service editor, scheduled tiles keep their saved positions while hidden. Dragging
+reorders the visible tiles, and visibility preferences survive schedule changes during editing.
+
+Unrecognized values and empty weekday or platform lists impose no restriction. Scheduled
+items update at minute boundaries and on return to the foreground. Hidden tabs keep their
+stack numbers reserved for existing links. A hidden slot opens Home instead of its configured
+content. When all tabs are hidden, Home stays available. Built-in settings access remains available.
+
 ### Widget padding
 
 Every home widget, including weather, uses `WidgetContainer` for its padding and touch target.

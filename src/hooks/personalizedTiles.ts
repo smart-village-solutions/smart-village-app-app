@@ -69,7 +69,37 @@ export const applyPersonalizedTilesSettings = ({
     }));
   }
 
-  return personalizedTiles.filter(isVisible);
+  return personalizedTiles.filter((item) => isVisible(item));
+};
+
+// Drag positions refer only to visible tiles. Leave hidden tiles in their original slots.
+const fullTileOrder = (tiles: TServiceTile[], positions: Positions): Positions => {
+  const ids = tiles.map(getTileId);
+  const slots = ids.flatMap((id, index) => (Number.isInteger(positions[id]) ? [index] : []));
+  return Object.fromEntries(ids.map((id, index) => [id, slots[positions[id]] ?? index]));
+};
+
+// All grids share one storage key. A toggle and a drag must not overwrite each other.
+let pendingWrite = Promise.resolve();
+
+const saveTileSettings = (
+  name: string,
+  field: keyof PersonalizedTilesSettings,
+  patch: Positions
+) => {
+  pendingWrite = pendingWrite
+    .then(async () => {
+      const stored = await readFromStore(PERSONALIZED_TILES_SETTINGS);
+      const settings = stored?.[name];
+      await addToStore(PERSONALIZED_TILES_SETTINGS, {
+        ...stored,
+        [name]: { ...settings, [field]: { ...settings?.[field], ...patch } }
+      });
+    })
+    .catch(() => {
+      console.warn('Could not save personalized tile settings.');
+    });
+  return pendingWrite;
 };
 
 export const usePersonalizedTiles = (
@@ -83,6 +113,7 @@ export const usePersonalizedTiles = (
 
   const getPersonalizedTiles = useCallback(async () => {
     setIsLoading(true);
+    await pendingWrite;
     const storedPersonalizedTilesSettings = await readFromStore(PERSONALIZED_TILES_SETTINGS);
     const personalizedTiles = applyPersonalizedTilesSettings({
       data,
@@ -94,60 +125,27 @@ export const usePersonalizedTiles = (
     setIsLoading(false);
   }, [staticJsonName, data, isEditMode]);
 
-  const storePersonalizedTilesSettings = useCallback(
-    async ({
-      personalizedTilesSorter,
-      personalizedTilesToggle
-    }: {
-      personalizedTilesSorter?: Positions;
-      personalizedTilesToggle?: Positions;
-    }) => {
-      const storedPersonalizedTilesSettings = await readFromStore(PERSONALIZED_TILES_SETTINGS);
-
-      if (personalizedTilesSorter) {
-        await addToStore(PERSONALIZED_TILES_SETTINGS, {
-          ...storedPersonalizedTilesSettings,
-          [staticJsonName]: {
-            ...storedPersonalizedTilesSettings?.[staticJsonName],
-            sorter: {
-              ...storedPersonalizedTilesSettings?.[staticJsonName]?.sorter,
-              ...personalizedTilesSorter
-            }
-          }
-        });
-      }
-
-      if (personalizedTilesToggle) {
-        await addToStore(PERSONALIZED_TILES_SETTINGS, {
-          ...storedPersonalizedTilesSettings,
-          [staticJsonName]: {
-            ...storedPersonalizedTilesSettings?.[staticJsonName],
-            toggles: {
-              ...storedPersonalizedTilesSettings?.[staticJsonName]?.toggles,
-              ...personalizedTilesToggle
-            }
-          }
-        });
-      }
+  const onToggleVisibility = useCallback(
+    (toggleableId: string, oldVisibility: boolean, setIsVisible: (isVisible: boolean) => void) => {
+      const isVisible = !oldVisibility;
+      setIsVisible(isVisible);
+      setTiles((current) =>
+        current.map((tile) => (getTileId(tile) === toggleableId ? { ...tile, isVisible } : tile))
+      );
+      return saveTileSettings(staticJsonName, 'toggles', { [toggleableId]: Number(isVisible) });
     },
     [staticJsonName]
   );
 
-  const onToggleVisibility = useCallback(
-    (toggleableId: string, oldVisibility: boolean, setIsVisible: (isVisible: boolean) => void) => {
-      const newVisibility = !oldVisibility;
-      const visibility = { [toggleableId]: Number(newVisibility) };
-
-      setIsVisible(newVisibility);
-      storePersonalizedTilesSettings({ personalizedTilesToggle: visibility });
-    },
-    [storePersonalizedTilesSettings]
-  );
-
   const onDragEnd = useCallback(
-    (positions: Positions) =>
-      storePersonalizedTilesSettings({ personalizedTilesSorter: positions }),
-    [storePersonalizedTilesSettings]
+    (positions: Positions) => {
+      const sorter = fullTileOrder(tiles, positions);
+      setTiles((current) =>
+        applyPersonalizedTilesSettings({ data: current, isEditMode: true, settings: { sorter } })
+      );
+      return saveTileSettings(staticJsonName, 'sorter', sorter);
+    },
+    [staticJsonName, tiles]
   );
 
   const refreshTiles = useCallback(() => getPersonalizedTiles(), [getPersonalizedTiles]);

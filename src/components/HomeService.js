@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { normalize, texts } from '../config';
 import { useHomeRefresh, useStaticContent } from '../hooks';
+import { useVisibility } from '../hooks/useVisibility';
 import { SettingsContext } from '../SettingsProvider';
 
 import { DiagonalGradient } from './DiagonalGradient';
@@ -21,7 +22,8 @@ export const HomeService = ({ publicJsonFile, showGradient = true, title }) => {
 
   useHomeRefresh(refetch);
 
-  if (loading || !data?.length) return null;
+  const isVisible = useVisibility(data);
+  if (loading || !Array.isArray(data) || !data.some((item) => isVisible(item))) return null;
 
   const { sections = {} } = globalSettings;
   const { headlineService = texts.homeTitles.service } = sections;

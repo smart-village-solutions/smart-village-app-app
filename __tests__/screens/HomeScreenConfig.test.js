@@ -146,6 +146,35 @@ describe('homeScreenConfig', () => {
     }
   );
 
+  it('applies visibility to query and static sections without overriding existing gates', () => {
+    const hidden = { enabled: false };
+    const home = renderHome([
+      { type: 'widgets', visibility: hidden },
+      { type: 'widgets', show: false, visibility: { enabled: true } },
+      { type: 'about', visibility: { enabled: true } },
+      { query: 'eventRecords', visibility: hidden },
+      { query: 'newsItems' }
+    ]);
+    expect(Widgets).not.toHaveBeenCalled();
+    expect(useStaticContent).not.toHaveBeenCalled();
+    expect(
+      home
+        .UNSAFE_getByType(FlatList)
+        .props.data.filter((entry) => entry.query)
+        .map((entry) => entry.query)
+    ).toEqual(['newsItems']);
+  });
+
+  it('omits restricted About links and empty service blocks', () => {
+    const hidden = { title: 'Intern', visibility: { enabled: false } };
+    useStaticContent.mockImplementation(({ name }) => ({
+      data: name === 'homeService' ? [hidden] : [hidden, { title: 'Hilfe' }]
+    }));
+    renderHome(entries, true);
+    expect(Service).not.toHaveBeenCalled();
+    expect(propsOf(mockRenderItem).map(({ item }) => item.title)).toEqual(['Hilfe']);
+  });
+
   it('keeps independent groups in order with shared styles and skips empty or hidden groups', () => {
     const custom = { widgetName: 'custom', text: 'Rathaus', additionalProps: { routeName: 'Web' } };
     renderHome([

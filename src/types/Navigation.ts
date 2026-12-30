@@ -7,6 +7,7 @@ import { ViewStyle } from 'react-native';
 import { IconLibrary } from '../IconProvider';
 
 import type { ResolvedThemeMode } from './Theme';
+import type { Visibility } from './Visibility';
 
 export enum ScreenName {
   About = 'About',
@@ -172,6 +173,7 @@ export type TabIconConfiguration = TabImageConfiguration & {
 };
 
 export type CustomTab = TabIconConfiguration & {
+  visibility?: Visibility;
   accessibilityLabel: string;
   iconLandscapeStyle?: ViewStyle;
   iconSet?: IconLibrary;
@@ -189,6 +191,7 @@ export type CustomTab = TabIconConfiguration & {
 };
 
 export type TabConfig = {
+  visibility?: Visibility;
   stackConfig: StackConfig;
   tabOptions: TabOptions;
 };

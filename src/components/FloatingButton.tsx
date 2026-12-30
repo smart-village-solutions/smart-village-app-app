@@ -8,13 +8,16 @@ import { navigationRef, type RootNavigationParamList } from '../navigation/navig
 import { useReadAloudAvailability } from '../ReadAloudAvailabilityProvider';
 import { SettingsContext } from '../SettingsProvider';
 import { ScreenName } from '../types';
+import type { Visibility } from '../types/Visibility';
 import { useThemeStyles } from '../hooks/useThemeStyles';
+import { useVisibleItems } from '../hooks/useVisibility';
 import { useTheme } from '../hooks/useTheme';
 
 import { FloatingReadAloudPlayer } from './FloatingReadAloudPlayer';
 import { Image } from './Image';
 
 type TButton = {
+  visibility?: Visibility;
   icon?: string;
   iconName?: string;
   params?: RootNavigationParamList[ScreenName];
@@ -70,12 +73,14 @@ export const FloatingButton = ({
 
   useHomeRefresh(refetch);
 
+  const buttons = useVisibleItems(data);
+
   // Filter items whose `visibleScreens` list includes the current screen.
   // Items without a `visibleScreens` array are shown on every screen.
   const visibleItems = loading
     ? []
     : _filter(
-        data || [],
+        buttons || [],
         ({ visibleScreens }) => !visibleScreens?.length || visibleScreens.includes(activeRouteName)
       );
 

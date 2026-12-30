@@ -31,6 +31,7 @@ import {
   HOME_FORCE_REFRESH_POINTS_OF_INTEREST_AND_TOURS_EVENT,
   HOME_REFRESH_EVENT
 } from '../hooks/HomeRefresh';
+import { useVisibility } from '../hooks/useVisibility';
 import { useTheme } from '../hooks/useTheme';
 import { QUERY_TYPES } from '../queries';
 import { ScreenName } from '../types';
@@ -377,11 +378,12 @@ export const HomeScreen = ({ navigation, route }) => {
     { type: DEFAULT_HOME_SCREEN_SECTIONS.ABOUT, show: true, isDrawer, navigation }
   ];
 
+  const isVisible = useVisibility(homeScreenConfig);
   const hasHomeScreenConfig = Array.isArray(homeScreenConfig) && homeScreenConfig.length > 0;
   const configuredData = hasHomeScreenConfig
     ? homeScreenConfig
         .map((section) => {
-          if (!section) return null;
+          if (!section || !isVisible(section)) return null;
 
           // Handle static component type entries (liveTicker, carousel, widgets, etc.)
           if (section.type) {

@@ -119,6 +119,15 @@ describe('Disturber theme overrides', () => {
     expect(getContrastRatio(iconColor, buttonStyle.backgroundColor)).toBeGreaterThanOrEqual(4.5);
   });
 
+  it('excludes hidden notices before selecting the closest active item', async () => {
+    mockData = [
+      { id: 1, backgroundColor: '#000000', visibility: { enabled: false } },
+      { id: 2, backgroundColor: '#E5BFF7' }
+    ];
+    const tree = await renderDisturber();
+    expect(background(tree)).toBe('#E5BFF7');
+  });
+
   it('keeps legacy content unchanged in dark mode when no overrides are configured', async () => {
     mockData = [{ id: 2, backgroundColor: '#E5BFF7' }];
     const tree = await renderDisturber('dark');

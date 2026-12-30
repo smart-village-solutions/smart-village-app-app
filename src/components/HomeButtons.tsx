@@ -5,14 +5,17 @@ import { View } from 'react-native';
 import { texts } from '../config';
 import { navigateToRoute } from '../helpers';
 import { useHomeRefresh, useStaticContent } from '../hooks';
+import { useVisibleItems } from '../hooks/useVisibility';
 import { SettingsContext } from '../SettingsProvider';
 import { RouteTarget } from '../types';
+import type { Visibility } from '../types/Visibility';
 
 import { Button } from './Button';
 import { SectionHeader } from './SectionHeader';
 import { Wrapper } from './Wrapper';
 
 type TButton = RouteTarget & {
+  visibility?: Visibility;
   title: string;
 };
 
@@ -28,7 +31,8 @@ export const HomeButtons = ({ publicJsonFile }: { publicJsonFile: string }) => {
 
   useHomeRefresh(refetch);
 
-  if (loading || !data?.length) return null;
+  const buttons = useVisibleItems(data);
+  if (loading || !buttons?.length) return null;
 
   const { sections = {} } = globalSettings;
   const { headlineButtons = texts.homeTitles.buttons } = sections;
@@ -37,7 +41,7 @@ export const HomeButtons = ({ publicJsonFile }: { publicJsonFile: string }) => {
     <View>
       <SectionHeader title={headlineButtons} />
       <Wrapper>
-        {data?.map((item, index) => (
+        {buttons.map((item, index) => (
           <Button
             key={`${item.title}-${index}`}
             onPress={() => navigateToRoute({ navigation, ...item })}
