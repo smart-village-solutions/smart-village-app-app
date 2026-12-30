@@ -1,5 +1,5 @@
 import { params } from './home';
-import { either, list, name, object, oneOf, Rule, shape, text } from './rules';
+import { either, list, name, object, oneOf, refine, Rule, shape, text } from './rules';
 
 // The floor plan parser also accepts numeric strings from older files.
 const numeric: Rule = (value) =>
@@ -40,17 +40,18 @@ const floor = shape(
   },
   ['id', 'viewBox']
 );
-const floors: Rule = (value) => Array.isArray(value) && value.length > 0 && list(floor)(value);
-const options = shape({
+const floors = refine(list(floor), (value) => Array.isArray(value) && value.length > 0);
+const options = {
   id: text,
   title: text,
   initialFloorId: text,
   initialViewMode: oneOf('list', 'svg')
-});
+};
 export const floorPlan = either(
   floors,
-  (value) =>
-    object(value) &&
-    options(value) &&
-    (value.floors === undefined ? floor(value) : floors(value.floors))
+  shape({ ...options, floors }, ['floors']),
+  refine(
+    shape({ ...options, ...floor.fields }, floor.required),
+    (value) => object(value) && value.floors === undefined && floor(value)
+  )
 );

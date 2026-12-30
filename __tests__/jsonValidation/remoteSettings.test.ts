@@ -106,20 +106,28 @@ describe('remote settings contracts', () => {
     async (key, [good, bad]) => {
       const incoming = { settings: { [key]: bad }, widgets: ['event'] };
       expect(validGlobalSettings({ settings: { [key]: good } })).toBe(true);
-      expect(mergeStartupSettings(current, incoming)).toBe(current);
+      expect(validGlobalSettings(incoming)).toBe(false);
+      const startup = mergeStartupSettings(current, incoming);
+      expect(startup.widgets).toEqual(['event']);
+      expect(validGlobalSettings(startup)).toBe(true);
       const persist = jest.fn();
       const publish = jest.fn();
       const writer = createSettingsWriter(current, persist, publish);
-      expect(() => writer.applyRemoteSettings(incoming, () => true)).toThrow(
-        'Invalid globalSettings'
-      );
-      expect(persist).not.toHaveBeenCalled();
-      expect(publish).not.toHaveBeenCalled();
+      await writer.applyRemoteSettings(incoming, () => true);
+      expect(persist).toHaveBeenCalledWith(expect.objectContaining({ widgets: ['event'] }));
+      expect(validGlobalSettings(publish.mock.calls[0][0])).toBe(true);
       await writer.applyRemoteSettings(
         { settings: { [key]: good }, widgets: ['event'] },
         () => true
       );
-      expect(publish).toHaveBeenCalledTimes(1);
+      if (key === 'locationService') {
+        expect(publish.mock.calls[0][0].settings).not.toHaveProperty(key);
+        expect(publish).toHaveBeenCalledTimes(1);
+      } else {
+        expect(publish).toHaveBeenLastCalledWith(
+          expect.objectContaining({ settings: expect.objectContaining({ [key]: good }) })
+        );
+      }
     }
   );
 

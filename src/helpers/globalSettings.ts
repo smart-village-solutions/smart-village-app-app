@@ -5,21 +5,23 @@ import isPlainObject from 'lodash/isPlainObject';
 import {
   GlobalSettings,
   refreshPolicy,
-  validGlobalSettings
+  resolveGlobalSettings
 } from '../jsonValidation/globalSettings';
 
 type Fields = Record<string, unknown>;
 
 // A missing policy keeps the legacy startup merge. Opted-in instances also validate
 // the first response and never restore personal waste selections from the server.
-export const mergeStartupSettings = (current: GlobalSettings, content: unknown) => {
-  if (!isPlainObject(content) || isEmpty(content)) return current;
+export const mergeStartupSettings = (current: GlobalSettings, content: unknown): GlobalSettings => {
+  if (content === undefined) return current;
   const candidate = content as GlobalSettings;
-  const managed = refreshPolicy(current) || candidate.settings?.remoteConfiguration !== undefined;
-  if (!managed) return { ...current, ...candidate };
-  if (!validGlobalSettings(content)) return current;
-
-  return { ...current, ...content, waste: current.waste ?? {} };
+  const managed = refreshPolicy(current) || candidate?.settings?.remoteConfiguration !== undefined;
+  if (!managed)
+    return isPlainObject(content) && !isEmpty(content) ? { ...current, ...candidate } : current;
+  const resolved = resolveGlobalSettings(content, current);
+  if (!resolved || resolved === current) return current;
+  const next = { ...current, ...resolved, waste: current.waste ?? {} };
+  return isEqual(next, current) ? current : next;
 };
 
 const liveKeys = [
@@ -76,9 +78,11 @@ export const createSettingsWriter = (
     },
     saveWasteSettings: (patch: Fields) =>
       commit((previous) => ({ ...previous, waste: { ...previous.waste, ...patch } })),
-    applyRemoteSettings: (content: unknown, isCurrent: () => boolean) => {
-      if (!validGlobalSettings(content)) throw Error('Invalid globalSettings');
-      return commit((previous) => (isCurrent() ? mergeLiveSettings(previous, content) : previous));
-    }
+    applyRemoteSettings: (content: unknown, isCurrent: () => boolean) =>
+      commit((previous) => {
+        if (!isCurrent()) return previous;
+        const resolved = resolveGlobalSettings(content, previous);
+        return resolved && resolved !== previous ? mergeLiveSettings(previous, resolved) : previous;
+      })
   };
 };

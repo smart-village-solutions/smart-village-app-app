@@ -1,6 +1,6 @@
 import _isEmpty from 'lodash/isEmpty';
 import _isObjectLike from 'lodash/isObjectLike';
-import { useCallback, useContext, useMemo } from 'react';
+import { useCallback, useContext, useEffect, useMemo } from 'react';
 import { useQuery } from 'react-apollo';
 
 import appJson from '../../app.json';
@@ -8,6 +8,8 @@ import { graphqlFetchPolicy } from '../helpers';
 import { NetworkContext } from '../NetworkProvider';
 import { SettingsContext } from '../SettingsProvider';
 import { refreshPolicy } from '../jsonValidation/globalSettings';
+import { ConfigurationIssue, reportIssues } from '../jsonValidation/remote/diagnostics';
+import { recover } from '../jsonValidation/remote/recovery';
 import { ContentKind, contentRule } from '../jsonValidation/remote/publicJson';
 import { getQuery, QUERY_TYPES } from '../queries';
 
@@ -88,6 +90,17 @@ export const useStaticContent = <T>({
     return await refetch?.();
   }, [refetch]);
 
+  // Cache hits bypass the Apollo link. Collect diagnostics without publishing during render.
+  const raw = data?.publicJsonFile?.content;
+  const { json, issues } = useMemo(() => {
+    if (!validate || raw === undefined) return { json: raw };
+    const batch: ConfigurationIssue[] | undefined = __DEV__ ? [] : undefined;
+    return { json: recover(validate, raw, undefined, configKind ?? name, batch), issues: batch };
+  }, [validate, raw, configKind, name]);
+  useEffect(() => {
+    if (__DEV__ && issues) reportIssues(issues);
+  }, [issues]);
+
   const { data: publicFileData, parseError } = useMemo(() => {
     let nextParseError = false;
 
@@ -99,10 +112,7 @@ export const useStaticContent = <T>({
     }
 
     try {
-      const json = data?.publicJsonFile?.content;
-
-      // Cache hits bypass Apollo links. Apply the same checks before rendering them.
-      if (validate && json !== undefined && !validate(json)) {
+      if (raw !== undefined && json === undefined) {
         return { data: undefined, parseError: true };
       }
       if (!_isEmpty(json) && _isObjectLike(json)) {
@@ -121,7 +131,7 @@ export const useStaticContent = <T>({
       data: undefined,
       parseError: nextParseError
     };
-  }, [type, data, parseFromJson, loading, validate]);
+  }, [type, data, parseFromJson, loading, json, raw]);
 
   return {
     data: publicFileData,

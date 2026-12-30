@@ -75,8 +75,12 @@ describe('useStaticContent', () => {
     jest.clearAllMocks();
   });
 
-  it.each([false, true])('only validates cached JSON for managed instances (%s)', (managed) => {
-    const content = [{ visibility: { weekdays: [8] } }];
+  it.each([
+    { managed: false, partial: false },
+    { managed: true, partial: false },
+    { managed: true, partial: true }
+  ])('validates cached JSON with managed=$managed and partial=$partial', ({ managed, partial }) => {
+    const content = [{ ...(partial && { title: 'Rathaus' }), visibility: { weekdays: [8] } }];
     mockedUseQuery.mockReturnValue({
       data: { publicJsonFile: { content } },
       loading: false,
@@ -101,8 +105,9 @@ describe('useStaticContent', () => {
         </SettingsContext.Provider>
       );
     });
-    expect(latestResult?.error).toBe(managed);
-    expect(latestResult?.data).toEqual(managed ? undefined : content);
+    expect(latestResult?.error).toBe(managed && !partial);
+    const expected = partial ? [{ title: 'Rathaus' }] : undefined;
+    expect(latestResult?.data).toEqual(managed ? expected : content);
     const context = mockedUseQuery.mock.calls[0][1]?.context;
     expect(!!context?.validatePublicJson).toBe(managed);
   });

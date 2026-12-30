@@ -8,7 +8,7 @@ import {
   finite,
   integer,
   list,
-  object,
+  dictionary,
   oneOf,
   positive,
   record,
@@ -41,27 +41,26 @@ export const accessibility = shape({
 });
 
 const dimension = either(finite, (value) => text(value) && /^(auto|-?\d+(\.\d+)?%)$/.test(value));
-const styleField = (key: string, value: unknown): boolean => {
-  if (key === 'dark') return style(value);
-  if (/Color$|^color$/.test(key)) return color(value);
+const styleField = (key: string): Rule => {
+  if (key === 'dark') return style;
+  if (/Color$|^color$/.test(key)) return color;
   if (
     /^(margin|padding)|^(min|max)?(Width|Height)$|^(width|height|top|left|right|bottom)$/.test(key)
   )
-    return dimension(value);
+    return dimension;
   if (
     /Radius$|Width$|^(opacity|flex|flexGrow|flexShrink|letterSpacing|lineHeight|gap|zIndex)$/.test(
       key
     )
   )
-    return finite(value);
-  if (key === 'fontSize') return positive(value);
-  if (key === 'transform') return list(record(either(text, finite, list(finite))))(value);
-  if (key === 'shadowOffset') return shape({ height: finite, width: finite })(value);
-  return text(value) || finite(value) || bool(value);
+    return finite;
+  if (key === 'fontSize') return positive;
+  if (key === 'transform') return list(record(either(text, finite, list(finite))));
+  if (key === 'shadowOffset') return shape({ height: finite, width: finite });
+  return either(text, finite, bool);
 };
 
-export const style: Rule = (value) =>
-  object(value) && Object.entries(value).every(([key, entry]) => styleField(key, entry));
+export const style = dictionary(styleField);
 
 const listItem = themed({
   containerStyle: style,
@@ -76,11 +75,7 @@ const listItem = themed({
     overtitleStyle: style
   })
 });
-const colorMap: Rule = (value) =>
-  object(value) &&
-  Object.entries(value).every(([key, entry]) =>
-    key === 'dark' && object(entry) ? record(color)(entry) : color(entry)
-  );
+const colorMap = dictionary((key) => (key === 'dark' ? either(record(color), color) : color));
 
 export const widgetStyle = themed({ fontStyle: style, iconStyle: style, widgetStyle: style });
 

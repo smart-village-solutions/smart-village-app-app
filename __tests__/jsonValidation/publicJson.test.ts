@@ -4,6 +4,7 @@ import { ApolloLink, Observable } from 'apollo-link';
 
 import { createContentLink } from '../../src/jsonValidation/remote/contentLink';
 import { ContentKind, contentRule } from '../../src/jsonValidation/remote/publicJson';
+import { recover } from '../../src/jsonValidation/remote/recovery';
 import { GET_PUBLIC_JSON_FILE } from '../../src/queries/publicJsonFiles';
 
 const item = { title: 'Rathaus', routeName: 'Home' };
@@ -60,6 +61,9 @@ it.each(Object.entries(examples))('checks %s before rendering', (key, [valid, in
   const rule = contentRule(key);
   expect(rule?.(valid)).toBe(true);
   expect(rule?.(invalid)).toBe(false);
+  expect(rule?.(recover(rule, invalid, valid, key))).toBe(true);
+  const coldStart = recover(rule!, invalid, undefined, key);
+  if (coldStart !== undefined) expect(rule?.(coldStart)).toBe(true);
 });
 
 it('checks map labels and zoom values without rejecting layer expressions', () => {
@@ -114,6 +118,16 @@ it('protects cached content by file and app version only for managed requests', 
   await expect(fetch('2')).rejects.toThrow();
   expect((await fetch('2', false)).data).toMatchObject({ publicJsonFile: { content } });
   await expect(fetch('2')).rejects.toThrow();
+  content = [{ routeName: 'Home', title: 42, isVisible: false }];
+  expect((await fetch('1')).data).toMatchObject({
+    publicJsonFile: { content: [{ ...item, isVisible: false }] }
+  });
+  expect((await fetch('3')).data).toMatchObject({
+    publicJsonFile: { content: [{ routeName: 'Home', isVisible: false }] }
+  });
+  expect(
+    cache.readQuery({ query: GET_PUBLIC_JSON_FILE, variables: { name: 'stadtMenü', version: '1' } })
+  ).toMatchObject({ publicJsonFile: { content: [{ ...item, isVisible: false }] } });
   content = [{ title: 'Kontakt' }];
   expect((await fetch('1')).data).toMatchObject({ publicJsonFile: { content } });
   client.stop();

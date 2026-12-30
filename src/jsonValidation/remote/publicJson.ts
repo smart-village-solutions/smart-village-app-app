@@ -5,6 +5,7 @@ import { floorPlan } from './floorPlan';
 import { params } from './home';
 import { buttons, navigation, route, subQuery, tabNavigation, tiles } from './navigation';
 import {
+  atomic,
   bool,
   color,
   coordinates,
@@ -20,6 +21,7 @@ import {
   oneOf,
   positive,
   record,
+  refine,
   Rule,
   shape,
   strings,
@@ -63,7 +65,7 @@ const day: Rule = (value) =>
   text(value) && (!value || moment(value, moment.ISO_8601, true).isValid());
 const time: Rule = (value) =>
   text(value) && (!value || moment(value, ['HH:mm', 'HH:mm:ss'], true).isValid());
-const dates = list(shape({ dateStart: day, dateEnd: day, timeStart: time, timeEnd: time }));
+const dates = atomic(list(shape({ dateStart: day, dateEnd: day, timeStart: time, timeEnd: time })));
 const slide = themed({
   picture,
   button: action,
@@ -72,7 +74,7 @@ const slide = themed({
   refreshInterval: count,
   dates
 });
-const carousel = list((value) => object(value) && value.picture !== undefined && slide(value));
+const carousel = list(refine(slide, (value) => object(value) && value.picture !== undefined));
 const info = {
   backgroundColor: color,
   description: text,
@@ -114,13 +116,15 @@ const walletCards = list(
       title: text,
       inputsInformation: record(text)
     }),
-    apiConnection: shape({
-      endpoint: text,
-      network: text,
-      origin: text,
-      qrEndpoint: text,
-      referer: text
-    }),
+    apiConnection: atomic(
+      shape({
+        endpoint: text,
+        network: text,
+        origin: text,
+        qrEndpoint: text,
+        referer: text
+      })
+    ),
     balanceAsEuro: finite,
     barcodeFormat: text,
     cardName: text,
@@ -250,16 +254,20 @@ const rules = {
   wasteTypes,
   'bus-top10': ids,
   carpoolInputConfig: record(strings),
-  chatbot: shape({
-    customerId: text,
-    initPayload: text,
-    inputHint: text,
-    showAvatar: bool,
-    socketPath: text,
-    socketUrl: name,
-    subtitle: text,
-    title: text
-  }),
+  chatbot: shape(
+    {
+      customerId: text,
+      initPayload: text,
+      inputHint: text,
+      showAvatar: bool,
+      socketPath: text,
+      socketUrl: name,
+      subtitle: text,
+      title: text
+    },
+    [],
+    ['customerId', 'initPayload', 'socketUrl', 'socketPath']
+  ),
   cities: strings,
   floatingButton: buttons,
   homeAbout: buttons,

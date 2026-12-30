@@ -1,6 +1,9 @@
 import { designSystem } from './remote/design';
+import { ConfigurationIssue, reportIssues } from './remote/diagnostics';
+import { recover } from './remote/recovery';
 import { homeScreen, navigationMode, sectionFields, widgets } from './remote/home';
 import {
+  atomic,
   bool,
   count,
   either,
@@ -14,6 +17,7 @@ import {
   object,
   oneOf,
   ratio,
+  refine,
   shape,
   text
 } from './remote/rules';
@@ -45,17 +49,19 @@ export const refreshPolicy = (settings: unknown): RefreshPolicy | undefined => {
 
 const answer = shape({ id, reportStatus: either(text, bool, count) });
 const whistleblow = shape({
-  globaleaks: shape({
-    editInfo: text,
-    endpoint,
-    form: shape({
-      answers: shape({ body: answer, email: answer, title: answer }),
-      contextId: id,
-      identityProvided: bool,
-      receivers: ids,
-      score: count
+  globaleaks: atomic(
+    shape({
+      editInfo: text,
+      endpoint,
+      form: shape({
+        answers: shape({ body: answer, email: answer, title: answer }),
+        contextId: id,
+        identityProvided: bool,
+        receivers: ids,
+        score: count
+      })
     })
-  })
+  )
 });
 
 const globalFields = shape({
@@ -88,12 +94,25 @@ const globalFields = shape({
   widgets
 });
 
-export const validGlobalSettings = (value: unknown): value is GlobalSettings =>
-  object(value) &&
-  Object.keys(value).length > 0 &&
-  globalFields(value) &&
-  // Carousel overrides are keyed by the municipality's public JSON file name.
-  Object.values(value).every(
-    (entry) =>
-      !object(entry) || entry.imageAspectRatio === undefined || ratio(entry.imageAspectRatio)
-  );
+const globalRule = refine(
+  globalFields,
+  (value) =>
+    object(value) &&
+    Object.keys(value).length > 0 &&
+    // Carousel overrides are keyed by the municipality's public JSON file name.
+    Object.values(value).every(
+      (entry) =>
+        !object(entry) || entry.imageAspectRatio === undefined || ratio(entry.imageAspectRatio)
+    )
+);
+const carousel = either((value) => !object(value), shape({ imageAspectRatio: ratio }));
+globalRule.entry = () => carousel;
+
+export const validGlobalSettings = (value: unknown): value is GlobalSettings => globalRule(value);
+
+export const resolveGlobalSettings = (value: unknown, previous: GlobalSettings) => {
+  const issues: ConfigurationIssue[] | undefined = __DEV__ ? [] : undefined;
+  const result = recover(globalRule, value, previous, 'globalSettings', issues);
+  if (__DEV__ && issues) reportIssues(issues);
+  return result as GlobalSettings | undefined;
+};

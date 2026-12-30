@@ -5,7 +5,18 @@ import type { IconLibrary } from '../../IconProvider';
 import { validVisibility } from '../../helpers/visibility';
 
 export type JsonObject = Record<string, unknown>;
-export type Rule = (value: unknown) => boolean;
+// Keep the strict predicate and its structure together so recovery uses the same contract.
+export type Rule = ((value: unknown) => boolean) & {
+  fields?: Fields;
+  required?: string[];
+  entry?: (key: string) => Rule;
+  item?: Rule;
+  alternatives?: Rule[];
+  group?: string[];
+  unit?: Rule;
+  expected?: string;
+  preserveIndices?: boolean;
+};
 export type Fields = Record<string, Rule>;
 
 export const object = (value: unknown): value is JsonObject => isPlainObject(value);
@@ -15,48 +26,56 @@ export const bool: Rule = (value) => typeof value === 'boolean';
 export const finite = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
 export const positive = (value: unknown) => finite(value) && value > 0;
-export const integer =
-  (min = 0, max = Number.MAX_SAFE_INTEGER): Rule =>
-  (value) =>
-    finite(value) && Number.isSafeInteger(value) && value >= min && value <= max;
+export const integer = (min = 0, max = Number.MAX_SAFE_INTEGER): Rule =>
+  Object.assign(
+    (value: unknown) =>
+      finite(value) && Number.isSafeInteger(value) && value >= min && value <= max,
+    { expected: max === Number.MAX_SAFE_INTEGER ? `integer ≥ ${min}` : `integer ${min}–${max}` }
+  );
 export const count = integer();
 export const limit = integer(1);
 export const id: Rule = (value) => name(value) || count(value);
-export const oneOf =
-  (...values: string[]): Rule =>
-  (value) =>
-    text(value) && values.includes(value);
-export const either =
-  (...rules: Rule[]): Rule =>
-  (value) =>
-    rules.some((rule) => rule(value));
-export const nullable =
-  (rule: Rule): Rule =>
-  (value) =>
-    value === null || rule(value);
-export const list =
-  (rule: Rule): Rule =>
-  (value) =>
-    Array.isArray(value) && value.every(rule);
+export const oneOf = (...values: string[]): Rule =>
+  Object.assign((value: unknown) => text(value) && values.includes(value), {
+    expected: values.join(' | ')
+  });
+export const either = (...alternatives: Rule[]): Rule =>
+  Object.assign((value: unknown) => alternatives.some((rule) => rule(value)), { alternatives });
+const isNull = Object.assign((value: unknown) => value === null, { expected: 'null' });
+export const nullable = (rule: Rule): Rule => either(rule, isNull);
+export const list = (item: Rule, preserveIndices = false): Rule =>
+  Object.assign((value: unknown) => Array.isArray(value) && value.every(item), {
+    item,
+    preserveIndices
+  });
 export const strings = list(text);
 export const ids = list(id);
-export const record =
-  (rule: Rule): Rule =>
-  (value) =>
-    object(value) && Object.values(value).every(rule);
+export const dictionary = (entry: (key: string) => Rule): Rule =>
+  Object.assign(
+    (value: unknown) =>
+      object(value) && Object.entries(value).every(([key, child]) => entry(key)(child)),
+    { entry }
+  );
+export const record = (rule: Rule): Rule => dictionary(() => rule);
 
 // A municipality may supply just one override. Check known keys without stripping extensions.
-export const shape =
-  (fields: Fields, required: string[] = []): Rule =>
-  (value) =>
-    object(value) &&
-    required.every((key) => value[key] !== undefined) &&
-    Object.keys(fields).every((key) => value[key] === undefined || fields[key](value[key]));
+export const shape = (fields: Fields, required: string[] = [], group: string[] = []): Rule =>
+  Object.assign(
+    (value: unknown) =>
+      object(value) &&
+      required.every((key) => value[key] !== undefined) &&
+      Object.keys(fields).every((key) => value[key] === undefined || fields[key](value[key])),
+    { fields, required, group }
+  );
 
-export const themed = (fields: Fields): Rule => {
-  const base = shape(fields);
-  return (value) => object(value) && base(value) && (value.dark === undefined || base(value.dark));
-};
+export const refine = (rule: Rule, check: Rule): Rule =>
+  Object.assign((value: unknown) => rule(value) && check(value), rule);
+
+// Never mix credentials, coordinate pairs or other interdependent values across versions.
+export const atomic = (unit: Rule): Rule =>
+  Object.assign((value: unknown) => unit(value), { unit });
+
+export const themed = (fields: Fields): Rule => shape({ ...fields, dark: shape(fields) });
 
 export const visibility: Rule = (value) => object(value) && validVisibility(value);
 export const endpoint: Rule = (value) =>
@@ -76,9 +95,11 @@ export const iconSet = oneOf(
   ] satisfies IconLibrary[])
 );
 
-export const coordinates = shape({
-  latitude: (value) => finite(value) && Math.abs(value) <= 90,
-  longitude: (value) => finite(value) && Math.abs(value) <= 180,
-  lat: (value) => finite(value) && Math.abs(value) <= 90,
-  lng: (value) => finite(value) && Math.abs(value) <= 180
-});
+export const coordinates = atomic(
+  shape({
+    latitude: (value) => finite(value) && Math.abs(value) <= 90,
+    longitude: (value) => finite(value) && Math.abs(value) <= 180,
+    lat: (value) => finite(value) && Math.abs(value) <= 90,
+    lng: (value) => finite(value) && Math.abs(value) <= 180
+  })
+);

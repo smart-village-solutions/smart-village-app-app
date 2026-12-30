@@ -3,10 +3,12 @@ import { normalizeMomentEndOfUnit } from '../../helpers/cacheHelper';
 
 import { accessibility } from './design';
 import {
+  atomic,
   bool,
   color,
   coordinates,
   count,
+  dictionary,
   either,
   endpoint,
   finite,
@@ -68,18 +70,13 @@ const wasteAddresses = shape({
   streetInputInfoText: text,
   twoStep: bool,
   // This key is a formatter function in the app and cannot be overridden by JSON.
-  texts: (value) =>
-    object(value) && value.scheduledWasteReminderCount === undefined && record(text)(value)
+  texts: dictionary((key) => (key === 'scheduledWasteReminderCount' ? () => false : text))
 });
 
 const search = shape({
   minSearchLength: limit,
   filter: strings,
-  texts: (value) =>
-    object(value) &&
-    Object.entries(value).every(([key, entry]) =>
-      key === 'recordTypes' ? record(text)(entry) : text(entry)
-    )
+  texts: dictionary((key) => (key === 'recordTypes' ? record(text) : text))
 });
 
 export const settingsFields = {
@@ -90,15 +87,19 @@ export const settingsFields = {
     name,
     shape({ activeIconName: name, default: name, iconName: name, selected: name })
   ),
-  bus: shape({
-    apiKey: text,
-    areaId: id,
-    uri: endpoint,
-    initialFilter: strings,
-    lifeSituationsRootSearchWord: text,
-    federalState: (value: unknown) =>
-      text(value) && FEDERAL_STATE_CODES.some((code) => code === value.trim().toUpperCase())
-  }),
+  bus: shape(
+    {
+      apiKey: text,
+      areaId: id,
+      uri: endpoint,
+      initialFilter: strings,
+      lifeSituationsRootSearchWord: text,
+      federalState: (value: unknown) =>
+        text(value) && FEDERAL_STATE_CODES.some((code) => code === value.trim().toUpperCase())
+    },
+    [],
+    ['uri', 'apiKey', 'areaId']
+  ),
   cache: shape({ apollo: duration, general: duration, home: duration, sue: duration }),
   calendarToggle: bool,
   chatbotType: text,
@@ -130,7 +131,7 @@ export const settingsFields = {
       enabled: bool
     })
   ),
-  matomo: either(bool, shape({ siteId: id, urlBase: endpoint })),
+  matomo: either(bool, atomic(shape({ siteId: id, urlBase: endpoint }))),
   news: shape({ listDateFormat: text, detailDateFormat: text, showShare: bool }),
   oParl: shape({ uri: endpoint }),
   onboarding: bool,
@@ -142,13 +143,15 @@ export const settingsFields = {
     })
   }),
   personalizedTiles: bool,
-  profile: shape({
-    clientId: text,
-    clientSecret: text,
-    scopes: strings,
-    serverUrl: endpoint,
-    usePKCE: bool
-  }),
+  profile: atomic(
+    shape({
+      clientId: text,
+      clientSecret: text,
+      scopes: strings,
+      serverUrl: endpoint,
+      usePKCE: bool
+    })
+  ),
   pushNotifications: bool,
   remoteConfiguration: policy,
   search,
@@ -199,7 +202,7 @@ export const settingsFields = {
     title: text
   }),
   wasteAddresses,
-  waterTemperature: shape({ authSecret: text, serverUrl: endpoint }),
+  waterTemperature: atomic(shape({ authSecret: text, serverUrl: endpoint })),
   weather: shape({ showAlerts: bool }),
   webView: shape({ isIncognito: bool, mobileUserAgent: record(text) })
 };

@@ -12,9 +12,11 @@ import { device, namespace, secrets, staticRestSuffix } from '../config';
 import { graphqlFetchPolicy, openLink } from '../helpers';
 import type { WasteAddress } from '../helpers/wasteAddressHelper';
 import { refreshPolicy } from '../jsonValidation/globalSettings';
+import { resolveFileData } from '../jsonValidation/remote/contentLink';
 import { wasteTypes } from '../jsonValidation/remote/waste';
 import { NetworkContext } from '../NetworkProvider';
 import { getQuery, QUERY_TYPES } from '../queries';
+import { GET_PUBLIC_JSON_FILE } from '../queries/publicJsonFiles';
 import { getLocationData } from '../screens';
 import { SettingsContext } from '../SettingsProvider';
 import { WasteMarkedDate } from '../types';
@@ -101,7 +103,7 @@ export const useWasteCollectionRefresh = () => {
         variables: { ids: streetId }
       };
       const types = {
-        query: getQuery(QUERY_TYPES.PUBLIC_JSON_FILE),
+        query: GET_PUBLIC_JSON_FILE,
         variables: { name: wasteTypesName, version: appJson.expo.version }
       };
 
@@ -115,9 +117,11 @@ export const useWasteCollectionRefresh = () => {
       if (streetResult.status === 'rejected') throw streetResult.reason;
       if (typesResult.status === 'rejected') throw typesResult.reason;
 
-      const content = typesResult.value.data?.publicJsonFile?.content;
+      const data = validate
+        ? resolveFileData(client.cache, types, typesResult.value.data, wasteTypes, false)
+        : typesResult.value.data;
+      const content = data?.publicJsonFile?.content;
       if (
-        (validate && !wasteTypes(content)) ||
         !_isPlainObject(content) ||
         !Object.keys(content).length ||
         !Object.values(content).every(_isPlainObject)
@@ -132,7 +136,7 @@ export const useWasteCollectionRefresh = () => {
 
       client.cache.performTransaction((cache) => {
         cache.writeQuery({ ...street, data: streetResult.value.data });
-        cache.writeQuery({ ...types, data: typesResult.value.data });
+        cache.writeQuery({ ...types, data });
       });
     },
     [client, validate]

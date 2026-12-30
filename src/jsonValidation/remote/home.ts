@@ -15,7 +15,7 @@ import {
   oneOf,
   positive,
   record,
-  Rule,
+  refine,
   shape,
   strings,
   text,
@@ -137,8 +137,10 @@ const fields = shape({
   visibility,
   widgets
 });
-const section: Rule = (value) =>
-  object(value) && (value.type !== undefined || value.query !== undefined) && fields(value);
+const section = refine(
+  fields,
+  (value) => object(value) && (value.type !== undefined || value.query !== undefined)
+);
 export const homeScreen = list(section);
 
 export const sectionFields = {

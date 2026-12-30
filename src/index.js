@@ -42,6 +42,7 @@ import { AppThemeProvider } from './ThemeProvider';
 import { UnreadMessagesProvider } from './UnreadMessagesProvider';
 import { WasteReminderRuntime } from './WasteReminderRuntime';
 import { OtaUpdateManager, VolunteerReportProvider } from './components';
+import { ConfigurationDiagnostics } from './components/ConfigurationDiagnostics';
 
 const { LIST_TYPES } = consts;
 
@@ -280,6 +281,7 @@ export const MainApp = () => (
           <ReactQueryProvider>
             <SafeAreaProvider>
               <MainAppWithApolloProvider />
+              {__DEV__ && <ConfigurationDiagnostics />}
             </SafeAreaProvider>
           </ReactQueryProvider>
         </PermanentFilterProvider>

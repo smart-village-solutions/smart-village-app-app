@@ -39,11 +39,7 @@ describe('globalSettings validation', () => {
       { navigation: 'other' },
       { homeScreenConfig: [{ type: 'unknown' }] },
       { homeScreenConfig: [{ query: 'unknown' }] },
-      { homeScreenConfig: [{ type: 'about', visibility: { weekdays: [8] } }] },
-      { widgets: [{ widgetName: 'weather', visibility: { dateEnd: '2026-02-30' } }] },
       { widgets: [null] },
-      { homeScreenConfig: [{ type: 'widgets', widgets: [{}] }] },
-      { homeScreenConfig: [{ query: 'newsItems', queryVariables: { limit: -1 } }] },
       { sections: { categoriesNews: [null] } },
       { sections: { showNews: 'false' } },
       { settings: { sue: null } },
@@ -53,15 +49,40 @@ describe('globalSettings validation', () => {
       { settings: { remoteConfiguration: { refreshIntervalMinutes: 1.2 } } },
       { settings: { remoteConfiguration: { refreshIntervalMinutes: 1441 } } }
     ].map((value) => [value])
-  )('rejects malformed or empty content %j', (value) => {
+  )('identifies malformed or empty content %j', (value) => {
     expect(validGlobalSettings(value)).toBe(false);
     expect(mergeStartupSettings(initial, value)).toBe(initial);
   });
 
-  it('only enables refresh after a valid first response', () => {
+  it.each([
+    [
+      { homeScreenConfig: [{ type: 'about', visibility: { weekdays: [8] } }] },
+      { homeScreenConfig: [{ type: 'about' }] }
+    ],
+    [
+      { widgets: [{ widgetName: 'weather', visibility: { dateEnd: '2026-02-30' } }] },
+      { widgets: [{ widgetName: 'weather' }] }
+    ],
+    [
+      { homeScreenConfig: [{ type: 'widgets', widgets: [{}] }] },
+      { homeScreenConfig: [{ type: 'widgets' }] }
+    ],
+    [
+      { homeScreenConfig: [{ query: 'newsItems', queryVariables: { limit: -1 } }] },
+      { homeScreenConfig: [{ query: 'newsItems' }] }
+    ]
+  ])('retains usable Home content in %j', (value, expected) => {
+    expect(validGlobalSettings(value)).toBe(false);
+    expect(mergeStartupSettings(initial, value)).toEqual({ ...initial, ...expected });
+  });
+
+  it('enables refresh with a valid policy even when another field is invalid', () => {
     const stored = { waste: { streetId: 12 } };
     const settings = { remoteConfiguration: { refreshIntervalMinutes: 1440 } };
-    expect(mergeStartupSettings(stored, { settings, widgets: [null] })).toBe(stored);
+    expect(mergeStartupSettings(stored, { settings, widgets: [null] })).toEqual({
+      ...stored,
+      settings
+    });
     const result = mergeStartupSettings(stored, { settings, waste: { streetId: 100 } });
     expect(refreshPolicy(result)).toEqual(settings.remoteConfiguration);
     expect(result.waste).toEqual(stored.waste);

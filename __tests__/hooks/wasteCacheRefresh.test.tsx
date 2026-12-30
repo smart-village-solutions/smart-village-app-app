@@ -6,6 +6,7 @@ import React from 'react';
 import { ApolloProvider } from 'react-apollo';
 import renderer, { act } from 'react-test-renderer';
 
+import { SettingsContext, initialContext } from '../../src/SettingsProvider';
 import appJson from '../../app.json';
 import {
   useWasteCollectionRefresh,
@@ -29,7 +30,8 @@ jest.mock('../../src/NetworkProvider', () => ({
   NetworkContext: require('react').createContext({ isConnected: true, isMainserverUp: true })
 }));
 jest.mock('../../src/SettingsProvider', () => ({
-  SettingsContext: require('react').createContext({})
+  SettingsContext: require('react').createContext({}),
+  initialContext: { globalSettings: {} }
 }));
 jest.mock('../../src/queries', () => ({
   QUERY_TYPES: {
@@ -186,6 +188,35 @@ it('replaces removed dates and refreshes missing Bio mapping inside the cache in
   });
   expect(Object.keys(current.usedTypes)).toEqual(['BIO B']);
   expect(Object.keys(current.markedDates)).toEqual(['2028-03-01']);
+  const settings = { remoteConfiguration: { refreshOnHomeRefresh: true } };
+  const managed = {
+    ...initialContext,
+    globalSettings: { ...initialContext.globalSettings, settings }
+  };
+  await act(async () => {
+    tree.update(
+      <ApolloProvider client={client}>
+        <SettingsContext.Provider value={managed}>
+          <Probe id="A" />
+        </SettingsContext.Provider>
+      </ApolloProvider>
+    );
+    await flush();
+  });
+  nextTypes = {};
+  await act(async () => {
+    await expect(current.refresh('A', () => true)).rejects.toThrow('Invalid waste type');
+  });
+  expect(cache.readQuery({ query: WASTE_STREET, variables: { ids: 'A' } })).toEqual(updatedStreet);
+  nextTypes = { paper: { color: 'ungültig' }, 'BIO A': { color: 'red' } };
+  await act(async () => {
+    await current.refresh('A', () => true);
+    await flush();
+  });
+  expect(cache.readQuery({ query: GET_PUBLIC_JSON_FILE, variables: typeVariables })).toEqual(
+    config({ paper: types.paper, 'BIO A': { color: 'red' } })
+  );
+  expect(cache.readQuery({ query: WASTE_STREET, variables: { ids: 'A' } })).toEqual(nextStreet);
   act(() => tree.unmount());
   client.stop();
 });

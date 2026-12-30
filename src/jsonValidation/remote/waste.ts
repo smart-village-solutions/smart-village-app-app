@@ -8,7 +8,7 @@ import {
   object,
   oneOf,
   record,
-  Rule,
+  refine,
   shape,
   text
 } from './rules';
@@ -18,11 +18,11 @@ const slot = shape({
   default_lead_days: nullable(count),
   max_lead_days: nullable(count)
 });
-const slots: Rule = (value) => {
-  if (!Array.isArray(value) || !list(slot)(value)) return false;
+const slots = refine(list(slot), (value) => {
+  if (!Array.isArray(value)) return false;
   const ids = value.map((entry) => entry.id).filter(Boolean);
   return new Set(ids).size === ids.length;
-};
+});
 const channel = shape({ slots });
 const wasteType = shape({
   color,
@@ -37,5 +37,7 @@ const wasteType = shape({
   })
 });
 
-export const wasteTypes: Rule = (value) =>
-  object(value) && !!Object.keys(value).length && record(wasteType)(value);
+export const wasteTypes = refine(
+  record(wasteType),
+  (value) => object(value) && !!Object.keys(value).length
+);

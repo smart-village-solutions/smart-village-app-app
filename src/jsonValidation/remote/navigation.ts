@@ -12,6 +12,7 @@ import {
   object,
   positive,
   record,
+  refine,
   shape,
   strings,
   text,
@@ -102,11 +103,12 @@ export const tabNavigation = shape({
   tabConfigs: list(
     either(
       name,
-      (value) =>
-        object(value) &&
-        tab(value) &&
-        (value.screen !== undefined || value.stackConfig !== undefined)
-    )
+      refine(
+        tab,
+        (value) => object(value) && (value.screen !== undefined || value.stackConfig !== undefined)
+      )
+    ),
+    true
   ),
   themeColors: shape({ light: shape(tabColors), dark: shape(tabColors) })
 });
